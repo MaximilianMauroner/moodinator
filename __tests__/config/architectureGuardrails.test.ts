@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ESLint } from "eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { CURRENT_MOOD_SCALE_SNAPSHOT } from "../../domain/moodScale";
 import { moodScale } from "@/constants/moodScale";
 import {
@@ -19,13 +19,18 @@ function listSourceFiles(dir: string): string[] {
   });
 }
 
+const eslint = new ESLint({ overrideConfigFile: "eslint.config.js" });
+
 async function lintSnippet(code: string, filePath: string): Promise<string[]> {
-  const eslint = new ESLint({ overrideConfigFile: "eslint.config.js" });
   const [result] = await eslint.lintText(code, { filePath });
   return result.messages.map((message) => `${message.ruleId}: ${message.message}`);
 }
 
 describe("architecture guardrails (executable replacements for AGENTS.md prose)", () => {
+  beforeAll(async () => {
+    await eslint.calculateConfigForFile("src/components/SampleCard.tsx");
+  }, 30_000);
+
   it("enforces no NativeWind shadow-* utility classes in JSX className", async () => {
     const violations = await lintSnippet(
       `import { View } from "react-native";\nexport function Card() { return <View className="p-4 shadow-md bg-white" />; }\n`,
