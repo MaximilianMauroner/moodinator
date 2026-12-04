@@ -3,7 +3,7 @@
  *
  * These are intentionally NOT part of settingsStore — therapy export prefs
  * have only one subscriber (therapy-export.tsx) and do not need a global
- * reactive store. See docs/deepening/02-settings-state-desync.md for context.
+ * reactive store.
  */
 
 import { getJson, setJson } from "@/shared/storage/asyncStorage";
