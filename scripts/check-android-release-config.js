@@ -44,7 +44,6 @@ const requiredBlockedPermissions = new Set([
   "me.everything.badger.permission.BADGE_COUNT_READ",
   "me.everything.badger.permission.BADGE_COUNT_WRITE",
 ]);
-// Any change to approved permissions requires a merged-manifest + Play Data Safety review.
 const approvedReleasePermissions = new Set([
   "android.permission.INTERNET", // Expo default; only used for optional user-sent problem reports
   "android.permission.USE_BIOMETRIC", // Optional local App Lock

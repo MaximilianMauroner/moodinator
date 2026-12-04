@@ -135,11 +135,7 @@ export function getMoodTrendDirection(change: number, threshold = 0.1): MoodTren
   return gotBetter ? "down" : "up";
 }
 
-/**
- * Classifies a signed mood delta (`candidate - baseline`) in semantic terms
- * (`"better" | "worse" | "similar"`), accounting for the inverted scale so
- * callers do not hand-code `< 0` comparisons.
- */
+/** change is candidate minus baseline. */
 export function compareMoodChange(change: number, threshold = 0.1): MoodChangeQuality {
   const direction = getMoodTrendDirection(change, threshold);
   if (direction === "stable") return "similar";

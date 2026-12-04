@@ -1,7 +1,3 @@
-/**
- * Project-specific ESLint rules replacing prose constraints from AGENTS.md and docs/.
- */
-
 const NATIVEWIND_SHADOW_TOKEN = /(?:^|\s)(?:[a-z0-9-]+:)*shadow(?:-[a-z0-9[\]#/.%]+)?(?=\s|$)/;
 const EMOJI_PATTERN = /\p{Extended_Pictographic}/u;
 const DIRECT_MOOD_WRITE_METHODS = new Set([
