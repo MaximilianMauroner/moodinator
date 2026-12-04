@@ -124,6 +124,7 @@ export function getMoodRatingLabel(
 }
 
 export type MoodTrendDirection = "up" | "down" | "stable";
+export type MoodChangeQuality = "better" | "worse" | "similar";
 
 export function getMoodTrendDirection(change: number, threshold = 0.1): MoodTrendDirection {
   if (Math.abs(change) <= threshold) {
@@ -132,6 +133,17 @@ export function getMoodTrendDirection(change: number, threshold = 0.1): MoodTren
 
   const gotBetter = CURRENT_MOOD_SCALE.lowerIsBetter ? change < 0 : change > 0;
   return gotBetter ? "down" : "up";
+}
+
+/**
+ * Classifies a signed mood delta (`candidate - baseline`) in semantic terms
+ * (`"better" | "worse" | "similar"`), accounting for the inverted scale so
+ * callers do not hand-code `< 0` comparisons.
+ */
+export function compareMoodChange(change: number, threshold = 0.1): MoodChangeQuality {
+  const direction = getMoodTrendDirection(change, threshold);
+  if (direction === "stable") return "similar";
+  return direction === "down" ? "better" : "worse";
 }
 
 export interface MoodRatingDisplay extends MoodScale {

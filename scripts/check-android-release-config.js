@@ -15,6 +15,8 @@ const nativeIdentity = nativeVariant === "qa"
 const systemAlertWindowPermission = "android.permission.SYSTEM_ALERT_WINDOW";
 const captureProtectionPlugin = "./plugins/withAndroidCaptureProtection";
 const advertisingIdPermission = "com.google.android.gms.permission.AD_ID";
+// Blocked: legacy broad storage (use Android document providers), remote push/attribution/badges,
+// and WorkManager's FOREGROUND_SERVICE (background backup uses ordinary work requests).
 const requiredBlockedPermissions = new Set([
   systemAlertWindowPermission,
   advertisingIdPermission,
@@ -42,16 +44,17 @@ const requiredBlockedPermissions = new Set([
   "me.everything.badger.permission.BADGE_COUNT_READ",
   "me.everything.badger.permission.BADGE_COUNT_WRITE",
 ]);
+// Any change to approved permissions requires a merged-manifest + Play Data Safety review.
 const approvedReleasePermissions = new Set([
-  "android.permission.INTERNET",
-  "android.permission.USE_BIOMETRIC",
-  "android.permission.USE_FINGERPRINT",
-  "android.permission.VIBRATE",
-  "android.permission.ACCESS_NETWORK_STATE",
-  "android.permission.RECEIVE_BOOT_COMPLETED",
-  "android.permission.POST_NOTIFICATIONS",
-  "android.permission.WAKE_LOCK",
-  `${nativeIdentity.package}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
+  "android.permission.INTERNET", // Expo default; only used for optional user-sent problem reports
+  "android.permission.USE_BIOMETRIC", // Optional local App Lock
+  "android.permission.USE_FINGERPRINT", // Optional local App Lock
+  "android.permission.VIBRATE", // Local reminder notifications
+  "android.permission.ACCESS_NETWORK_STATE", // Expo default
+  "android.permission.RECEIVE_BOOT_COMPLETED", // Restore local reminder schedules after reboot
+  "android.permission.POST_NOTIFICATIONS", // Local reminder notifications
+  "android.permission.WAKE_LOCK", // Local reminder delivery
+  `${nativeIdentity.package}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, // AndroidX app-scoped receiver
 ]);
 const generatedManifestDirectoryNames = [
   "merged_manifest",
