@@ -611,7 +611,9 @@ test("late or out-of-order transient Undo observations fail closed", () => {
   assert.match(lateTap.failure, /tapped after/);
 });
 
-test("exact restoration retries transient hierarchy failures", async () => {
+test("exact restoration retries transient hierarchy failures", async (t) => {
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
   const identity = {
     timestamp: 123,
     note: "QA exact",
@@ -623,6 +625,7 @@ test("exact restoration retries transient hierarchy failures", async () => {
     timeoutMs: 100,
     pollIntervalMs: 0,
     readHierarchyImpl: () => {
+      now += 1;
       attempts += 1;
       if (attempts === 1) throw new Error("transient malformed dump");
       return parseUiHierarchy(exactEntryHierarchy());
