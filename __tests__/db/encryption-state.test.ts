@@ -9,6 +9,9 @@ import { DATABASE_FILES, openEncryptedDatabase, type EncryptionStorage } from ".
 
 const KEY = "ab".repeat(32); // Fabricated test material only.
 const LEGACY_FIXTURE = readFileSync(new URL("../../scripts/encryption-rehearsal/fixture.sql", import.meta.url), "utf8");
+// Startup sets synchronous = EXTRA, so every commit fsyncs. On a busy disk one
+// fsync can stall for seconds. fsync is free on tmpfs.
+const FIXTURE_DIR = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -65,7 +68,7 @@ function openFixtureDatabase(file: string) {
 }
 
 function fixture({ key = null, version = "4.7.0 community" }: { key?: string | null; version?: string | null } = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), "moodinator-encryption-state-"));
+  const root = mkdtempSync(path.join(FIXTURE_DIR, "moodinator-encryption-state-"));
   roots.push(root);
   let storedKey = key;
   const handles = new Set<DatabaseSync>();
