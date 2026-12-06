@@ -15,12 +15,10 @@ import {
   GATE_HOLD_MS,
   GATE_MOOD,
   RING_BOX,
-  RING_END_ANGLE,
   RING_RADIUS,
-  RING_START_ANGLE,
-  RING_WIDTH,
   energyAngle,
   finishGateHold,
+  knobFrame,
   levelAt,
   moodAngle,
   ringAt,
@@ -177,31 +175,14 @@ function useRingSweep(levels: RingLevels, onChange: (levels: RingLevels) => void
   return { ...actions, dragging, holdStartedAt, hint };
 }
 
-/**
- * Screen-reader frames must not overlap, or exploring by touch can focus the
- * wrong ring. The energy frame bounds the inner ring; with energy shown, the
- * mood frame is the strip of the outer ring above it.
- */
-function accessibilityFrame(ring: RingId, hand: CheckInHand, scale: number, showEnergy: boolean) {
-  const half = RING_WIDTH / 2;
-  const bounds = (id: RingId) => {
-    const top = ringPoint(RING_RADIUS[id], RING_END_ANGLE, hand);
-    const bottom = ringPoint(RING_RADIUS[id], RING_START_ANGLE, hand);
-    return {
-      left: Math.min(top.x, bottom.x) - half,
-      top: top.y - half,
-      width: Math.abs(top.x - bottom.x) + RING_WIDTH,
-      height: bottom.y - top.y + RING_WIDTH,
-    };
-  };
-  const frame = bounds(ring);
-  if (ring === "mood" && showEnergy) frame.height = bounds("energy").top - frame.top;
+function accessibilityFrame(ring: RingId, level: number, hand: CheckInHand, scale: number) {
+  const { left, top, size } = knobFrame(ring, level, hand);
   return {
     position: "absolute" as const,
-    left: frame.left * scale,
-    top: frame.top * scale,
-    width: frame.width * scale,
-    height: frame.height * scale,
+    left: left * scale,
+    top: top * scale,
+    width: size * scale,
+    height: size * scale,
   };
 }
 
@@ -354,7 +335,7 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
                 accessibilityValue={{ text: moodItem.label }}
                 accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
                 onAccessibilityAction={(event) => step("mood", event.nativeEvent.actionName)}
-                style={accessibilityFrame("mood", hand, scale, showEnergy)}
+                style={accessibilityFrame("mood", mood, hand, scale)}
               />
               {showEnergy && (
                 <View
@@ -366,7 +347,7 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
                   accessibilityValue={{ text: energyLabel }}
                   accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
                   onAccessibilityAction={(event) => step("energy", event.nativeEvent.actionName)}
-                  style={accessibilityFrame("energy", hand, scale, true)}
+                  style={accessibilityFrame("energy", energy, hand, scale)}
                 />
               )}
             </View>
