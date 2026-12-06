@@ -9,6 +9,8 @@ function toInitialValues(entry: MoodEntry | null): Partial<MoodEntryFormValues> 
         mood: getInterpretedMoodRating(entry),
         emotions: entry.emotions,
         contextTags: entry.contextTags,
+        contextWith: entry.contextWith ?? null,
+        contextDoing: entry.contextDoing ?? null,
         energy: entry.energy,
         note: entry.note ?? "",
         basedOnEntryId: entry.basedOnEntryId,

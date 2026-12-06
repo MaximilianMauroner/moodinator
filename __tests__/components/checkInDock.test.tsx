@@ -298,6 +298,8 @@ it("allows clearing a draft note in the note sheet and respects settings that ch
     energy: null,
     emotions: [],
     contextTags: [],
+    contextWith: null,
+    contextDoing: null,
     note: "",
     basedOnEntryId: null,
   });

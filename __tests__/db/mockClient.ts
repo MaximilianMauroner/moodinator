@@ -11,6 +11,8 @@ export type MockRow = {
   timestamp: number;
   emotions: string;
   context_tags: string;
+  context_with: string | null;
+  context_doing: string | null;
   energy: number | null;
   mood_scale_json: string | null;
   utc_offset_minutes: number | null;
@@ -89,6 +91,8 @@ export function createMockDb() {
         timestamp: mood.timestamp ?? Date.now(),
         emotions: mood.emotions ?? "[]",
         context_tags: mood.context_tags ?? "[]",
+        context_with: mood.context_with ?? null,
+        context_doing: mood.context_doing ?? null,
         energy: mood.energy ?? null,
         mood_scale_json: mood.mood_scale_json ?? null,
         utc_offset_minutes: mood.utc_offset_minutes ?? null,
@@ -128,6 +132,8 @@ export function createMockMoodEntry(overrides?: Partial<MoodEntry>): MoodEntry {
     timestamp: Date.now(),
     emotions: [],
     contextTags: [],
+    contextWith: null,
+    contextDoing: null,
     energy: null,
     moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true },
     basedOnEntryId: null,

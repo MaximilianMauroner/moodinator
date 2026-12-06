@@ -2,6 +2,8 @@ import type { Emotion } from "@db/types";
 import {
   DEFAULT_CHECK_IN_HAND,
   DEFAULT_CONTEXTS,
+  DEFAULT_CONTEXT_DOING,
+  DEFAULT_CONTEXT_WITH,
   DEFAULT_EMOTIONS,
   DEFAULT_HISTORY_CARD_STYLE,
   DEFAULT_QUICK_ENTRY_PREFS,
@@ -15,7 +17,9 @@ import {
 } from "@/lib/entrySettings";
 import {
   CHECK_IN_HAND_KEY,
+  CONTEXT_DOING_OPTIONS_KEY,
   CONTEXT_TAGS_KEY,
+  CONTEXT_WITH_OPTIONS_KEY,
   DEV_OPTIONS_KEY,
   EMOTION_PRESETS_KEY,
   HAPTICS_ENABLED_KEY,
@@ -40,6 +44,8 @@ export type SettingsSnapshot = {
   checkInHand: CheckInHand;
   emotions: Emotion[];
   contexts: string[];
+  contextWithOptions: string[];
+  contextDoingOptions: string[];
   quickEntryPrefs: QuickEntryPrefs;
 };
 
@@ -51,6 +57,8 @@ export const DEFAULT_SETTINGS_SNAPSHOT: SettingsSnapshot = {
   checkInHand: DEFAULT_CHECK_IN_HAND,
   emotions: DEFAULT_EMOTIONS,
   contexts: DEFAULT_CONTEXTS,
+  contextWithOptions: DEFAULT_CONTEXT_WITH,
+  contextDoingOptions: DEFAULT_CONTEXT_DOING,
   quickEntryPrefs: DEFAULT_QUICK_ENTRY_PREFS,
 };
 
@@ -72,6 +80,8 @@ export const settingsService = {
       checkInHand,
       emotionsRaw,
       contextsRaw,
+      contextWithRaw,
+      contextDoingRaw,
       quickEntryPrefsRaw,
     ] = await Promise.all([
       getBoolean(SHOW_LABELS_KEY),
@@ -81,6 +91,8 @@ export const settingsService = {
       getString(CHECK_IN_HAND_KEY),
       getJson<unknown>(EMOTION_PRESETS_KEY),
       getJson<unknown>(CONTEXT_TAGS_KEY),
+      getJson<unknown>(CONTEXT_WITH_OPTIONS_KEY),
+      getJson<unknown>(CONTEXT_DOING_OPTIONS_KEY),
       getJson<Partial<QuickEntryPrefs>>(QUICK_ENTRY_PREFS_KEY),
     ]);
 
@@ -94,6 +106,8 @@ export const settingsService = {
       checkInHand: sanitizeCheckInHand(checkInHand),
       emotions: parseEmotionList(emotionsRaw),
       contexts: parseStringList(contextsRaw, DEFAULT_CONTEXTS),
+      contextWithOptions: parseStringList(contextWithRaw, DEFAULT_CONTEXT_WITH),
+      contextDoingOptions: parseStringList(contextDoingRaw, DEFAULT_CONTEXT_DOING),
       quickEntryPrefs: migrateQuickEntryPrefs(quickEntryPrefsRaw),
     };
   },
@@ -124,6 +138,14 @@ export const settingsService = {
 
   setContexts(values: string[]): Promise<void> {
     return setJson(CONTEXT_TAGS_KEY, values);
+  },
+
+  setContextWithOptions(values: string[]): Promise<void> {
+    return setJson(CONTEXT_WITH_OPTIONS_KEY, values);
+  },
+
+  setContextDoingOptions(values: string[]): Promise<void> {
+    return setJson(CONTEXT_DOING_OPTIONS_KEY, values);
   },
 
   setQuickEntryPrefs(prefs: QuickEntryPrefs): Promise<void> {

@@ -21,6 +21,8 @@ export type SettingsStore = {
 
     emotions: Emotion[];
     contexts: string[];
+    contextWithOptions: string[];
+    contextDoingOptions: string[];
     quickEntryPrefs: QuickEntryPrefs;
 
     hydrate: () => Promise<void>;
@@ -32,6 +34,8 @@ export type SettingsStore = {
 
     setEmotions: (values: Emotion[]) => Promise<void>;
     setContexts: (values: string[]) => Promise<void>;
+    setContextWithOptions: (values: string[]) => Promise<void>;
+    setContextDoingOptions: (values: string[]) => Promise<void>;
     setQuickEntryPrefs: (prefs: QuickEntryPrefs) => Promise<void>;
 };
 
@@ -46,6 +50,8 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
 
     emotions: DEFAULT_SETTINGS_SNAPSHOT.emotions,
     contexts: DEFAULT_SETTINGS_SNAPSHOT.contexts,
+    contextWithOptions: DEFAULT_SETTINGS_SNAPSHOT.contextWithOptions,
+    contextDoingOptions: DEFAULT_SETTINGS_SNAPSHOT.contextDoingOptions,
     quickEntryPrefs: DEFAULT_SETTINGS_SNAPSHOT.quickEntryPrefs,
 
     hydrate: async () => {
@@ -92,6 +98,16 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
     setContexts: async (values) => {
         set({ contexts: values });
         await settingsService.setContexts(values);
+    },
+
+    setContextWithOptions: async (values) => {
+        set({ contextWithOptions: values });
+        await settingsService.setContextWithOptions(values);
+    },
+
+    setContextDoingOptions: async (values) => {
+        set({ contextDoingOptions: values });
+        await settingsService.setContextDoingOptions(values);
     },
 
     setQuickEntryPrefs: async (prefs) => {

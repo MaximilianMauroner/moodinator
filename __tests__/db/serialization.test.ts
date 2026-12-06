@@ -160,6 +160,8 @@ describe("toMoodEntry", () => {
       timestamp: 1705320000000,
       emotions: [{ name: "Happy", category: "positive" }],
       contextTags: ["work"],
+      contextWith: null,
+      contextDoing: null,
       energy: 8,
       moodScale: {
         version: 1,

@@ -66,7 +66,7 @@ const FIELD_HEADERS: Record<TherapyExportField, string[]> = {
     "Mood Scale Direction",
   ],
   emotions: ["Emotions"],
-  context: ["Context Tags"],
+  context: ["Context Tags", "With", "Doing"],
   energy: ["Energy Level"],
   notes: ["Notes"],
 };
@@ -98,7 +98,11 @@ function resolveFieldColumns(entry: MoodEntry, field: TherapyExportField): CsvCo
         },
       ];
     case "context":
-      return [{ header: "Context Tags", value: entry.contextTags.join("; ") }];
+      return [
+        { header: "Context Tags", value: entry.contextTags.join("; ") },
+        { header: "With", value: entry.contextWith },
+        { header: "Doing", value: entry.contextDoing },
+      ];
     case "energy":
       return [{ header: "Energy Level", value: entry.energy ?? "" }];
     case "notes":

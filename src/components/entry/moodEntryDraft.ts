@@ -5,6 +5,12 @@ export type MoodEntryFormValues = {
   mood: number;
   emotions: Emotion[];
   contextTags: string[];
+  /**
+   * One With and one Doing answer. Undefined leaves a stored value unchanged,
+   * so a form that does not ask these questions cannot clear them on edit.
+   */
+  contextWith?: string | null;
+  contextDoing?: string | null;
   energy: number | null;
   note: string;
   basedOnEntryId: number | null;
@@ -79,6 +85,8 @@ export function createMoodEntryFormValues(
     mood: initialValues?.mood ?? initialMood,
     emotions: initialValues?.emotions ?? [],
     contextTags: initialValues?.contextTags ?? [],
+    contextWith: initialValues?.contextWith ?? null,
+    contextDoing: initialValues?.contextDoing ?? null,
     energy:
       initialValues?.energy === null
         ? null
@@ -106,6 +114,8 @@ export function buildMoodEntrySubmitValues(
     mood: values.mood,
     emotions: fieldConfig.emotions ? values.emotions : [],
     contextTags: fieldConfig.context ? values.contextTags : [],
+    contextWith: fieldConfig.context ? values.contextWith : null,
+    contextDoing: fieldConfig.context ? values.contextDoing : null,
     energy: fieldConfig.energy ? values.energy : null,
     note: fieldConfig.notes ? values.note.trim() : "",
     basedOnEntryId: values.basedOnEntryId,

@@ -82,6 +82,14 @@ async function ensureMoodTableColumns(database: SQLite.SQLiteDatabase) {
       name: "based_on_entry_id",
       sql: "ALTER TABLE moods ADD COLUMN based_on_entry_id INTEGER;",
     },
+    {
+      name: "context_with",
+      sql: "ALTER TABLE moods ADD COLUMN context_with TEXT;",
+    },
+    {
+      name: "context_doing",
+      sql: "ALTER TABLE moods ADD COLUMN context_doing TEXT;",
+    },
   ];
 
   for (const migration of migrations) {

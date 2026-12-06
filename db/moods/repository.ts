@@ -1,11 +1,13 @@
+import type * as SQLite from "expo-sqlite";
 import { getEntryLocalDayKey } from "../../src/lib/entryTimezone";
-import type { Emotion, MoodEntry, MoodEntryInput } from "../types";
+import type { Emotion, MoodEntry, MoodEntryInput, MoodScaleSnapshot } from "../types";
 import type { MoodRow, CountResult, QueryParam } from "../types/rows";
 import { getDb } from "../client";
 import { runInTransaction } from "../writeQueue";
 import { resolveDateRange, type MoodDateRange } from "./range";
 import {
   normalizeInput,
+  sanitizeContextChoice,
   sanitizeUtcOffset,
   serializeArray,
   serializeEmotions,
@@ -27,30 +29,60 @@ export async function insertMood(
   return insertMoodEntry({ mood, note: note ?? null, ...metadata });
 }
 
+/** A mood row with every column resolved, ready to write. */
+export type MoodRowValues = {
+  mood: number;
+  note: string | null;
+  timestamp: number;
+  utcOffsetMinutes: number | null;
+  emotions: Emotion[];
+  contextTags: string[];
+  contextWith: string | null;
+  contextDoing: string | null;
+  energy: number | null;
+  moodScale: MoodScaleSnapshot;
+  basedOnEntryId: number | null;
+};
+
+/**
+ * The one INSERT for the moods table. Saving, import and legacy backup restore
+ * all write through it, so a new column is added in one place.
+ */
+export async function insertMoodRow(
+  db: SQLite.SQLiteDatabase,
+  values: MoodRowValues
+): Promise<number> {
+  const result = await db.runAsync(
+    "INSERT INTO moods (mood, note, timestamp, emotions, context_tags, context_with, context_doing, energy, mood_scale_json, utc_offset_minutes, based_on_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+    values.mood,
+    values.note,
+    values.timestamp,
+    serializeEmotions(values.emotions),
+    serializeArray(values.contextTags),
+    values.contextWith,
+    values.contextDoing,
+    values.energy,
+    serializeMoodScale(values.moodScale),
+    values.utcOffsetMinutes,
+    values.basedOnEntryId
+  );
+
+  if (values.emotions.length > 0) {
+    await linkEmotionsToMood(db, result.lastInsertRowId, values.emotions);
+  }
+
+  return result.lastInsertRowId;
+}
+
 export async function insertMoodEntry(entry: MoodEntryInput): Promise<MoodEntry> {
   const normalized = normalizeInput(entry);
 
   return runInTransaction(async (db) => {
-    const result = await db.runAsync(
-      "INSERT INTO moods (mood, note, timestamp, emotions, context_tags, energy, mood_scale_json, utc_offset_minutes, based_on_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-      entry.mood,
-      normalized.note,
-      normalized.timestamp,
-      serializeEmotions(normalized.emotions),
-      serializeArray(normalized.contextTags),
-      normalized.energy,
-      serializeMoodScale(normalized.moodScale),
-      normalized.utcOffsetMinutes,
-      normalized.basedOnEntryId
-    );
-
-    if (normalized.emotions && normalized.emotions.length > 0) {
-      await linkEmotionsToMood(db, result.lastInsertRowId, normalized.emotions);
-    }
+    const id = await insertMoodRow(db, { mood: entry.mood, ...normalized });
 
     const inserted = await db.getFirstAsync<MoodRow>(
       "SELECT * FROM moods WHERE id = ?;",
-      result.lastInsertRowId
+      id
     );
     if (!inserted) {
       throw new Error("Inserted mood entry could not be read back");
@@ -151,6 +183,14 @@ export async function updateMoodEntry(
   if (updates.contextTags !== undefined) {
     fields.push("context_tags = ?");
     params.push(serializeArray(updates.contextTags));
+  }
+  if (updates.contextWith !== undefined) {
+    fields.push("context_with = ?");
+    params.push(sanitizeContextChoice(updates.contextWith));
+  }
+  if (updates.contextDoing !== undefined) {
+    fields.push("context_doing = ?");
+    params.push(sanitizeContextChoice(updates.contextDoing));
   }
   if (updates.energy !== undefined) {
     fields.push("energy = ?");

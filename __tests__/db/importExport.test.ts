@@ -14,6 +14,7 @@ import {
   previewImportMoods,
 } from "../../db/moods/importExport";
 import { linkEmotionsToMood } from "../../db/moods/emotions";
+import type { MoodEntry } from "../../db/types";
 
 // Mock the database client module
 const mockDb = createMockDb();
@@ -57,6 +58,8 @@ describe("Import/Export", () => {
         timestamp: 1705320000000,
         emotions: '[{"name":"Happy","category":"positive"}]',
         context_tags: '["work"]',
+        context_with: "Colleagues",
+        context_doing: "Working",
         energy: 8,
         based_on_entry_id: 12,
       });
@@ -71,6 +74,8 @@ describe("Import/Export", () => {
         emotions: [{ name: "Happy", category: "positive" }],
         context: ["work"],
         contextTags: ["work"],
+        contextWith: "Colleagues",
+        contextDoing: "Working",
         energy: 8,
         note: "Great day",
         notes: "Great day",
@@ -496,6 +501,49 @@ describe("Import/Export", () => {
       expect(moods[0].energy).toBe(8);
       expect(moods[0].based_on_entry_id).toBe(5);
       expect(JSON.parse(moods[0].mood_scale_json!)).toEqual(higherIsBetterScale);
+    });
+
+    it("keeps With and Doing through save, edit, export and import", async () => {
+      const { insertMoodEntry, updateMoodEntry, getAllMoods } = await import("../../db/moods/repository");
+      const saved = await insertMoodEntry({
+        mood: 3, timestamp: 1705320000000, contextWith: "  Partner ", contextDoing: "Resting",
+      });
+      const other = await insertMoodEntry({
+        mood: 6, timestamp: 1705320001000, contextWith: "Friends", contextDoing: "Eating",
+      });
+      expect(saved).toMatchObject({ contextWith: "Partner", contextDoing: "Resting" });
+
+      // Undefined leaves an answer alone; null clears it.
+      await updateMoodEntry(saved.id, { note: "edited" });
+      await updateMoodEntry(other.id, { contextWith: null, contextDoing: "Chores" });
+      const stored = await getAllMoods();
+      expect(stored.map(({ contextWith, contextDoing }) => [contextWith, contextDoing])).toEqual([
+        [null, "Chores"],
+        ["Partner", "Resting"],
+      ]);
+
+      const exported = await exportMoods();
+      await importMoods(exported);
+
+      const withoutId = ({ id: _id, ...entry }: MoodEntry) => entry;
+      expect((await getAllMoods()).map(withoutId)).toEqual(stored.map(withoutId));
+      expect(await exportMoods()).toBe(exported);
+    });
+
+    it("imports exports from before With and Doing as unanswered", async () => {
+      const legacy = JSON.stringify([
+        { timestamp: 1705320000000, mood: 4, contextTags: ["Home"], energy: 5 },
+        { timestamp: 1705320001000, mood: 6, context: ["Work"], contextWith: "", contextDoing: 7 },
+      ]);
+
+      await importMoods(legacy);
+      expect(mockDb.__getMoods().map(({ context_with, context_doing }) => [context_with, context_doing]))
+        .toEqual([[null, null], [null, null]]);
+
+      mockDb.__reset();
+      await importOldBackup(legacy);
+      expect(mockDb.__getMoods().map(({ context_with, context_doing }) => [context_with, context_doing]))
+        .toEqual([[null, null], [null, null]]);
     });
 
     it("handles empty data gracefully", async () => {
