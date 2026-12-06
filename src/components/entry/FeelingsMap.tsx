@@ -151,7 +151,8 @@ function FeelingsPlane({
     const { isDark, getCategoryColors } = useThemeColors();
     const reducedMotion = useReducedMotion();
     const [side, setSide] = useState(0);
-    const [labelSizes, setLabelSizes] = useState<Record<string, LabelSize>>({});
+    // A Map, so a custom name such as "constructor" cannot read an inherited property.
+    const [labelSizes, setLabelSizes] = useState<ReadonlyMap<string, LabelSize>>(() => new Map());
 
     // A look belongs to the mood and energy it was taken at. When those
     // change, the map centres on the user again.
@@ -168,7 +169,7 @@ function FeelingsPlane({
                       focus,
                       selected: selectedNames,
                       size: side,
-                      labelSize: (name) => labelSizes[name] ?? estimateLabelSize(name),
+                      labelSize: (name) => labelSizes.get(name) ?? estimateLabelSize(name),
                       youSize: YOU_RING + 2 * YOU_HALO,
                   })
                 : null,
@@ -177,11 +178,12 @@ function FeelingsPlane({
 
     const measureLabel = useCallback((name: string, event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
-        setLabelSizes((sizes) =>
-            sizes[name]?.width === width && sizes[name]?.height === height
+        setLabelSizes((sizes) => {
+            const known = sizes.get(name);
+            return known?.width === width && known?.height === height
                 ? sizes
-                : { ...sizes, [name]: { width, height } }
-        );
+                : new Map(sizes).set(name, { width, height });
+        });
     }, []);
 
     const onMapPress = (event: GestureResponderEvent) => {
@@ -189,8 +191,10 @@ function FeelingsPlane({
         lookAt(affectPointAtTouch(locationX, locationY, side, focus));
     };
 
-    // Long custom names are cut, so a label never runs past the map.
-    const labelWidth = side > 0 ? { maxWidth: maxLabelWidth(side) } : null;
+    // Long custom names wrap onto a second line at half the map, so the label
+    // stays near its point; past two lines they are cut. The full name stays
+    // in the accessibility label.
+    const labelWidth = side > 0 ? { maxWidth: Math.min(maxLabelWidth(side), side / 2) } : null;
     const text = getThemedColor("text", isDark);
     const muted = getThemedColor("textMuted", isDark);
     const subtle = getThemedColor("textSubtle", isDark);
@@ -273,7 +277,7 @@ function FeelingsPlane({
                             onLayout={(event) => measureLabel(name, event)}
                             style={[styles.pill, labelWidth, { position: "absolute", left: 0, top: 0 }]}
                         >
-                            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={styles.pillText}>
+                            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={styles.pillText}>
                                 {name}
                             </Text>
                         </View>
@@ -284,7 +288,7 @@ function FeelingsPlane({
                     const { emotion } = placed;
                     const isSelected = selectedNames.has(placed.name);
                     const size = placed.labelled
-                        ? labelSizes[placed.name] ?? estimateLabelSize(placed.name)
+                        ? labelSizes.get(placed.name) ?? estimateLabelSize(placed.name)
                         : { width: DOT_BOX, height: DOT_BOX };
                     const tone = getCategoryColors(emotion.category, isSelected);
                     return (
@@ -308,7 +312,7 @@ function FeelingsPlane({
                                 >
                                     <Text
                                         maxFontSizeMultiplier={MAX_FONT_SCALE}
-                                        numberOfLines={1}
+                                        numberOfLines={2}
                                         style={[styles.pillText, { color: tone.text }]}
                                     >
                                         {placed.name}

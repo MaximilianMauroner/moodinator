@@ -226,10 +226,10 @@ function nearestFreeSpot(
     const yMin = box.h / 2 + EDGE_INSET;
     const yMax = size - box.h / 2 - EDGE_INSET;
     const consider = (dx: number, dy: number) => {
-        const x = box.homeX + dx;
-        const y = box.homeY + dy;
-        if (x < xMin || x > xMax || y < yMin || y > yMax) return;
-        const shift = Math.hypot(dx, dy);
+        // Spots past a wall move onto it, so exact edge positions are tried too.
+        const x = clamp(box.homeX + dx, xMin, xMax);
+        const y = clamp(box.homeY + dy, yMin, yMax);
+        const shift = Math.hypot(x - box.homeX, y - box.homeY);
         if (shift > best.shift || clashes(placed, box, x, y)) return;
         Object.assign(best, { x, y, shift, found: true });
     };
@@ -254,16 +254,16 @@ function nearestFreeSpot(
  */
 function settle(
     boxes: readonly Box[],
-    selected: ReadonlySet<string>,
+    pinned: ReadonlySet<string>,
     size: number,
     obstacles: readonly Box[]
 ): Box[] {
     const order = [...boxes].sort(
-        (a, b) => Number(selected.has(b.name)) - Number(selected.has(a.name))
+        (a, b) => Number(pinned.has(b.name)) - Number(pinned.has(a.name))
     );
     const taken: Box[] = [...obstacles];
     for (const box of order) {
-        const limit = selected.has(box.name) ? Infinity : MAX_LABEL_SHIFT * size;
+        const limit = pinned.has(box.name) ? Infinity : MAX_LABEL_SHIFT * size;
         const shift = Math.hypot(box.x - box.homeX, box.y - box.homeY);
         const clean = shift <= limit && !clashes(taken, box, box.x, box.y);
         if (clean) {
@@ -272,7 +272,7 @@ function settle(
         }
         const spot = nearestFreeSpot(box, taken, size, limit);
         if (spot) taken.push({ ...box, ...spot });
-        else if (selected.has(box.name)) taken.push(box);
+        else if (pinned.has(box.name)) taken.push(box);
     }
     return taken.slice(obstacles.length);
 }
@@ -287,11 +287,16 @@ function spreadTies<T extends MapEntry>(entries: readonly T[]): T[] {
     const spread = new Map<T, AffectPoint>();
     for (const group of groups.values()) {
         if (group.length < 2) continue;
+        // A large group near an edge shrinks to fit, so no dot is pushed onto
+        // the edge where it would land on another.
+        const { valence, arousal } = group[0].point;
+        const room = Math.max(0, LENS_EDGE - Math.max(Math.abs(valence), Math.abs(arousal)));
+        const step = Math.min(TIE_SPREAD, room / Math.sqrt(group.length));
         [...group]
             .sort((a, b) => a.name.localeCompare(b.name))
             .forEach((entry, k) => {
                 // Sunflower spiral: even spacing for any group size.
-                const r = TIE_SPREAD * Math.sqrt(k + 0.5);
+                const r = step * Math.sqrt(k + 0.5);
                 const angle = k * 2.39996;
                 spread.set(entry, {
                     valence: clamp(entry.point.valence + r * Math.cos(angle), -1, 1),

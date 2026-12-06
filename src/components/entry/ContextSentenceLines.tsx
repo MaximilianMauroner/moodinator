@@ -145,9 +145,10 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
 
     const scroller = useRef<ScrollView>(null);
     const [viewport, setViewport] = useState(0);
-    const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
+    // A Map, so a custom tag such as "constructor" cannot read an inherited property.
+    const [boxes, setBoxes] = useState<ReadonlyMap<string, { x: number; width: number }>>(() => new Map());
     const offsets = useMemo(
-        () => (viewport > 0 && words.every((word) => boxes[word]) ? words.map((word) => boxes[word].x) : null),
+        () => (viewport > 0 && words.every((word) => boxes.has(word)) ? words.map((word) => boxes.get(word)!.x) : null),
         [viewport, words, boxes]
     );
 
@@ -241,8 +242,7 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
                 );
                 after(SPIN_COMMIT + order * SPIN_LINE_STEP, () => choose(target));
             },
-        }),
-        []
+        })
     );
 
     const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -271,7 +271,8 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
         if (!step) return;
         // Unset sits before the first word.
         const next = Math.max(-1, Math.min(words.length - 1, valueIndex + step));
-        if (next !== valueIndex) choose(next < 0 ? null : words[next]);
+        // Even at either end, a step ends a running spin.
+        choose(next < 0 ? null : words[next]);
     };
 
     if (words.length === 0) return null;
@@ -279,14 +280,14 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
     const engaged = rolling !== null || valueIndex >= 0;
     const activeIndex = engaged ? rolling ?? valueIndex : -1;
     const startX = offsets?.[Math.max(activeIndex, 0)] ?? 0;
-    const lastWidth = boxes[words[words.length - 1]]?.width ?? 0;
+    const lastWidth = boxes.get(words[words.length - 1])?.width ?? 0;
     const muted = getThemedColor("textMuted", isDark);
     const text = getThemedColor("text", isDark);
     const underline = `${getThemedColor("primary", isDark)}B3`;
     const copy = LINE_COPY[line];
 
     const edgeFade = (word: string) => {
-        const box = boxes[word];
+        const box = boxes.get(word);
         if (!box || viewport === 0) return 1;
         const centre = box.x + box.width / 2 - startX;
         return Math.max(0, Math.min(1, 1 - (centre - FADE_FROM * viewport) / ((1 - FADE_FROM) * viewport)));
@@ -358,13 +359,18 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
                         color={text}
                         underline={underline}
                         onLayout={(x, width) =>
-                            setBoxes((current) =>
-                                current[word]?.x === x && current[word]?.width === width
+                            setBoxes((current) => {
+                                const known = current.get(word);
+                                return known?.x === x && known?.width === width
                                     ? current
-                                    : { ...current, [word]: { x, width } }
-                            )
+                                    : new Map(current).set(word, { x, width });
+                            })
                         }
-                        onPress={() => choose(index === valueIndex ? null : word)}
+                        // Only a still reel clears: during a spin the chosen
+                        // word may not be the one shown, so a tap picks it.
+                        onPress={() =>
+                            choose(index === valueIndex && mode.current === "idle" ? null : word)
+                        }
                     />
                 ))}
             </ScrollView>

@@ -283,4 +283,48 @@ describe("feelings map edge cases", () => {
         expect(label.x - 296 / 2).toBeGreaterThanOrEqual(0);
         expect(label.x + 296 / 2).toBeLessThanOrEqual(300);
     });
+
+    it("labels a long custom emotion once its dot is tapped", () => {
+        const long: MapEntry = { name: "Long", point: { valence: 0.6, arousal: 0 } };
+        const layout = layoutFeelingsMap({
+            ...base,
+            entries: [...entries, long],
+            focus: long.point,
+            // FeelingsMap wraps long names onto two lines at half the map.
+            labelSize: (name) => (name === "Long" ? { width: 361 / 2, height: 42 } : pillSize(1)(name)),
+        });
+        expect(labelledNames(layout)).toContain("Long");
+    });
+
+    it("keeps a wide selected label clear of the you marker", () => {
+        const youSize = 30;
+        const layout = layoutFeelingsMap({
+            ...base,
+            entries: [{ name: "Long", point: { valence: 0.6, arousal: 0 } }],
+            selected: new Set(["Long"]),
+            labelSize: () => ({ width: 349, height: 26 }),
+            youSize,
+        });
+        const [label] = layout.entries;
+        const ox = (349 + youSize) / 2 - Math.abs(label.x - layout.you.x);
+        const oy = (26 + youSize) / 2 - Math.abs(label.y - layout.you.y);
+        expect(ox > 0.01 && oy > 0.01).toBe(false);
+    });
+
+    it("gives each of 60 custom emotions in a corner cell its own dot", () => {
+        const crowd: MapEntry[] = Array.from({ length: 60 }, (_, i) => ({
+            name: `Custom ${String(i).padStart(2, "0")}`,
+            point: { valence: 0.6, arousal: 0.6 },
+        }));
+        for (const mood of RATINGS) {
+            for (const energy of RATINGS) {
+                const here = affectPointFromRatings(mood, energy);
+                const layout = layoutFeelingsMap({ ...base, size: 300, entries: crowd, me: here, focus: here });
+                const dots = layout.entries.filter((entry) => !entry.labelled);
+                const spots = dots.map((entry) => `${entry.x.toFixed(1)},${entry.y.toFixed(1)}`);
+                expect(new Set(spots).size, `${mood}/${energy}`).toBe(dots.length);
+            }
+        }
+    });
 });
+

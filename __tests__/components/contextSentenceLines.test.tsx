@@ -181,6 +181,33 @@ describe("ContextSentenceLines", () => {
     expect(active.map((node) => node.props.testID)).toEqual(["context-word-at-Work"]);
   });
 
+  it("picks the saved word when it is tapped during a spin", async () => {
+    vi.useFakeTimers();
+    const { onChange, ref } = await render(SET);
+    await measure();
+
+    act(() => ref.current!.spinTo({ at: "Gym" }));
+    await act(async () => vi.advanceTimersByTime(200));
+    await act(async () => host("context-word-at-Home").props.onPress());
+    await act(async () => vi.advanceTimersByTime(2000));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("ends a spin when an accessibility step meets the end of the line", async () => {
+    vi.useFakeTimers();
+    const { onChange, ref } = await render({ ...SET, at: "Gym" });
+    await measure();
+
+    act(() => ref.current!.spinTo({ at: "Home" }));
+    await act(async () =>
+      host("context-line-at").props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } })
+    );
+    await act(async () => vi.advanceTimersByTime(2000));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("keeps a saved tag that settings no longer offer", async () => {
     await render({ ...SET, at: "Library" });
 
