@@ -1,8 +1,15 @@
-import type { Emotion } from "@db/types";
-import type {
-  MoodEntryFieldConfig,
-  MoodEntryFormValues,
+import type { Emotion, MoodEntry } from "@db/types";
+import {
+  clampMoodRating,
+  getInterpretedMoodRating,
+  getNeutralMoodRating,
+} from "@/constants/moodScaleInterpretation";
+import {
+  DEFAULT_MOOD_ENTRY_ENERGY,
+  type MoodEntryFieldConfig,
+  type MoodEntryFormValues,
 } from "./moodEntryDraft";
+import { GATE_MOOD, type RingLevels } from "./thumbRings";
 
 export type CheckInStage = "mood" | "feelings" | "context";
 export type CheckInSheet = "feelings" | "note" | null;
@@ -11,12 +18,11 @@ export type CheckInState =
   | { stage: "mood"; draft: null; sheet: null }
   | { stage: CheckInStage; draft: CheckInDraft; sheet: CheckInSheet };
 export type CheckInAction =
-  | { type: "mood"; mood: number; fields: MoodEntryFieldConfig }
+  | { type: "levels"; levels: RingLevels }
   | { type: "stage"; stage: CheckInStage }
   | { type: "sheet"; sheet: CheckInSheet }
   | { type: "emotions"; emotions: Emotion[] }
   | { type: "context"; context: string }
-  | { type: "energy"; energy: number | null }
   | { type: "note"; note: string }
   | { type: "clear" };
 
@@ -32,19 +38,11 @@ export function checkInReducer(
   action: CheckInAction,
 ): CheckInState {
   if (action.type === "clear") return EMPTY_CHECK_IN;
-  if (action.type === "mood") {
+  if (action.type === "levels") {
     return {
-      stage: action.fields.emotions ? "feelings" : "context",
-      sheet: null,
-      draft: {
-        emotions: [],
-        contextTags: [],
-        energy: null,
-        note: "",
-        basedOnEntryId: null,
-        ...state.draft,
-        mood: action.mood,
-      },
+      stage: state.stage,
+      sheet: state.sheet,
+      draft: withLevels(state.draft, action.levels),
     };
   }
   if (!state.draft) return state;
@@ -76,11 +74,64 @@ export function checkInReducer(
             : [...state.draft.contextTags, action.context],
         },
       };
-    case "energy":
-      return { ...state, draft: { ...state.draft, energy: action.energy } };
     case "note":
       return { ...state, draft: { ...state.draft, note: action.note } };
   }
+}
+
+/** The draft with these ring levels. With no draft yet, this is the start of one. */
+export function withLevels(
+  draft: CheckInDraft | null,
+  levels: RingLevels,
+): CheckInDraft {
+  return {
+    emotions: [],
+    contextTags: [],
+    note: "",
+    basedOnEntryId: null,
+    ...draft,
+    ...levels,
+  };
+}
+
+/**
+ * Where the rings rest before a check-in starts: at the newest entry, or at
+ * the middle of both scales when there is none. Crisis and Emergency are never
+ * preselected, so they always take the hold on the mood ring.
+ */
+export function checkInStartLevels(
+  last: Pick<MoodEntry, "mood" | "moodScale" | "energy"> | null | undefined,
+): RingLevels {
+  if (!last) {
+    return { mood: getNeutralMoodRating(), energy: DEFAULT_MOOD_ENTRY_ENERGY };
+  }
+  return {
+    mood: Math.min(GATE_MOOD, clampMoodRating(getInterpretedMoodRating(last))),
+    energy: last.energy ?? DEFAULT_MOOD_ENTRY_ENERGY,
+  };
+}
+
+const STAGE_ORDER: readonly CheckInStage[] = ["mood", "feelings", "context"];
+
+/** The stages these fields ask for, in order. Mood and energy share the first. */
+export function checkInStages(fields: MoodEntryFieldConfig): CheckInStage[] {
+  return STAGE_ORDER.filter(
+    (stage) =>
+      stage === "mood" ||
+      (stage === "feelings" ? fields.emotions : fields.context || fields.notes),
+  );
+}
+
+/** A stage whose fields were turned off gives way to the next one, or to the last one left. */
+export function visibleCheckInStage(
+  stage: CheckInStage,
+  stages: readonly CheckInStage[],
+): CheckInStage {
+  if (stages.includes(stage)) return stage;
+  return (
+    stages.find((other) => STAGE_ORDER.indexOf(other) > STAGE_ORDER.indexOf(stage)) ??
+    stages[stages.length - 1]!
+  );
 }
 
 export function visibleCheckInFeelings(

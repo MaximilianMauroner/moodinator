@@ -185,6 +185,8 @@ export default function DisplaySettingsScreen() {
   const setHapticsEnabled = useSettingsStore((state) => state.setHapticsEnabled);
   const historyCardStyle = useSettingsStore((state) => state.historyCardStyle);
   const setHistoryCardStyle = useSettingsStore((state) => state.setHistoryCardStyle);
+  const checkInHand = useSettingsStore((state) => state.checkInHand);
+  const setCheckInHand = useSettingsStore((state) => state.setCheckInHand);
 
   return (
     <SafeAreaView className="flex-1 bg-paper-100 dark:bg-paper-900" edges={["top"]}>
@@ -235,6 +237,13 @@ export default function DisplaySettingsScreen() {
             value={showDetailedLabels}
             onChange={setShowDetailedLabels}
             icon="text-outline"
+          />
+          <ToggleRow
+            title="Left-Handed Check-In"
+            description="Put the mood and energy rings under your left thumb"
+            value={checkInHand === "left"}
+            onChange={(left) => setCheckInHand(left ? "left" : "right")}
+            icon="swap-horizontal-outline"
             isLast
           />
         </SettingsSection>

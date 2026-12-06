@@ -27,12 +27,14 @@ import { useRecentMoodEntries } from "@/features/history/useRecentMoodEntries";
 import { buildForecastDays } from "@/features/history/forecast";
 import { useMoodsStore } from "@/shared/state/moodsStore";
 import { useEntrySettings } from "@/hooks/useEntrySettings";
+import { useMoodQuery } from "@/hooks/useMoodQuery";
 import { useMoodItemActions } from "@/hooks/useMoodItemActions";
 import { useMoodModals } from "@/hooks/useMoodModals";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { haptics } from "@/lib/haptics";
 import { beginMoodEntryFlow, keepMoodTap } from "@/lib/keepMoodTap";
 import { showCrisisSupportAlert } from "@/lib/showCrisisSupportAlert";
+import { moodQueries } from "@/services/moodQueries";
 import { toastService } from "@/services/toastService";
 import { addHomeTabDoublePressListener } from "@/lib/homeTabEvents";
 import {
@@ -47,8 +49,8 @@ const CONTENT_HORIZONTAL_PADDING = 16;
 
 /**
  * Today: where you are now and a short view of the day on top, and the
- * weather picker docked above the tabs, within thumb reach. The full list
- * of entries lives in History.
+ * check-in docked above the tabs, within thumb reach. The full list of
+ * entries lives in History.
  */
 function HomeScreenContent() {
   const { isDark, get } = useThemeColors();
@@ -84,6 +86,7 @@ function HomeScreenContent() {
     [today.entries, today.asOf]
   );
   const [latest, ...earlier] = todayEntries;
+  const lastEntry = useMoodQuery(moodQueries.recent(1)).data?.data[0];
 
   const scrollRef = useRef<ScrollView>(null);
   const refreshToday = useCallback(async () => {
@@ -238,6 +241,8 @@ function HomeScreenContent() {
                   fieldConfig={quickFields}
                   emotionOptions={entrySettings.emotionOptions}
                   contextOptions={entrySettings.contextOptions}
+                  lastEntry={lastEntry}
+                  hand={entrySettings.checkInHand}
                   onKeep={(values, onKept) => handleMoodTap(values.mood, values, onKept)}
                 />
               ) : (
