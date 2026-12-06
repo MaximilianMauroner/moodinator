@@ -29,8 +29,15 @@ export function ComparisonBars({ means }: { means: [number, number] }) {
     </View>
   );
 }
+const DRIVER_KIND_LABELS: Record<Driver["kind"], string> = {
+  context: "Context tag",
+  with: "With",
+  doing: "Doing",
+  emotion: "Emotion",
+};
+
 export function DriverRow({ driver }: { driver: Driver }) {
-  const label = `${driver.kind === "context" ? "Context tag" : "Emotion"}: ${driver.name}`;
+  const label = `${DRIVER_KIND_LABELS[driver.kind]}: ${driver.name}`;
   return (
     <View
       className="py-3"

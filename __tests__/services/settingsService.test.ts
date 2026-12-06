@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   DEFAULT_CONTEXTS,
+  DEFAULT_CONTEXT_DOING,
+  DEFAULT_CONTEXT_WITH,
   DEFAULT_EMOTIONS,
   DEFAULT_HISTORY_CARD_STYLE,
   DEFAULT_QUICK_ENTRY_PREFS,
@@ -10,7 +12,9 @@ import {
 import { settingsService } from "../../src/services/settingsService";
 import {
   CHECK_IN_HAND_KEY,
+  CONTEXT_DOING_OPTIONS_KEY,
   CONTEXT_TAGS_KEY,
+  CONTEXT_WITH_OPTIONS_KEY,
   EMOTION_PRESETS_KEY,
   HISTORY_CARD_STYLE_KEY,
   QUICK_ENTRY_PREFS_KEY,
@@ -48,5 +52,23 @@ describe("settingsService", () => {
         showNotes: true,
       },
     });
+  });
+
+  it("offers the With and Doing defaults until the user saves a list", async () => {
+    await AsyncStorage.setItem(CONTEXT_DOING_OPTIONS_KEY, "{");
+
+    await expect(settingsService.load()).resolves.toMatchObject({
+      contextWithOptions: DEFAULT_CONTEXT_WITH,
+      contextDoingOptions: DEFAULT_CONTEXT_DOING,
+    });
+
+    await settingsService.setContextWithOptions(["Alone", "Dog"]);
+    await settingsService.setContextDoingOptions([]);
+
+    await expect(settingsService.load()).resolves.toMatchObject({
+      contextWithOptions: ["Alone", "Dog"],
+      contextDoingOptions: [],
+    });
+    expect(await AsyncStorage.getItem(CONTEXT_WITH_OPTIONS_KEY)).toBe(JSON.stringify(["Alone", "Dog"]));
   });
 });

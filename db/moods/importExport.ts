@@ -1,9 +1,10 @@
 import type * as SQLite from "expo-sqlite";
 import type { Emotion } from "../types";
 import { runInTransaction } from "../writeQueue";
-import { getMoodsWithinRange } from "./repository";
+import { getMoodsWithinRange, insertMoodRow, type MoodRowValues } from "./repository";
 import type { MoodDateRange } from "./range";
 import {
+  sanitizeContextChoice,
   sanitizeEnergy,
   sanitizeUtcOffset,
   sanitizeImportedArray,
@@ -12,11 +13,7 @@ import {
   sanitizeImportedNote,
   sanitizeMoodValue,
   sanitizeTimestamp,
-  serializeArray,
-  serializeEmotions,
-  serializeMoodScale,
 } from "./serialization";
-import { linkEmotionsToMood } from "./emotions";
 import { parseEmotionItem } from "./emotionUtils";
 
 function sanitizeBasedOnEntryId(value: unknown): number | null {
@@ -26,18 +23,6 @@ function sanitizeBasedOnEntryId(value: unknown): number | null {
 
   return value;
 }
-
-type NormalizedImportedMood = {
-  mood: number;
-  note: string | null;
-  timestamp: number;
-  utcOffsetMinutes: number | null;
-  emotions: Emotion[];
-  contextTags: string[];
-  energy: number | null;
-  moodScale: ReturnType<typeof sanitizeImportedMoodScale>;
-  basedOnEntryId: number | null;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -58,10 +43,10 @@ function validateImportedMoodValue(value: unknown): number | null {
 }
 
 function normalizeReplacementImportEntries(parsed: unknown[]): {
-  entries: NormalizedImportedMood[];
+  entries: MoodRowValues[];
   errors: string[];
 } {
-  const entries: NormalizedImportedMood[] = [];
+  const entries: MoodRowValues[] = [];
   const errors: string[] = [];
 
   for (let i = 0; i < parsed.length; i++) {
@@ -100,6 +85,8 @@ function normalizeReplacementImportEntries(parsed: unknown[]): {
       utcOffsetMinutes: sanitizeUtcOffset(rawMood.utcOffsetMinutes),
       emotions: sanitizeImportedEmotions(rawMood.emotions),
       contextTags: sanitizeImportedArray(contextSource),
+      contextWith: sanitizeContextChoice(rawMood.contextWith),
+      contextDoing: sanitizeContextChoice(rawMood.contextDoing),
       energy: sanitizeEnergy(rawMood.energy),
       moodScale: sanitizeImportedMoodScale(rawMood.moodScale),
       basedOnEntryId: sanitizeBasedOnEntryId(rawMood.basedOnEntryId),
@@ -124,6 +111,8 @@ export async function exportMoods(range?: MoodDateRange): Promise<string> {
       emotions: entry.emotions,
       context: entry.contextTags,
       contextTags: entry.contextTags,
+      contextWith: entry.contextWith,
+      contextDoing: entry.contextDoing,
       energy: entry.energy,
       note: entry.note,
       notes: entry.note,
@@ -143,7 +132,7 @@ export type ImportPreviewResult = {
   entryCount: number;
 };
 
-function normalizeReplacementImportData(jsonData: string): NormalizedImportedMood[] {
+function normalizeReplacementImportData(jsonData: string): MoodRowValues[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonData);
@@ -180,23 +169,7 @@ export async function importMoods(jsonData: string): Promise<ImportResult> {
     await clearImportedMoodData(db);
 
     for (const entry of entries) {
-      const dbResult = await db.runAsync(
-        "INSERT INTO moods (mood, note, timestamp, emotions, context_tags, energy, mood_scale_json, utc_offset_minutes, based_on_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        entry.mood,
-        entry.note,
-        entry.timestamp,
-        serializeEmotions(entry.emotions),
-        serializeArray(entry.contextTags),
-        entry.energy,
-        serializeMoodScale(entry.moodScale),
-        entry.utcOffsetMinutes,
-        entry.basedOnEntryId
-      );
-
-      if (entry.emotions.length > 0) {
-        await linkEmotionsToMood(db, dbResult.lastInsertRowId, entry.emotions);
-      }
-
+      await insertMoodRow(db, entry);
       result.imported++;
     }
 
@@ -256,22 +229,19 @@ export async function importOldBackup(jsonData: string): Promise<ImportResult> {
       // Legacy backups did not carry moodScale; assume the current local scale.
       const moodScale = sanitizeImportedMoodScale(mood?.moodScale);
 
-      const dbResult = await db.runAsync(
-        "INSERT INTO moods (mood, note, timestamp, emotions, context_tags, energy, mood_scale_json, utc_offset_minutes, based_on_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        moodValue,
+      await insertMoodRow(db, {
+        mood: moodValue,
         note,
         timestamp,
-        serializeEmotions(emotions),
-        serializeArray(contextTags),
+        utcOffsetMinutes: sanitizeUtcOffset(mood.utcOffsetMinutes),
+        emotions,
+        contextTags,
+        contextWith: sanitizeContextChoice(mood.contextWith),
+        contextDoing: sanitizeContextChoice(mood.contextDoing),
         energy,
-        serializeMoodScale(moodScale),
-        sanitizeUtcOffset(mood.utcOffsetMinutes),
-        basedOnEntryId
-      );
-
-      if (emotions.length > 0) {
-        await linkEmotionsToMood(db, dbResult.lastInsertRowId, emotions);
-      }
+        moodScale,
+        basedOnEntryId,
+      });
 
       result.imported++;
     }

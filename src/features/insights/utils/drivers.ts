@@ -13,7 +13,7 @@ export const MIN_GROUP_SIZE = 5;
 export interface Driver {
   id: string;
   name: string;
-  kind: "context" | "emotion";
+  kind: "context" | "with" | "doing" | "emotion";
   withCount: number;
   withoutCount: number;
   withMean: number;
@@ -36,6 +36,8 @@ export function drivers(entries: MoodEntry[]): Driver[] {
     const labels: { name: string; kind: Driver["kind"] }[] = [
       ...new Set(entry.contextTags),
     ].map((name) => ({ name, kind: "context" as const }));
+    if (entry.contextWith) labels.push({ name: entry.contextWith, kind: "with" });
+    if (entry.contextDoing) labels.push({ name: entry.contextDoing, kind: "doing" });
     labels.push(
       ...[...new Set(entry.emotions.map((emotion) => emotion.name))].map(
         (name) => ({ name, kind: "emotion" as const }),

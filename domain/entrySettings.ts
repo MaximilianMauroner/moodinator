@@ -195,6 +195,28 @@ export const DEFAULT_CONTEXTS = [
     "Commuting",
 ];
 
+/** Options for the check-in "With" question: who the user was with. */
+export const DEFAULT_CONTEXT_WITH = [
+    "Alone",
+    "Partner",
+    "Family",
+    "Friends",
+    "Colleagues",
+    "Strangers",
+];
+
+/** Options for the check-in "Doing" question: what the user was doing. */
+export const DEFAULT_CONTEXT_DOING = [
+    "Resting",
+    "Working",
+    "Studying",
+    "Moving",
+    "Eating",
+    "Screens",
+    "Chores",
+    "Socialising",
+];
+
 export type QuickEntryPrefs = {
     showEmotions: boolean;
     showContext: boolean;

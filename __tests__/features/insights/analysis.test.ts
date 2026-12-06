@@ -50,6 +50,18 @@ describe("shared insights analysis", () => {
       "emotion:Calm",
     ]);
   });
+  it("compares With and Doing answers apart from tags of the same name", () => {
+    const data = [...five(2, ["Friends"]), ...five(8)];
+    data.slice(5).forEach((e) => {
+      e.contextWith = "Friends";
+      e.contextDoing = "Resting";
+    });
+    expect(drivers(data).map((d) => d.id)).toEqual([
+      "context:Friends",
+      "doing:Resting",
+      "with:Friends",
+    ]);
+  });
   it("returns null gaps and aggregates all intra-day entries", () => {
     const series = dailySeries(
       [entry(2), entry(8)],

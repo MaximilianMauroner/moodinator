@@ -8,6 +8,8 @@ export const CHECK_IN_HAND_KEY = "checkInHand";
 // Entry settings
 export const EMOTION_PRESETS_KEY = "emotionPresets";
 export const CONTEXT_TAGS_KEY = "contextTags";
+export const CONTEXT_WITH_OPTIONS_KEY = "contextWithOptions";
+export const CONTEXT_DOING_OPTIONS_KEY = "contextDoingOptions";
 export const QUICK_ENTRY_PREFS_KEY = "quickEntryPrefs";
 export const THERAPY_EXPORT_PREFS_KEY = "therapyExportPrefs";
 export const BOOTSTRAP_MIGRATIONS_STATE_KEY = "bootstrapMigrationsState";

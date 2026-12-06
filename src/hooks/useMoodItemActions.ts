@@ -39,6 +39,8 @@ export function useMoodItemActions({
           utcOffsetMinutes: deletedMood.utcOffsetMinutes ?? null,
           emotions: deletedMood.emotions,
           contextTags: deletedMood.contextTags,
+          contextWith: deletedMood.contextWith,
+          contextDoing: deletedMood.contextDoing,
           energy: deletedMood.energy,
           moodScale: deletedMood.moodScale,
           basedOnEntryId: deletedMood.basedOnEntryId,

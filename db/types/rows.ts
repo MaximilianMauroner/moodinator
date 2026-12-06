@@ -14,6 +14,8 @@ export interface MoodRow {
   timestamp: number;
   emotions: string; // JSON string
   context_tags: string; // JSON string
+  context_with?: string | null;
+  context_doing?: string | null;
   energy: number | null;
   mood_scale_json: string | null; // JSON string snapshot of the Mood Scale used at entry creation
   utc_offset_minutes?: number | null;

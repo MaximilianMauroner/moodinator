@@ -768,8 +768,8 @@ describe("last-entry prefill", () => {
     await pressLabel("Done");
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
-      mood: 5, emotions: [], contextTags: [], energy: null,
-      note: "fresh note", basedOnEntryId,
+      mood: 5, emotions: [], contextTags: [], contextWith: null, contextDoing: null,
+      energy: null, note: "fresh note", basedOnEntryId,
     });
   });
 

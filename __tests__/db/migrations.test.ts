@@ -75,3 +75,32 @@ describe("pre-removal attachment schema", () => {
     expect(await exportMoods()).toBe(exported);
   });
 });
+
+describe("With and Doing columns", () => {
+  it("adds nullable columns to a populated table without changing existing rows", async () => {
+    const { getAllMoods, insertMoodEntry } = await import("../../db/moods/repository");
+    await fixture.execAsync(`
+      DROP TABLE mood_emotions; DROP TABLE emotions; DROP TABLE moods;
+      CREATE TABLE moods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, mood INTEGER NOT NULL, note TEXT,
+        timestamp DATETIME, emotions TEXT DEFAULT '[]', context_tags TEXT DEFAULT '[]',
+        energy INTEGER, mood_scale_json TEXT, utc_offset_minutes INTEGER, based_on_entry_id INTEGER
+      );
+      INSERT INTO moods (mood, note, timestamp, context_tags, energy, utc_offset_minutes)
+        VALUES (2, 'before upgrade', 1705320000000, '["Home"]', 6, -60);
+      INSERT INTO moods (mood, timestamp, based_on_entry_id) VALUES (7, 1705320001000, 1);
+    `);
+    const before = await fixture.getAllAsync("SELECT * FROM moods ORDER BY id;");
+
+    await createMoodTable(fixture.database);
+    await createMoodTable(fixture.database);
+
+    const after = await fixture.getAllAsync("SELECT * FROM moods ORDER BY id;");
+    expect(after).toEqual(before.map((row) => ({ ...row, context_with: null, context_doing: null })));
+    expect((await getAllMoods()).map(({ contextWith, contextDoing }) => [contextWith, contextDoing]))
+      .toEqual([[null, null], [null, null]]);
+
+    await insertMoodEntry({ mood: 4, timestamp: 1705320002000, contextWith: "Family", contextDoing: "Eating" });
+    expect((await getAllMoods())[0]).toMatchObject({ contextWith: "Family", contextDoing: "Eating" });
+  });
+});

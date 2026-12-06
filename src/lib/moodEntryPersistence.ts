@@ -21,6 +21,8 @@ export function getMoodEntryPersistenceValues(
     note: values.note || null,
     emotions: values.emotions,
     contextTags: values.contextTags,
+    contextWith: values.contextWith,
+    contextDoing: values.contextDoing,
     energy: values.energy,
     basedOnEntryId: values.basedOnEntryId,
   };

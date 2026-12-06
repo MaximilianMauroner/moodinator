@@ -163,6 +163,8 @@ export function toMoodEntry(row: MoodRow): MoodEntry {
     timestamp: readStoredTimestamp(row.timestamp),
     emotions: deserializeEmotions(row.emotions),
     contextTags: deserializeArray(row.context_tags),
+    contextWith: sanitizeContextChoice(row.context_with),
+    contextDoing: sanitizeContextChoice(row.context_doing),
     energy:
       row.energy === null || row.energy === undefined
         ? null
@@ -178,6 +180,8 @@ export function normalizeInput(entry: MoodEntryInput) {
     note: entry.note ?? null,
     emotions: entry.emotions ? entry.emotions.slice(0, 50) : [],
     contextTags: entry.contextTags ? entry.contextTags.slice(0, 50) : [],
+    contextWith: sanitizeContextChoice(entry.contextWith),
+    contextDoing: sanitizeContextChoice(entry.contextDoing),
     energy:
       entry.energy === null || entry.energy === undefined
         ? null
@@ -189,6 +193,18 @@ export function normalizeInput(entry: MoodEntryInput) {
       : sanitizeUtcOffset(entry.utcOffsetMinutes),
     basedOnEntryId: entry.basedOnEntryId ?? null,
   };
+}
+
+/**
+ * A With or Doing answer is one label. Blank or non-text values mean the
+ * question was not answered, which old rows and old exports also read as.
+ */
+export function sanitizeContextChoice(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export function sanitizeImportedArray(value: unknown): string[] {
