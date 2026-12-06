@@ -14,7 +14,24 @@ import { CURRENT_MOOD_SCALE_SNAPSHOT } from "../../domain/moodScale";
 const mocks = vi.hoisted(() => ({
   back: undefined as (() => boolean) | undefined,
   tick: vi.fn(),
+  flings: {} as Record<string, () => void>,
 }));
+vi.mock("react-native-gesture-handler", () => {
+  const fling = () => {
+    let direction = "";
+    const gesture = {
+      direction: (value: string) => ((direction = value), gesture),
+      runOnJS: () => gesture,
+      onEnd: (handler: () => void) => ((mocks.flings[direction] = handler), gesture),
+    };
+    return gesture;
+  };
+  return {
+    Directions: { LEFT: "left", RIGHT: "right" },
+    Gesture: { Fling: fling, Race: () => ({}) },
+    GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
 vi.mock("react-native", () => ({
   KeyboardAvoidingView: "KeyboardAvoidingView",
   View: "View",
@@ -52,8 +69,9 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("@/components/ui/PrivateModal", () => ({
   PrivateModal: "PrivateModal",
 }));
-vi.mock("@/components/entry/EmotionPicker", () => ({
-  EmotionPicker: "EmotionPicker",
+vi.mock("@/components/entry/FeelingsMap", () => ({ FeelingsMap: "FeelingsMap" }));
+vi.mock("@/components/entry/ContextSentenceLines", () => ({
+  ContextSentenceLines: "ContextSentenceLines",
 }));
 
 let renderer: ReactTestRenderer;
@@ -78,8 +96,10 @@ const renderDock = (
 ) => (
   <CheckInDock
     fieldConfig={fieldConfig}
-    emotionOptions={[...DEFAULT_EMOTIONS, custom]}
+    emotionOptions={emotionOptions}
     contextOptions={["Home", "Work", "My place"]}
+    contextWithOptions={["Alone", "Partner"]}
+    contextDoingOptions={["Resting", "Chores"]}
     lastEntry={last}
     hand="right"
     onKeep={onKeep}
@@ -101,6 +121,18 @@ const rings = () => host("ThumbRings");
 const sweepTo = async (levels: RingLevels) => {
   await act(async () => rings().props.onChange(levels));
 };
+const emotionOptions = [...DEFAULT_EMOTIONS, custom];
+const feel = async (name: string) => {
+  const emotion = emotionOptions.find((option) => option.name === name)!;
+  await act(async () => host("FeelingsMap").props.onToggle(emotion));
+};
+const feelingNames = () =>
+  (host("FeelingsMap").props.selected as Emotion[]).map((emotion) => emotion.name);
+const lines = () => host("ContextSentenceLines");
+const setLine = async (line: "at" | "with" | "doing", value: string | null) => {
+  await act(async () => lines().props.onChange(line, value));
+};
+const swipe = (direction: "left" | "right") => act(async () => mocks.flings[direction]!());
 
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -122,27 +154,35 @@ it("shows the rings before any touch, starts at the first ring change, and saves
     hand: "right",
   });
   expect(button("Next · Feelings")).toBeDefined();
-  expect(button("Clear")).toBeUndefined();
+  expect(button("Clear check-in")).toBeUndefined();
   expect(onStart).not.toHaveBeenCalled();
 
   await sweepTo({ mood: 6, energy: 5 });
   await sweepTo({ mood: 6, energy: 1 });
   expect(rings().props.levels).toEqual({ mood: 6, energy: 1 });
   expect(onStart).toHaveBeenCalledTimes(1);
-  expect(button("Clear")).toBeDefined();
+  expect(button("Clear check-in")).toBeDefined();
   expect(button("Low 6 · Change mood")).toBeUndefined();
 
   await press("Next · Feelings");
   expect(rings()).toBeUndefined();
-  await press("Tired");
-  await press("Anxious");
+  expect(host("FeelingsMap").props).toMatchObject({ mood: 6, energy: 1, selected: [] });
+  await feel("Tired");
+  await feel("Anxious");
   expect(mocks.tick).toHaveBeenCalledTimes(2);
   await press("Next · Context");
-  expect(button("#Home").props.accessibilityState.selected).toBe(false);
-  expect(button("#Work").props.accessibilityState.selected).toBe(false);
+  expect(lines().props.values).toEqual({ at: null, with: null, doing: null });
+  expect(lines().props.options).toEqual({
+    at: ["Home", "Work", "My place"],
+    with: ["Alone", "Partner"],
+    doing: ["Resting", "Chores"],
+  });
   expect(renderer.root.findAll((node) => node.type === "PrivateModal")).toHaveLength(0);
-  await press("#My place");
-  expect(mocks.tick).toHaveBeenCalledTimes(3);
+  await setLine("at", "My place");
+  await setLine("with", "Partner");
+  await setLine("doing", "Chores");
+  await setLine("doing", null);
+  await setLine("doing", "Resting");
   // Note lives behind its own dedicated optional trigger and sheet.
   await press("Add a note (optional)");
   expect(renderer.root.findAll((node) => node.type === "PrivateModal")).toHaveLength(1);
@@ -160,12 +200,14 @@ it("shows the rings before any touch, starts at the first ring change, and saves
       { name: "Anxious", category: "negative" },
     ],
     contextTags: ["My place"],
+    contextWith: "Partner",
+    contextDoing: "Resting",
     energy: 1,
     note: "Rest tonight",
     basedOnEntryId: null,
   });
   expect(rings()).toBeDefined();
-  expect(button("Clear")).toBeUndefined();
+  expect(button("Clear check-in")).toBeUndefined();
 });
 
 it("rests at the last entry and starts from there on Next, without preselecting Crisis", async () => {
@@ -187,29 +229,27 @@ it("rests at the last entry and starts from there on Next, without preselecting 
 it("keeps custom feelings, energy, and context through Back, Change mood and Android back", async () => {
   await sweepTo({ mood: 2, energy: 6 });
   await press("Next · Feelings");
-  await press("All feelings");
-  expect(host("EmotionPicker").props.options).toContainEqual(custom);
-  await act(async () => host("EmotionPicker").props.onChange([custom]));
-  await act(async () => host("PrivateModal").props.onRequestClose());
-  expect(button("My feeling").props.accessibilityState.selected).toBe(true);
+  expect(host("FeelingsMap").props.emotions).toContainEqual(custom);
+  await feel("My feeling");
   await press("Next · Context");
-  await press("#Home");
+  await setLine("at", "Home");
+  await setLine("with", "Alone");
   await press("Back");
-  expect(button("My feeling").props.accessibilityState.selected).toBe(true);
-  expect(button("Home · Change context")).toBeDefined();
+  expect(feelingNames()).toEqual(["My feeling"]);
   await press("Energy 6/10 · Change energy");
   expect(rings().props.levels).toEqual({ mood: 2, energy: 6 });
   await press("Next · Feelings");
   await press("Good 2 · Change mood");
   await sweepTo({ mood: 8, energy: 6 });
   await press("Next · Feelings");
-  expect(button("My feeling").props.accessibilityState.selected).toBe(true);
+  expect(host("FeelingsMap").props).toMatchObject({ mood: 8, energy: 6 });
+  expect(feelingNames()).toEqual(["My feeling"]);
   await press("Next · Context");
-  expect(button("#Home").props.accessibilityState.selected).toBe(true);
+  expect(lines().props.values).toEqual({ at: "Home", with: "Alone", doing: null });
   await act(async () => {
     expect(mocks.back!()).toBe(true);
   });
-  expect(button("My feeling")).toBeDefined();
+  expect(host("FeelingsMap")).toBeDefined();
   await act(async () => {
     expect(mocks.back!()).toBe(true);
   });
@@ -224,6 +264,8 @@ it("keeps custom feelings, energy, and context through Back, Change mood and And
     mood: 8,
     emotions: [custom],
     contextTags: ["Home"],
+    contextWith: "Alone",
+    contextDoing: null,
     energy: 6,
   });
 });
@@ -231,15 +273,33 @@ it("keeps custom feelings, energy, and context through Back, Change mood and And
 it("limits feelings to three, supports replacement, and clears without saving", async () => {
   await sweepTo({ mood: 4, energy: 5 });
   await press("Next · Feelings");
-  for (const label of ["Happy", "Relaxed", "Tired"]) await press(label);
-  expect(button("Anxious").props.disabled).toBe(true);
-  await press("Happy");
-  expect(button("Anxious").props.disabled).toBe(false);
-  await press("Anxious");
-  await press("Clear");
+  for (const name of ["Happy", "Relaxed", "Tired"]) await feel(name);
+  await feel("Anxious");
+  expect(feelingNames()).toEqual(["Happy", "Relaxed", "Tired"]);
+  await feel("Happy");
+  await feel("Anxious");
+  expect(feelingNames()).toEqual(["Relaxed", "Tired", "Anxious"]);
+  expect(byTestId("check-in-steps").props.accessibilityLabel).toBe("Step 2 of 3");
+  await press("Clear check-in");
   expect(rings().props.levels).toEqual({ mood: 5, energy: 5 });
-  expect(button("Clear")).toBeUndefined();
+  expect(button("Clear check-in")).toBeUndefined();
   expect(onKeep).not.toHaveBeenCalled();
+});
+
+it("moves between steps with a swipe, but never saves by swiping", async () => {
+  expect(byTestId("check-in-steps")).toBeUndefined();
+  await swipe("left");
+  expect(onStart).toHaveBeenCalledTimes(1);
+  expect(host("FeelingsMap")).toBeDefined();
+  expect(byTestId("check-in-steps")).toBeDefined();
+  await swipe("left");
+  expect(lines()).toBeDefined();
+  await swipe("left");
+  expect(onKeep).not.toHaveBeenCalled();
+  expect(lines()).toBeDefined();
+  await swipe("right");
+  await swipe("right");
+  expect(rings()).toBeDefined();
 });
 
 it("preserves an unsaved draft after a failed save and prevents duplicate Keep", async () => {
@@ -269,9 +329,9 @@ it("preserves an unsaved draft after a failed save and prevents duplicate Keep",
 it("allows clearing a draft note in the note sheet and respects settings that change during a draft", async () => {
   await sweepTo({ mood: 6, energy: 3 });
   await press("Next · Feelings");
-  await press("Tired");
+  await feel("Tired");
   await press("Next · Context");
-  await press("#Home");
+  await setLine("at", "Home");
   await press("Add a note (optional)");
   await act(async () => host("TextInput").props.onChangeText("Draft note"));
   await press("Clear note");
@@ -288,7 +348,7 @@ it("allows clearing a draft note in the note sheet and respects settings that ch
       }),
     ),
   );
-  expect(button("#Home")).toBeUndefined();
+  expect(lines()).toBeUndefined();
   expect(byTestId("check-in-note-trigger")).toBeUndefined();
   expect(byTestId("check-in-next")).toBeUndefined();
   expect(rings().props).toMatchObject({ levels: { mood: 6, energy: 3 }, showEnergy: false });

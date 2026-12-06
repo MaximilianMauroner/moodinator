@@ -14,14 +14,7 @@ import { PrivateModal } from "@/components/ui/PrivateModal";
 import { colors, useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
-import type { Emotion } from "@db/types";
-import { EmotionPicker } from "./EmotionPicker";
-import {
-  MAX_CHECK_IN_FEELINGS,
-  type CheckInAction,
-  type CheckInDraft,
-  type CheckInSheet,
-} from "./checkInDraft";
+import type { CheckInAction, CheckInDraft } from "./checkInDraft";
 import {
   getNotesPlaceholder,
   type MoodEntryFieldConfig,
@@ -29,23 +22,17 @@ import {
 
 type Props = {
   draft: CheckInDraft;
-  sheet: CheckInSheet;
   fieldConfig: MoodEntryFieldConfig;
-  emotionOptions: Emotion[];
   dispatch: React.Dispatch<CheckInAction>;
 };
 
-export function CheckInDetailSheet({
+export function CheckInNoteSheet({
   draft,
-  sheet,
   fieldConfig,
-  emotionOptions,
   dispatch,
 }: Props) {
   const { get } = useThemeColors();
   const insets = useSafeAreaInsets();
-  const isFeelings = sheet === "feelings";
-  const isNote = sheet === "note";
   const hasNote = draft.note.trim().length > 0;
   const close = () => {
     Keyboard.dismiss();
@@ -53,7 +40,7 @@ export function CheckInDetailSheet({
   };
   return (
     <PrivateModal
-      visible={sheet !== null}
+      visible
       transparent
       animationType="slide"
       onRequestClose={close}
@@ -64,7 +51,7 @@ export function CheckInDetailSheet({
         style={{ backgroundColor: colors.overlay, paddingTop: insets.top + 16 }}
       >
         <Pressable
-          accessibilityLabel={isFeelings ? "Close feelings" : "Close note"}
+          accessibilityLabel="Close note"
           accessibilityRole="button"
           onPress={close}
           style={{ flex: 1, minHeight: 44 }}
@@ -85,9 +72,9 @@ export function CheckInDetailSheet({
               accessibilityRole="header"
               style={[typography.titleMd, { color: get("text") }]}
             >
-              {isFeelings ? "All feelings" : "Note"}
+              Note
             </Text>
-            {isNote && hasNote && (
+            {hasNote && (
               <Pressable
                 onPress={() => {
                   haptics.tick();
@@ -119,17 +106,7 @@ export function CheckInDetailSheet({
             style={{ flexShrink: 1 }}
             contentContainerStyle={{ paddingBottom: 16 }}
           >
-            {isFeelings && fieldConfig.emotions && (
-              <EmotionPicker
-                options={emotionOptions}
-                selected={draft.emotions}
-                maxSelections={MAX_CHECK_IN_FEELINGS}
-                onChange={(emotions) =>
-                  dispatch({ type: "emotions", emotions })
-                }
-              />
-            )}
-            {isNote && fieldConfig.notes && (
+            {fieldConfig.notes && (
               <TextInput
                 multiline
                 autoFocus
@@ -160,7 +137,7 @@ export function CheckInDetailSheet({
           <Pressable
             onPress={close}
             accessibilityRole="button"
-            accessibilityLabel={isFeelings ? "Done with feelings" : "Done with note"}
+            accessibilityLabel="Done with note"
             className="items-center justify-center rounded-2xl px-4 mt-2"
             style={{ minHeight: 48, backgroundColor: get("primary") }}
           >

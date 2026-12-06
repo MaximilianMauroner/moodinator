@@ -132,6 +132,8 @@ function HomeScreenContent() {
   }, [createMood, scrollToTop]);
 
   const quickFields = entrySettings.quickEntryFieldConfig;
+  // The ring check-in needs energy; Detailed mode keeps the labelled buttons.
+  const checkInDock = quickFields.energy && !entrySettings.showDetailedLabels;
   const offersDetailAfterKeep =
     quickFields.emotions || quickFields.context || quickFields.energy || quickFields.notes;
 
@@ -225,7 +227,9 @@ function HomeScreenContent() {
             <View
               style={{
                 // The Detailed list always fills its cap, so a lower cap leaves room for today's entries.
-                maxHeight: keyboardOverlap > 0 ? "100%" : entrySettings.showDetailedLabels ? "50%" : "65%",
+                // The check-in steps need the room for the feelings map; the screen above still scrolls.
+                maxHeight:
+                  keyboardOverlap > 0 ? "100%" : entrySettings.showDetailedLabels ? "50%" : checkInDock ? "85%" : "65%",
                 flexShrink: 1,
                 backgroundColor: get("surface"),
                 borderTopLeftRadius: 24,
@@ -236,11 +240,13 @@ function HomeScreenContent() {
                 paddingBottom: dockBottomPadding,
               }}
             >
-              {quickFields.energy && !entrySettings.showDetailedLabels ? (
+              {checkInDock ? (
                 <CheckInDock
                   fieldConfig={quickFields}
                   emotionOptions={entrySettings.emotionOptions}
                   contextOptions={entrySettings.contextOptions}
+                  contextWithOptions={entrySettings.contextWithOptions}
+                  contextDoingOptions={entrySettings.contextDoingOptions}
                   lastEntry={lastEntry}
                   hand={entrySettings.checkInHand}
                   onKeep={(values, onKept) => handleMoodTap(values.mood, values, onKept)}
