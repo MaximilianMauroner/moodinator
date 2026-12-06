@@ -160,6 +160,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     const [mood, setMood] = useState(initialMood);
     const [emotions, setEmotions] = useState<Emotion[]>([]);
     const [contextTags, setContextTags] = useState<string[]>([]);
+    const [contextWith, setContextWith] = useState<string | null>(null);
+    const [contextDoing, setContextDoing] = useState<string | null>(null);
     const [energy, setEnergy] = useState<number | null>(null);
     const [note, setNote] = useState("");
     const [basedOnEntryId, setBasedOnEntryId] = useState<number | null>(null);
@@ -278,9 +280,28 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     );
     const isDirty = useMemo(
         () =>
-            JSON.stringify({ mood, emotions, contextTags, energy, note, basedOnEntryId }) !==
+            JSON.stringify({
+                mood,
+                emotions,
+                contextTags,
+                contextWith,
+                contextDoing,
+                energy,
+                note,
+                basedOnEntryId,
+            }) !==
             JSON.stringify(initialDraft),
-        [basedOnEntryId, contextTags, emotions, energy, initialDraft, mood, note]
+        [
+            basedOnEntryId,
+            contextDoing,
+            contextTags,
+            contextWith,
+            emotions,
+            energy,
+            initialDraft,
+            mood,
+            note,
+        ]
     );
 
     // ── Reset on open
@@ -296,6 +317,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
             setMood(draft.mood);
             setEmotions(draft.emotions);
             setContextTags(draft.contextTags);
+            setContextWith(draft.contextWith ?? null);
+            setContextDoing(draft.contextDoing ?? null);
             setEnergy(draft.energy);
             setNote(draft.note);
             setBasedOnEntryId(draft.basedOnEntryId);
@@ -335,7 +358,16 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         setIsSaving(true);
 
         try {
-            const draft = { mood, emotions, contextTags, energy, note, basedOnEntryId };
+            const draft = {
+                mood,
+                emotions,
+                contextTags,
+                contextWith,
+                contextDoing,
+                energy,
+                note,
+                basedOnEntryId,
+            };
             await onSubmit(
                 hasCopiedEntry ? draft : buildMoodEntrySubmitValues(draft, fieldConfig)
             );
@@ -374,7 +406,9 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     }, [
         alert,
         basedOnEntryId,
+        contextDoing,
         contextTags,
+        contextWith,
         emotions,
         energy,
         fieldConfig,
@@ -448,6 +482,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         setMood(getInterpretedMoodRating(entry));
         setEmotions(entry.emotions);
         setContextTags(entry.contextTags);
+        setContextWith(entry.contextWith ?? null);
+        setContextDoing(entry.contextDoing ?? null);
         setEnergy(entry.energy);
         setNote(entry.note ?? "");
         setBasedOnEntryId(entry.id);

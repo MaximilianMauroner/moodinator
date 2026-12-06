@@ -85,6 +85,8 @@ export function createMoodEntryFormValues(
     mood: initialValues?.mood ?? initialMood,
     emotions: initialValues?.emotions ?? [],
     contextTags: initialValues?.contextTags ?? [],
+    contextWith: initialValues?.contextWith ?? null,
+    contextDoing: initialValues?.contextDoing ?? null,
     energy:
       initialValues?.energy === null
         ? null

@@ -656,7 +656,8 @@ describe("last-entry prefill", () => {
     id: 41, mood: 0, timestamp: 300, utcOffsetMinutes: 0,
     note: "  prior note \u0000 and café  ",
     emotions: [{ name: "Custom calm", category: "positive", icon: null }],
-    contextTags: ["Custom place"], energy: 0,
+    contextTags: ["Custom place"], contextWith: "Partner", contextDoing: "Cooking",
+    energy: 0,
     moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true },
     basedOnEntryId: null,
   };
@@ -694,6 +695,7 @@ describe("last-entry prefill", () => {
     await pressLabel(variant === "quick" ? "Done" : "Save entry");
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       mood: formMood, emotions: source.emotions, contextTags: source.contextTags,
+      contextWith: source.contextWith, contextDoing: source.contextDoing,
       energy: 0, note: source.note, basedOnEntryId: 41,
     });
     expect(entryFeedback.crisisSupport).not.toHaveBeenCalled();
@@ -724,6 +726,7 @@ describe("last-entry prefill", () => {
 
     expect(update).toHaveBeenCalledExactlyOnceWith(77, {
       mood: 9, emotions: entry.emotions, contextTags: entry.contextTags,
+      contextWith: entry.contextWith, contextDoing: entry.contextDoing,
       energy: 0, note: "changed note", basedOnEntryId: 12,
     });
   });
@@ -745,6 +748,7 @@ describe("last-entry prefill", () => {
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
       mood: 0, emotions: copied.emotions, contextTags: copied.contextTags,
+      contextWith: copied.contextWith, contextDoing: copied.contextDoing,
       energy: 0, note: copied.note, basedOnEntryId: 41,
     });
   });
@@ -806,10 +810,12 @@ describe("last-entry prefill", () => {
       expect(update).toHaveBeenCalledTimes(2);
       expect(update).toHaveBeenNthCalledWith(1, 77, {
         mood: 9, emotions: copied.emotions, contextTags: copied.contextTags,
+      contextWith: copied.contextWith, contextDoing: copied.contextDoing,
         energy: 0, note: "  first edit  ", basedOnEntryId: 41,
       });
       expect(update).toHaveBeenNthCalledWith(2, 77, {
         mood: 8, emotions: copied.emotions, contextTags: copied.contextTags,
+      contextWith: copied.contextWith, contextDoing: copied.contextDoing,
         energy: 0, note: "  retry edit  ", basedOnEntryId: 41,
       });
       expect(onClose).toHaveBeenCalledTimes(1);

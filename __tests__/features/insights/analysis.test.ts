@@ -50,17 +50,24 @@ describe("shared insights analysis", () => {
       "emotion:Calm",
     ]);
   });
-  it("compares With and Doing answers apart from tags of the same name", () => {
+  it("does not count unanswered With and Doing as other answers", () => {
     const data = [...five(2, ["Friends"]), ...five(8)];
     data.slice(5).forEach((e) => {
       e.contextWith = "Friends";
       e.contextDoing = "Resting";
     });
-    expect(drivers(data).map((d) => d.id)).toEqual([
-      "context:Friends",
-      "doing:Resting",
-      "with:Friends",
-    ]);
+    expect(drivers(data).map((d) => d.id)).toEqual(["context:Friends"]);
+  });
+  it("compares With answers only against other With answers", () => {
+    const data = [...five(2), ...five(8), ...five(4)];
+    data.slice(5, 10).forEach((e) => (e.contextWith = "Friends"));
+    data.slice(10).forEach((e) => (e.contextWith = "Alone"));
+    expect(drivers(data).find((d) => d.id === "with:Friends")).toMatchObject({
+      withCount: 5,
+      withMean: 8,
+      withoutCount: 5,
+      withoutMean: 4,
+    });
   });
   it("returns null gaps and aggregates all intra-day entries", () => {
     const series = dailySeries(
