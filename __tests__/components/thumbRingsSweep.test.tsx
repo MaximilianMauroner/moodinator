@@ -17,11 +17,12 @@ import type { CheckInHand } from "@/lib/entrySettings";
 
 type Touch = { id: number; x: number; y: number };
 type TouchEvent = { changedTouches: Touch[]; allTouches: Touch[] };
-type Manager = { activate: () => void; fail: () => void };
+type Manager = { activate: () => void; fail: () => void; end: () => void };
 
 const mocks = vi.hoisted(() => ({
   down: undefined as ((event: TouchEvent, manager: Manager) => void) | undefined,
   move: undefined as ((event: TouchEvent) => void) | undefined,
+  up: undefined as ((event: TouchEvent, manager: Manager) => void) | undefined,
   finalize: undefined as (() => void) | undefined,
   tick: vi.fn(),
   tap: vi.fn(),
@@ -36,6 +37,10 @@ vi.mock("react-native-gesture-handler", () => {
     },
     onTouchesMove: (handler: typeof mocks.move) => {
       mocks.move = handler;
+      return pan;
+    },
+    onTouchesUp: (handler: typeof mocks.up) => {
+      mocks.up = handler;
       return pan;
     },
     onFinalize: (handler: typeof mocks.finalize) => {
@@ -84,7 +89,7 @@ vi.mock("@/lib/haptics", () => ({ haptics: { tick: mocks.tick, tap: mocks.tap } 
 let renderer: ReactTestRenderer;
 let hand: CheckInHand = "right";
 const onChange = vi.fn<(levels: RingLevels) => void>();
-const manager = { activate: vi.fn(), fail: vi.fn() };
+const manager = { activate: vi.fn(), fail: vi.fn(), end: vi.fn() };
 
 function Harness({ start, showEnergy }: { start: RingLevels; showEnergy: boolean }) {
   const [levels, setLevels] = useState(start);
@@ -139,6 +144,7 @@ beforeEach(() => {
   mocks.announce.mockClear();
   manager.activate.mockClear();
   manager.fail.mockClear();
+  manager.end.mockClear();
 });
 afterEach(async () => {
   await act(async () => renderer.unmount());
@@ -279,3 +285,74 @@ it("reads the mirrored rings for the left hand", async () => {
   await touchDown(leftTouch);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it("ends the sweep when a second finger joins, so the hold cannot finish", async () => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at("mood", 7));
+  await touchMove(at("mood", 10));
+  expect(lastLevels()!.mood).toBe(8);
+
+  const second = { ...at("mood", 3), id: 2 };
+  await act(async () =>
+    mocks.down!({ changedTouches: [second], allTouches: [at("mood", 10), second] }, manager),
+  );
+  expect(manager.end).toHaveBeenCalledTimes(1);
+  await wait(GATE_HOLD_MS * 2);
+  expect(lastLevels()!.mood).toBe(8);
+});
+
+it("ends the sweep when the tracked finger lifts", async () => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at("mood", 7));
+  await touchMove(at("mood", 10));
+  const first = at("mood", 10);
+  await act(async () => mocks.up!({ changedTouches: [first], allTouches: [] }, manager));
+  expect(manager.end).toHaveBeenCalledTimes(1);
+  await wait(GATE_HOLD_MS * 2);
+  expect(lastLevels()!.mood).toBe(8);
+});
+
+it("takes a newly loaded value for the ring that is not being swept", async () => {
+  function Loading() {
+    const [levels, setLevels] = useState<RingLevels>({ mood: 5, energy: 5 });
+    loadEntry = () => setLevels((current) => ({ ...current, energy: 2 }));
+    return (
+      <ThumbRings
+        levels={levels}
+        hand={hand}
+        onChange={(next) => {
+          onChange(next);
+          setLevels(next);
+        }}
+      />
+    );
+  }
+  let loadEntry = () => {};
+  await act(async () => {
+    renderer = create(<Loading />);
+  });
+  const frame = renderer.root.findAll((node) => typeof node.props.onLayout === "function")[0]!;
+  await act(async () => frame.props.onLayout({ nativeEvent: { layout: { ...RING_BOX } } }));
+
+  await touchDown(at("mood", 5));
+  await act(async () => loadEntry());
+  await touchMove(at("mood", 4));
+  expect(lastLevels()).toEqual({ mood: 4, energy: 2 });
+});
+
+it("gives the two rings screen-reader frames that do not overlap", async () => {
+  for (const side of ["right", "left"] as const) {
+    hand = side;
+    await mount({ mood: 5, energy: 5 });
+    const a = byTestId("check-in-mood-ring").props.style;
+    const b = byTestId("check-in-energy-ring").props.style;
+    const overlapX = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
+    const overlapY = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
+    expect(overlapX > 0 && overlapY > 0, side).toBe(false);
+    expect(a.height).toBeGreaterThan(44);
+    await act(async () => renderer.unmount());
+  }
+  hand = "right";
+  await mount({ mood: 5, energy: 5 });
+});
+

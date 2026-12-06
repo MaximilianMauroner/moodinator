@@ -68,7 +68,11 @@ function useRingSweep(levels: RingLevels, onChange: (levels: RingLevels) => void
 
   useEffect(() => {
     emit.current = onChange;
-    if (!sweep.current) latest.current = levels;
+    // During a sweep the swept ring's props lag behind what this hook has
+    // already emitted, so only the other ring takes new values, such as the
+    // last entry arriving from history.
+    const active = sweep.current;
+    latest.current = active ? { ...levels, [active.ring]: latest.current[active.ring] } : levels;
   });
   useEffect(
     () => () => {
@@ -173,16 +177,31 @@ function useRingSweep(levels: RingLevels, onChange: (levels: RingLevels) => void
   return { ...actions, dragging, holdStartedAt, hint };
 }
 
-function accessibilityFrame(ring: RingId, hand: CheckInHand, scale: number) {
-  const top = ringPoint(RING_RADIUS[ring], RING_END_ANGLE, hand);
-  const bottom = ringPoint(RING_RADIUS[ring], RING_START_ANGLE, hand);
+/**
+ * Screen-reader frames must not overlap, or exploring by touch can focus the
+ * wrong ring. The energy frame bounds the inner ring; with energy shown, the
+ * mood frame is the strip of the outer ring above it.
+ */
+function accessibilityFrame(ring: RingId, hand: CheckInHand, scale: number, showEnergy: boolean) {
   const half = RING_WIDTH / 2;
+  const bounds = (id: RingId) => {
+    const top = ringPoint(RING_RADIUS[id], RING_END_ANGLE, hand);
+    const bottom = ringPoint(RING_RADIUS[id], RING_START_ANGLE, hand);
+    return {
+      left: Math.min(top.x, bottom.x) - half,
+      top: top.y - half,
+      width: Math.abs(top.x - bottom.x) + RING_WIDTH,
+      height: bottom.y - top.y + RING_WIDTH,
+    };
+  };
+  const frame = bounds(ring);
+  if (ring === "mood" && showEnergy) frame.height = bounds("energy").top - frame.top;
   return {
     position: "absolute" as const,
-    left: (Math.min(top.x, bottom.x) - half) * scale,
-    top: (top.y - half) * scale,
-    width: (Math.abs(top.x - bottom.x) + RING_WIDTH) * scale,
-    height: (bottom.y - top.y + RING_WIDTH) * scale,
+    left: frame.left * scale,
+    top: frame.top * scale,
+    width: frame.width * scale,
+    height: frame.height * scale,
   };
 }
 
@@ -221,7 +240,14 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
         .manualActivation(true)
         .onTouchesDown((event, manager) => {
           "worklet";
-          if (activeRing.value !== null) return;
+          // A second finger ends the sweep, so it cannot keep the gesture
+          // alive after the first finger lifts and let the hold finish.
+          if (activeRing.value !== null) {
+            activeRing.value = null;
+            runOnJS(end)();
+            manager.end();
+            return;
+          }
           const touch = event.changedTouches[0];
           const ring = touch && scale > 0 ? ringAt(touch.x / scale, touch.y / scale, hand) : null;
           if (!touch || ring === null || (ring === "energy" && !showEnergy)) {
@@ -246,6 +272,14 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
             lastLevel.value = level;
             runOnJS(move)(level);
           }
+        })
+        .onTouchesUp((event, manager) => {
+          "worklet";
+          if (activeRing.value === null) return;
+          if (!event.changedTouches.some((touch) => touch.id === touchId.value)) return;
+          activeRing.value = null;
+          runOnJS(end)();
+          manager.end();
         })
         .onFinalize(() => {
           "worklet";
@@ -320,7 +354,7 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
                 accessibilityValue={{ text: moodItem.label }}
                 accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
                 onAccessibilityAction={(event) => step("mood", event.nativeEvent.actionName)}
-                style={accessibilityFrame("mood", hand, scale)}
+                style={accessibilityFrame("mood", hand, scale, showEnergy)}
               />
               {showEnergy && (
                 <View
@@ -332,7 +366,7 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
                   accessibilityValue={{ text: energyLabel }}
                   accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
                   onAccessibilityAction={(event) => step("energy", event.nativeEvent.actionName)}
-                  style={accessibilityFrame("energy", hand, scale)}
+                  style={accessibilityFrame("energy", hand, scale, true)}
                 />
               )}
             </View>
