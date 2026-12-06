@@ -17,7 +17,7 @@ function assertExited(pid) {
   assert.ok(!state || state.startsWith("Z"), `Owned fixture ${pid} is still running (${state}).`);
 }
 
-async function buildFixture(mode, trigger, expected) {
+async function buildFixture(mode, trigger, expected, timeoutMs = 60_000) {
   const directory = mkdtempSync(join(tmpdir(), "moodinator-owned-build-test-"));
   const pidFile = join(directory, "pids.json");
   const exitFile = join(directory, "leader-exit.txt");
@@ -40,7 +40,7 @@ async function buildFixture(mode, trigger, expected) {
   let triggered = false;
   try {
     await assert.rejects(runOwnedBuild(process.execPath, [script], {
-      signal: cancellation.signal, timeoutMs: 800, monitorIntervalMs: 20,
+      signal: cancellation.signal, timeoutMs, monitorIntervalMs: 20,
       termGraceMs: 50, killGraceMs: 1500,
       sample() {
         if (!existsSync(pidFile) || triggered) return;
@@ -81,7 +81,9 @@ test("owned build monitoring failure stays fatal when TERM exits the leader zero
 });
 
 test("owned build timeout stays fatal when TERM exits the leader zero", { skip: process.platform === "win32" }, async () => {
-  await buildFixture("graceful", "none", /Owned Xcode build exceeded/);
+  // Both fixture processes must start before the timeout fires. A loaded host
+  // has taken over 750 ms to start them.
+  await buildFixture("graceful", "none", /Owned Xcode build exceeded/, 3_000);
 });
 
 test("owned build accepts a clean exit and rejects a failed final resource sample", async () => {
