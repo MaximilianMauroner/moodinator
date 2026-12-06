@@ -11,7 +11,6 @@ name: Isolated Android entry lifecycle
 - tapOn: "Notes"
 - back
 - back
-- assertVisible: "Mood and energy"
 - assertVisible:
     id: "check-in-mood-ring"
 - assertVisible:
@@ -19,19 +18,19 @@ name: Isolated Android entry lifecycle
 - tapOn:
     id: "check-in-next"
 - assertVisible: "Choose feelings"
-- tapOn: "Clear"
+- tapOn: "Clear check-in"
 - assertVisible: "No check-in yet today"
-- assertVisible: "Mood and energy"
+- assertVisible:
+    id: "check-in-mood-ring"
 - tapOn:
     id: "check-in-next"
-- tapOn: "All feelings"
-- scrollUntilVisible:
-    element:
-      id: "emotion-option-Happy"
-    direction: DOWN
+# Happy is a dot when it is not among the nearest words; tapping the dot
+# centres the map on it, so its label appears.
 - tapOn:
-    id: "emotion-option-Happy"
-- tapOn: "Done with feelings"
+    id: "feelings-map-dot-Happy"
+    optional: true
+- tapOn:
+    id: "feelings-map-label-Happy"
 - assertVisible: "No check-in yet today"
 - tapOn:
     id: "check-in-next"

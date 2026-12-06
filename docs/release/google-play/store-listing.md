@@ -109,8 +109,10 @@ and backups.
 - No Moodinator account, sign-in, subscription, or access credential is required.
 - App lock is optional and disabled on a fresh install. It does not block review.
 - On first launch, use **Next** to view the four onboarding pages, then choose
-  **Get Started**. Tap a mood on Home, then tap **Done** to save a quick entry,
-  or press and hold a mood to open the detailed entry form.
+  **Get Started**. On Home, drag the outer ring to set a mood and the inner
+  ring to set energy. Tap **Next** to pick feelings and context, then tap
+  **Keep** to save. To edit a saved entry in the detailed form, open it in
+  **History**.
 - To review the optional local lock, open **Settings > Security > Enable App
   Lock** and create any temporary 4- or 6-digit PIN. No preconfigured PIN is
   supplied. Biometric review appears only when strong biometrics are supported

@@ -9,10 +9,11 @@ import {
   type MoodEntryFieldConfig,
   type MoodEntryFormValues,
 } from "./moodEntryDraft";
+import type { ContextLine } from "../../../domain/contextPhrases";
 import { GATE_MOOD, type RingLevels } from "./thumbRings";
 
 export type CheckInStage = "mood" | "feelings" | "context";
-export type CheckInSheet = "feelings" | "note" | null;
+export type CheckInSheet = "note" | null;
 export type CheckInDraft = MoodEntryFormValues;
 export type CheckInState =
   | { stage: "mood"; draft: null; sheet: null }
@@ -22,7 +23,7 @@ export type CheckInAction =
   | { type: "stage"; stage: CheckInStage }
   | { type: "sheet"; sheet: CheckInSheet }
   | { type: "emotions"; emotions: Emotion[] }
-  | { type: "context"; context: string }
+  | { type: "contextLine"; line: ContextLine; value: string | null }
   | { type: "note"; note: string }
   | { type: "clear" };
 
@@ -64,16 +65,8 @@ export function checkInReducer(
             .slice(0, MAX_CHECK_IN_FEELINGS),
         },
       };
-    case "context":
-      return {
-        ...state,
-        draft: {
-          ...state.draft,
-          contextTags: state.draft.contextTags.includes(action.context)
-            ? state.draft.contextTags.filter((tag) => tag !== action.context)
-            : [...state.draft.contextTags, action.context],
-        },
-      };
+    case "contextLine":
+      return { ...state, draft: withContextLine(state.draft, action.line, action.value) };
     case "note":
       return { ...state, draft: { ...state.draft, note: action.note } };
   }
@@ -87,6 +80,8 @@ export function withLevels(
   return {
     emotions: [],
     contextTags: [],
+    contextWith: null,
+    contextDoing: null,
     note: "",
     basedOnEntryId: null,
     ...draft,
@@ -134,24 +129,20 @@ export function visibleCheckInStage(
   );
 }
 
-export function visibleCheckInFeelings(
-  options: readonly Emotion[],
-  selected: readonly Emotion[],
-): Emotion[] {
-  const quickNames = [
-    "Happy",
-    "Relaxed",
-    "Tired",
-    "Anxious",
-    "Sad",
-    "Stressed",
-  ];
-  const quick = options.filter((emotion) => quickNames.includes(emotion.name));
-  const visible = quick.length ? quick : options.slice(0, 6);
-  return [
-    ...visible,
-    ...selected.filter(
-      (emotion) => !visible.some((other) => other.name === emotion.name),
-    ),
-  ];
+/**
+ * The check-in asks one place, one person and one activity. The place is the
+ * entry's single context tag; With and Doing have their own fields.
+ */
+export function contextLineValue(draft: CheckInDraft, line: ContextLine): string | null {
+  if (line === "at") return draft.contextTags[0] ?? null;
+  return (line === "with" ? draft.contextWith : draft.contextDoing) ?? null;
+}
+
+function withContextLine(
+  draft: CheckInDraft,
+  line: ContextLine,
+  value: string | null,
+): CheckInDraft {
+  if (line === "at") return { ...draft, contextTags: value === null ? [] : [value] };
+  return line === "with" ? { ...draft, contextWith: value } : { ...draft, contextDoing: value };
 }

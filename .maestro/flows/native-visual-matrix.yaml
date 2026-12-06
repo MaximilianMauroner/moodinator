@@ -4,7 +4,6 @@ name: Large-font theme and reduced-motion journey
 - launchApp:
     clearState: false
 - tapOn: "Today tab, log your mood"
-- assertVisible: "Mood and energy"
 - assertVisible:
     id: "check-in-mood-ring"
 - assertVisible:
