@@ -31,7 +31,8 @@ export type ContextSentenceLinesProps = {
     options: Record<ContextLine, readonly string[]>;
     /** One tag per line, or null when the line is not set. */
     values: ContextValues;
-    onChange: (line: ContextLine, value: string) => void;
+    /** A null value clears the line: tap its chosen word, or decrement past the first word. */
+    onChange: (line: ContextLine, value: string | null) => void;
     /** The words a tag stands for in its line. Defaults to the built-in phrases. */
     phrase?: (line: ContextLine, tag: string) => string;
     ref?: React.Ref<ContextSentenceLinesHandle>;
@@ -127,7 +128,7 @@ type LineProps = {
     options: readonly string[];
     value: string | null;
     phrase: (line: ContextLine, tag: string) => string;
-    onChange: (line: ContextLine, value: string) => void;
+    onChange: (line: ContextLine, value: string | null) => void;
     ref?: React.Ref<LineHandle>;
 };
 
@@ -162,14 +163,14 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
     const placed = useRef(false);
 
     // Timers and native events fire after renders; they read current values.
-    const latest = useRef({ words, value, offsets, reducedMotion, onChange: (_: string) => {} });
+    const latest = useRef({ words, value, offsets, reducedMotion, onChange: (_: string | null) => {} });
     useEffect(() => {
         latest.current = {
             words,
             value,
             offsets,
             reducedMotion,
-            onChange: (next: string) => onChange(line, next),
+            onChange: (next: string | null) => onChange(line, next),
         };
     });
 
@@ -185,6 +186,20 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
         []
     );
 
+    // Every landing: a drag, a spin, a tap or an accessibility step. It ends
+    // any running spin or pending drag landing, so the reel shows the new
+    // value instead of a stale rolling word.
+    const choose = (word: string | null) => {
+        stopSpin();
+        clearTimeout(landTimer.current);
+        mode.current = "idle";
+        setRolling(null);
+        setLandings((count) => count + 1);
+        if (word === latest.current.value) return;
+        haptics.tick();
+        latest.current.onChange(word);
+    };
+
     const nearestIndex = (x: number) => {
         const marks = latest.current.offsets;
         if (!marks) return 0;
@@ -193,16 +208,6 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
             if (Math.abs(mark - x) < Math.abs(marks[best] - x)) best = index;
         });
         return best;
-    };
-
-    const land = (word: string) => {
-        mode.current = "idle";
-        setRolling(null);
-        setLandings((count) => count + 1);
-        if (word !== latest.current.value) {
-            haptics.tick();
-            latest.current.onChange(word);
-        }
     };
 
     useEffect(() => {
@@ -222,7 +227,7 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
                 if (index < 0) return;
                 stopSpin();
                 if (!marks || latest.current.reducedMotion) {
-                    land(target);
+                    choose(target);
                     return;
                 }
                 mode.current = "spin";
@@ -234,7 +239,7 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
                 after(SPIN_LAND + order * SPIN_LINE_STEP, () =>
                     scroller.current?.scrollTo({ x: marks[index], animated: true })
                 );
-                after(SPIN_COMMIT + order * SPIN_LINE_STEP, () => land(target));
+                after(SPIN_COMMIT + order * SPIN_LINE_STEP, () => choose(target));
             },
         }),
         []
@@ -258,14 +263,15 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
     const landOnNearest = () => {
         if (mode.current !== "user") return;
         clearTimeout(landTimer.current);
-        land(latest.current.words[nearestIndex(scrollX.current)]);
+        choose(latest.current.words[nearestIndex(scrollX.current)]);
     };
 
     const onAdjust = (event: AccessibilityActionEvent) => {
         const step = { increment: 1, decrement: -1 }[event.nativeEvent.actionName] ?? 0;
         if (!step) return;
-        const next = valueIndex < 0 ? 0 : Math.max(0, Math.min(words.length - 1, valueIndex + step));
-        if (next !== valueIndex) onChange(line, words[next]);
+        // Unset sits before the first word.
+        const next = Math.max(-1, Math.min(words.length - 1, valueIndex + step));
+        if (next !== valueIndex) choose(next < 0 ? null : words[next]);
     };
 
     if (words.length === 0) return null;
@@ -358,13 +364,7 @@ function SentenceLine({ line, options, value, phrase, onChange, ref }: LineProps
                                     : { ...current, [word]: { x, width } }
                             )
                         }
-                        onPress={() => {
-                            if (index === valueIndex) return;
-                            stopSpin();
-                            mode.current = "idle";
-                            haptics.tick();
-                            onChange(line, word);
-                        }}
+                        onPress={() => choose(index === valueIndex ? null : word)}
                     />
                 ))}
             </ScrollView>

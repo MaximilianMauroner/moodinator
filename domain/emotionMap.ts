@@ -84,7 +84,11 @@ const BAND_AROUSAL: Record<EmotionEnergyBand, number> = {
 
 /** The hand-placed point for a built-in emotion name, or null for custom names. */
 export function getDefaultEmotionPoint(name: string): AffectPoint | null {
-    const point = DEFAULT_EMOTION_POINTS[name.trim().toLowerCase()];
+    const key = name.trim().toLowerCase();
+    // Own keys only: a custom name such as "constructor" is not a built-in.
+    const point = Object.prototype.hasOwnProperty.call(DEFAULT_EMOTION_POINTS, key)
+        ? DEFAULT_EMOTION_POINTS[key]
+        : null;
     return point ? { valence: point[0], arousal: point[1] } : null;
 }
 

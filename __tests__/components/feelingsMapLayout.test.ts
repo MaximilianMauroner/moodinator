@@ -227,3 +227,60 @@ describe("feelings map lens", () => {
         expect(tapped.arousal).toBeCloseTo(me.arousal, 6);
     });
 });
+
+describe("feelings map edge cases", () => {
+    const me = affectPointFromRatings(5, 5);
+    const base = { me, focus: me, selected: new Set<string>(), size: 361, labelSize: pillSize(1) };
+
+    it("lets every custom emotion in a crowded cell become the nearest, by tapping its dot", () => {
+        const crowd: MapEntry[] = Array.from({ length: 15 }, (_, i) => ({
+            name: `Custom ${String(i).padStart(2, "0")}`,
+            point: { valence: 0, arousal: 0 },
+        }));
+        const dots = layoutFeelingsMap({ ...base, entries: crowd }).entries;
+
+        expect(new Set(dots.map((dot) => `${dot.point.valence},${dot.point.arousal}`)).size).toBe(15);
+        for (const dot of dots) {
+            const looked = layoutFeelingsMap({ ...base, entries: crowd, focus: dot.point });
+            expect(labelledNames(looked), dot.name).toContain(dot.name);
+        }
+    });
+
+    it("keeps labels clear of the you marker", () => {
+        const youSize = 30;
+        const neutral: MapEntry = { name: "Steady", point: { valence: 0, arousal: 0 } };
+        for (const mood of RATINGS) {
+            for (const energy of RATINGS) {
+                const here = affectPointFromRatings(mood, energy);
+                const layout = layoutFeelingsMap({
+                    ...base,
+                    entries: [...entries, neutral],
+                    me: here,
+                    focus: here,
+                    youSize,
+                });
+                for (const label of labelBoxes(layout, pillSize(1))) {
+                    const ox = (label.width + youSize) / 2 - Math.abs(label.x - layout.you.x);
+                    const oy = (label.height + youSize) / 2 - Math.abs(label.y - layout.you.y);
+                    expect(ox > 0.01 && oy > 0.01, `${label.name} at ${mood}/${energy}`).toBe(false);
+                }
+            }
+        }
+    });
+
+    it("keeps a selected label wider than the map inside it", () => {
+        // Unselected, a label this far from its point stays a dot.
+        const layout = layoutFeelingsMap({
+            ...base,
+            selected: new Set(["Long"]),
+            size: 300,
+            entries: [{ name: "Long", point: { valence: 0.9, arousal: 0 } }],
+            labelSize: () => ({ width: 300, height: 26 }),
+        });
+        const [label] = layout.entries;
+        expect(label.labelled).toBe(true);
+        // The component cuts the label to maxLabelWidth, so the box is the map minus its insets.
+        expect(label.x - 296 / 2).toBeGreaterThanOrEqual(0);
+        expect(label.x + 296 / 2).toBeLessThanOrEqual(300);
+    });
+});

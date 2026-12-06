@@ -28,6 +28,7 @@ import {
     MAP_LABEL_COUNT,
     affectPointAtTouch,
     layoutFeelingsMap,
+    maxLabelWidth,
     nearestFirst,
     type LabelSize,
 } from "./feelingsMapLayout";
@@ -168,6 +169,7 @@ function FeelingsPlane({
                       selected: selectedNames,
                       size: side,
                       labelSize: (name) => labelSizes[name] ?? estimateLabelSize(name),
+                      youSize: YOU_RING + 2 * YOU_HALO,
                   })
                 : null,
         [items, me, focus, selectedNames, side, labelSizes]
@@ -187,6 +189,8 @@ function FeelingsPlane({
         lookAt(affectPointAtTouch(locationX, locationY, side, focus));
     };
 
+    // Long custom names are cut, so a label never runs past the map.
+    const labelWidth = side > 0 ? { maxWidth: maxLabelWidth(side) } : null;
     const text = getThemedColor("text", isDark);
     const muted = getThemedColor("textMuted", isDark);
     const subtle = getThemedColor("textSubtle", isDark);
@@ -267,9 +271,9 @@ function FeelingsPlane({
                         <View
                             key={name}
                             onLayout={(event) => measureLabel(name, event)}
-                            style={[styles.pill, { position: "absolute", left: 0, top: 0 }]}
+                            style={[styles.pill, labelWidth, { position: "absolute", left: 0, top: 0 }]}
                         >
-                            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.pillText}>
+                            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={styles.pillText}>
                                 {name}
                             </Text>
                         </View>
@@ -300,10 +304,11 @@ function FeelingsPlane({
                                     accessibilityRole="button"
                                     accessibilityLabel={placed.name}
                                     accessibilityState={{ selected: isSelected }}
-                                    style={[styles.pill, { backgroundColor: tone.bg }]}
+                                    style={[styles.pill, labelWidth, { backgroundColor: tone.bg }]}
                                 >
                                     <Text
                                         maxFontSizeMultiplier={MAX_FONT_SCALE}
+                                        numberOfLines={1}
                                         style={[styles.pillText, { color: tone.text }]}
                                     >
                                         {placed.name}

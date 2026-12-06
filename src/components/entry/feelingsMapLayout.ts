@@ -31,6 +31,18 @@ const SPOT_STEP = 6;
 const MAX_LABEL_SHIFT = 0.2;
 /** Overlap smaller than this, in points, counts as touching. */
 const OVERLAP_EPSILON = 0.01;
+/**
+ * Emotions that share a point, such as custom emotions in the same category
+ * and energy band, fan out around it this far apart, in map units. Each then
+ * has its own dot to tap, so every one can become the nearest.
+ */
+const TIE_SPREAD = 0.05;
+
+/**
+ * Widest a label may be on a map of side `size`, in points. Labels are cut
+ * to this width so their box always fits inside the map.
+ */
+export const maxLabelWidth = (size: number) => Math.max(0, size - 2 * EDGE_INSET - LABEL_GAP);
 
 export type LabelSize = { width: number; height: number };
 
@@ -63,6 +75,8 @@ export type FeelingsMapLayoutInput<T extends MapEntry = MapEntry> = {
     size: number;
     labelSize: (name: string) => LabelSize;
     labelCount?: number;
+    /** Side of the "you" marker, in points. Labels keep clear of it. */
+    youSize?: number;
 };
 
 const clamp = (value: number, min: number, max: number) =>
@@ -238,24 +252,57 @@ function nearestFreeSpot(
  * from its point, to the nearest free spot. Failing that, the word stays a
  * dot. A selected word keeps its label wherever it ends up.
  */
-function settle(boxes: readonly Box[], selected: ReadonlySet<string>, size: number): Box[] {
+function settle(
+    boxes: readonly Box[],
+    selected: ReadonlySet<string>,
+    size: number,
+    obstacles: readonly Box[]
+): Box[] {
     const order = [...boxes].sort(
         (a, b) => Number(selected.has(b.name)) - Number(selected.has(a.name))
     );
-    const placed: Box[] = [];
+    const taken: Box[] = [...obstacles];
     for (const box of order) {
         const limit = selected.has(box.name) ? Infinity : MAX_LABEL_SHIFT * size;
         const shift = Math.hypot(box.x - box.homeX, box.y - box.homeY);
-        const clean = shift <= limit && !clashes(placed, box, box.x, box.y);
+        const clean = shift <= limit && !clashes(taken, box, box.x, box.y);
         if (clean) {
-            placed.push(box);
+            taken.push(box);
             continue;
         }
-        const spot = nearestFreeSpot(box, placed, size, limit);
-        if (spot) placed.push({ ...box, ...spot });
-        else if (selected.has(box.name)) placed.push(box);
+        const spot = nearestFreeSpot(box, taken, size, limit);
+        if (spot) taken.push({ ...box, ...spot });
+        else if (selected.has(box.name)) taken.push(box);
     }
-    return placed;
+    return taken.slice(obstacles.length);
+}
+
+/** Fans out entries that share a point, in name order, on a small spiral. */
+function spreadTies<T extends MapEntry>(entries: readonly T[]): T[] {
+    const groups = new Map<string, T[]>();
+    for (const entry of entries) {
+        const key = `${entry.point.valence},${entry.point.arousal}`;
+        groups.set(key, [...(groups.get(key) ?? []), entry]);
+    }
+    const spread = new Map<T, AffectPoint>();
+    for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        [...group]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .forEach((entry, k) => {
+                // Sunflower spiral: even spacing for any group size.
+                const r = TIE_SPREAD * Math.sqrt(k + 0.5);
+                const angle = k * 2.39996;
+                spread.set(entry, {
+                    valence: clamp(entry.point.valence + r * Math.cos(angle), -1, 1),
+                    arousal: clamp(entry.point.arousal + r * Math.sin(angle), -1, 1),
+                });
+            });
+    }
+    return entries.map((entry) => {
+        const point = spread.get(entry);
+        return point ? { ...entry, point } : entry;
+    });
 }
 
 export function layoutFeelingsMap<T extends MapEntry>({
@@ -266,11 +313,12 @@ export function layoutFeelingsMap<T extends MapEntry>({
     size,
     labelSize,
     labelCount = MAP_LABEL_COUNT,
+    youSize = 0,
 }: FeelingsMapLayoutInput<T>): FeelingsMapLayout<T> {
     const toX = (valence: number) => ((valence + 1) / 2) * size;
     const toY = (arousal: number) => ((1 - arousal) / 2) * size;
 
-    const placed: (T & Placement)[] = entries.map((entry) => {
+    const placed: (T & Placement)[] = spreadTies(entries).map((entry) => {
         const shown = lensPoint(entry.point, focus);
         return {
             ...entry,
@@ -285,17 +333,22 @@ export function layoutFeelingsMap<T extends MapEntry>({
         .filter((entry, rank) => rank < labelCount || selected.has(entry.name))
         .map(({ name, x, y }) => {
             const { width, height } = labelSize(name);
-            return { name, x, y, homeX: x, homeY: y, w: width + LABEL_GAP, h: height + LABEL_GAP };
+            // Cut to the map, so a box always fits between the walls.
+            const w = Math.min(width + LABEL_GAP, size - 2 * EDGE_INSET);
+            const h = Math.min(height + LABEL_GAP, size - 2 * EDGE_INSET);
+            return { name, x, y, homeX: x, homeY: y, w, h };
         });
-    const boxes = settle(separate(candidates, size), selected, size);
+    const shownMe = lensPoint(me, focus);
+    const you = { x: toX(shownMe.valence), y: toY(shownMe.arousal) };
+    const marker = youSize > 0 ? [{ name: "", ...you, homeX: you.x, homeY: you.y, w: youSize, h: youSize }] : [];
+    const boxes = settle(separate(candidates, size), selected, size, marker);
 
     const labelled = new Map(boxes.map((box) => [box.name, box]));
-    const you = lensPoint(me, focus);
     return {
         entries: placed.map((entry) => {
             const box = labelled.get(entry.name);
             return box ? { ...entry, x: box.x, y: box.y, labelled: true } : entry;
         }),
-        you: { x: toX(you.valence), y: toY(you.arousal) },
+        you,
     };
 }

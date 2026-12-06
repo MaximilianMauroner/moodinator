@@ -8,22 +8,24 @@ export const CONTEXT_LINES: readonly ContextLine[] = ["at", "with", "doing"];
 
 // Only tags whose phrase is not simply the lowercase tag are listed. Keys are
 // lowercase tag names.
-const DEFAULT_PHRASES: Record<ContextLine, Record<string, string>> = {
-    at: {
+// Maps, not object literals: a custom tag such as "constructor" must not find
+// an inherited property.
+const DEFAULT_PHRASES: Record<ContextLine, ReadonlyMap<string, string>> = {
+    at: new Map(Object.entries({
         home: "at home",
         work: "at work",
         uni: "at uni",
         social: "out socially",
         commuting: "on the move",
-    },
-    with: {
+    })),
+    with: new Map(Object.entries({
         alone: "nobody",
         partner: "my partner",
-    },
-    doing: {
+    })),
+    doing: new Map(Object.entries({
         screens: "on screens",
         chores: "doing chores",
-    },
+    })),
 };
 
 /**
@@ -32,5 +34,5 @@ const DEFAULT_PHRASES: Record<ContextLine, Record<string, string>> = {
  */
 export function contextPhrase(line: ContextLine, tag: string): string {
     const key = tag.trim().toLowerCase();
-    return DEFAULT_PHRASES[line][key] ?? key;
+    return DEFAULT_PHRASES[line].get(key) ?? key;
 }

@@ -122,9 +122,10 @@ describe("ContextSentenceLines", () => {
     await act(async () => line.props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
     expect(onChange).toHaveBeenCalledWith("at", "Work");
 
+    // Unset sits before the first word.
     onChange.mockClear();
     await act(async () => line.props.onAccessibilityAction({ nativeEvent: { actionName: "decrement" } }));
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("at", null);
   });
 
   it("reports an unset line, and sets it from the first word", async () => {
@@ -142,6 +143,42 @@ describe("ContextSentenceLines", () => {
     await act(async () => host("context-word-doing-Screens").props.onPress());
 
     expect(onChange).toHaveBeenCalledWith("doing", "Screens");
+  });
+
+  it("clears a line when its chosen word is tapped", async () => {
+    const { onChange } = await render(SET);
+
+    await act(async () => host("context-word-doing-Resting").props.onPress());
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("doing", null);
+  });
+
+  it("lets a tap during a spin win, and highlights the tapped word", async () => {
+    vi.useFakeTimers();
+    const { onChange, ref } = await render(SET);
+    await measure();
+
+    act(() => ref.current!.spinTo({ at: "Gym" }));
+    await act(async () => vi.advanceTimersByTime(200));
+    // The reel is passing Gym when the tap lands on Work.
+    await act(async () =>
+      host("context-line-at")
+        .findByType("ScrollView" as unknown as React.ComponentType)
+        .props.onScroll({ nativeEvent: { contentOffset: { x: 232 } } })
+    );
+    await act(async () => host("context-word-at-Work").props.onPress());
+    await act(async () =>
+      renderer.update(
+        <ContextSentenceLines ref={ref} options={OPTIONS} values={{ ...SET, at: "Work" }} onChange={onChange} />
+      )
+    );
+    await act(async () => vi.advanceTimersByTime(2000));
+
+    expect(onChange.mock.calls).toEqual([["at", "Work"]]);
+    const active = renderer.root.findAll(
+      (node) => typeof node.props.testID === "string" && node.props.testID.startsWith("context-word-at-") && node.props.active
+    );
+    expect(active.map((node) => node.props.testID)).toEqual(["context-word-at-Work"]);
   });
 
   it("keeps a saved tag that settings no longer offer", async () => {

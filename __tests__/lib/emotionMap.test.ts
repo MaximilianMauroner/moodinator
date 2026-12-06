@@ -74,4 +74,11 @@ describe("context phrases", () => {
     it("looks a tag up only within its own line", () => {
         expect(contextPhrase("doing", "Home")).toBe("home");
     });
+
+    it("treats names that match object properties as custom", () => {
+        expect(getDefaultEmotionPoint("constructor")).toBeNull();
+        expect(getDefaultEmotionPoint("__proto__")).toBeNull();
+        expect(contextPhrase("with", "constructor")).toBe("constructor");
+        expect(contextPhrase("at", "toString")).toBe("tostring");
+    });
 });
