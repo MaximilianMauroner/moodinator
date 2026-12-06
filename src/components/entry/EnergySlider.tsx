@@ -13,7 +13,6 @@ import { useThemeColors } from "@/constants/colors";
 interface EnergySliderProps {
     value: number | null;
     onChange: (value: number | null) => void;
-    variant?: "default" | "compact";
     reducedMotion?: boolean;
 }
 
@@ -46,7 +45,6 @@ const EnergySegment: React.FC<{
     emptyText: string;
     selectedBorder: string;
     isDark: boolean;
-    compact: boolean;
     reducedMotion: boolean;
     onPress: () => void;
 }> = ({
@@ -58,7 +56,6 @@ const EnergySegment: React.FC<{
     emptyText,
     selectedBorder,
     isDark,
-    compact,
     reducedMotion,
     onPress,
 }) => {
@@ -105,7 +102,7 @@ const EnergySegment: React.FC<{
             style={{
                 flex: 1,
                 minWidth: 0,
-                minHeight: compact ? 44 : 48,
+                minHeight: 48,
                 justifyContent: "center",
             }}
             accessibilityRole="button"
@@ -115,7 +112,7 @@ const EnergySegment: React.FC<{
             <Animated.View
                 style={[
                     {
-                        height: compact ? 36 : 38,
+                        height: 38,
                         borderRadius: 8,
                         alignItems: "center",
                         justifyContent: "center",
@@ -138,7 +135,7 @@ const EnergySegment: React.FC<{
                 <Text
                     maxFontSizeMultiplier={1.3}
                     style={{
-                        fontSize: compact ? 13 : 14,
+                        fontSize: 14,
                         fontVariant: ["tabular-nums"],
                         color: isFilled ? filledTextColor : emptyText,
                         fontWeight: isSelected ? "700" : isFilled ? "600" : "500",
@@ -154,11 +151,9 @@ const EnergySegment: React.FC<{
 export const EnergySlider: React.FC<EnergySliderProps> = ({
     value,
     onChange,
-    variant = "default",
     reducedMotion = false,
 }) => {
     const { isDark, get, colors } = useThemeColors();
-    const compact = variant === "compact";
     const fillColors = isDark
         ? colors.energySegmentColors.dark
         : colors.energySegmentColors.light;
@@ -170,7 +165,7 @@ export const EnergySlider: React.FC<EnergySliderProps> = ({
     return (
         <View>
             {/* Two balanced rows (0–5 and 6–10) keep every level visible and thumb-friendly without an orphan row. */}
-            <View className={compact ? "mb-1.5 gap-1" : "mb-2 gap-1.5"}>
+            <View className="mb-2 gap-1.5">
                 {ENERGY_ROWS.map((row) => (
                     <View key={row[0]} className="flex-row gap-1.5">
                         {row.map((index) => (
@@ -184,7 +179,6 @@ export const EnergySlider: React.FC<EnergySliderProps> = ({
                                 emptyText={emptyText}
                                 selectedBorder={selectedBorder}
                                 isDark={isDark}
-                                compact={compact}
                                 reducedMotion={reducedMotion}
                                 onPress={() => {
                                     haptics.tick();
@@ -197,7 +191,7 @@ export const EnergySlider: React.FC<EnergySliderProps> = ({
             </View>
 
             {/* Scale labels + current value */}
-            <View className={`flex-row items-center justify-between px-0.5 ${compact ? "" : "mb-2"}`}>
+            <View className="flex-row items-center justify-between px-0.5 mb-2">
                 <Text
                     style={{
                         fontSize: 12,
@@ -243,8 +237,7 @@ export const EnergySlider: React.FC<EnergySliderProps> = ({
                 </Text>
             </View>
 
-            {/* Clear (in default modal variant; compact variant renders Clear in its header) */}
-            {!compact && value !== null && (
+            {value !== null && (
                 <Animated.View
                     entering={reducedMotion ? undefined : FadeIn.duration(160)}
                     exiting={reducedMotion ? undefined : FadeOut.duration(120)}

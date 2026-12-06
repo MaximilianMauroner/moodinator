@@ -200,6 +200,9 @@ export type QuickEntryPrefs = {
 
 export type HistoryCardStyle = "minimal" | "compact";
 
+/** The hand that holds the phone. The check-in rings sit in that hand's lower corner. */
+export type CheckInHand = "right" | "left";
+
 export type TherapyExportField =
     | "timestamp"
     | "mood"
@@ -220,6 +223,8 @@ export const DEFAULT_QUICK_ENTRY_PREFS: QuickEntryPrefs = {
 };
 
 export const DEFAULT_HISTORY_CARD_STYLE: HistoryCardStyle = "minimal";
+
+export const DEFAULT_CHECK_IN_HAND: CheckInHand = "right";
 
 export const DEFAULT_THERAPY_EXPORT_PREFS: TherapyExportPrefs = {
     fields: ["timestamp", "mood", "emotions", "context", "energy", "notes"],
@@ -323,4 +328,8 @@ export function sanitizeTherapyFields(value: unknown): TherapyExportField[] {
 
 export function sanitizeHistoryCardStyle(value: unknown): HistoryCardStyle {
     return value === "compact" ? "compact" : DEFAULT_HISTORY_CARD_STYLE;
+}
+
+export function sanitizeCheckInHand(value: unknown): CheckInHand {
+    return value === "left" ? "left" : DEFAULT_CHECK_IN_HAND;
 }

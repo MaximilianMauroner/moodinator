@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { HistoryCardStyle, QuickEntryPrefs } from "@/lib/entrySettings";
+import type { CheckInHand, HistoryCardStyle, QuickEntryPrefs } from "@/lib/entrySettings";
 import type { Emotion } from "@db/types";
 import {
     DEFAULT_SETTINGS_SNAPSHOT,
@@ -17,6 +17,7 @@ export type SettingsStore = {
     devOptionsEnabled: boolean;
     hapticsEnabled: boolean;
     historyCardStyle: HistoryCardStyle;
+    checkInHand: CheckInHand;
 
     emotions: Emotion[];
     contexts: string[];
@@ -27,6 +28,7 @@ export type SettingsStore = {
     setDevOptionsEnabled: (value: boolean) => Promise<void>;
     setHapticsEnabled: (value: boolean) => Promise<void>;
     setHistoryCardStyle: (value: HistoryCardStyle) => Promise<void>;
+    setCheckInHand: (value: CheckInHand) => Promise<void>;
 
     setEmotions: (values: Emotion[]) => Promise<void>;
     setContexts: (values: string[]) => Promise<void>;
@@ -40,6 +42,7 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
     devOptionsEnabled: DEFAULT_SETTINGS_SNAPSHOT.devOptionsEnabled,
     hapticsEnabled: DEFAULT_SETTINGS_SNAPSHOT.hapticsEnabled,
     historyCardStyle: DEFAULT_SETTINGS_SNAPSHOT.historyCardStyle,
+    checkInHand: DEFAULT_SETTINGS_SNAPSHOT.checkInHand,
 
     emotions: DEFAULT_SETTINGS_SNAPSHOT.emotions,
     contexts: DEFAULT_SETTINGS_SNAPSHOT.contexts,
@@ -74,6 +77,11 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
     setHistoryCardStyle: async (value) => {
         set({ historyCardStyle: value });
         await settingsService.setHistoryCardStyle(value);
+    },
+
+    setCheckInHand: async (value) => {
+        set({ checkInHand: value });
+        await settingsService.setCheckInHand(value);
     },
 
     setEmotions: async (values) => {

@@ -1,16 +1,20 @@
 import type { Emotion } from "@db/types";
 import {
+  DEFAULT_CHECK_IN_HAND,
   DEFAULT_CONTEXTS,
   DEFAULT_EMOTIONS,
   DEFAULT_HISTORY_CARD_STYLE,
   DEFAULT_QUICK_ENTRY_PREFS,
   parseEmotionList,
   parseStringList,
+  sanitizeCheckInHand,
   sanitizeHistoryCardStyle,
+  type CheckInHand,
   type HistoryCardStyle,
   type QuickEntryPrefs,
 } from "@/lib/entrySettings";
 import {
+  CHECK_IN_HAND_KEY,
   CONTEXT_TAGS_KEY,
   DEV_OPTIONS_KEY,
   EMOTION_PRESETS_KEY,
@@ -33,6 +37,7 @@ export type SettingsSnapshot = {
   devOptionsEnabled: boolean;
   hapticsEnabled: boolean;
   historyCardStyle: HistoryCardStyle;
+  checkInHand: CheckInHand;
   emotions: Emotion[];
   contexts: string[];
   quickEntryPrefs: QuickEntryPrefs;
@@ -43,6 +48,7 @@ export const DEFAULT_SETTINGS_SNAPSHOT: SettingsSnapshot = {
   devOptionsEnabled: false,
   hapticsEnabled: true,
   historyCardStyle: DEFAULT_HISTORY_CARD_STYLE,
+  checkInHand: DEFAULT_CHECK_IN_HAND,
   emotions: DEFAULT_EMOTIONS,
   contexts: DEFAULT_CONTEXTS,
   quickEntryPrefs: DEFAULT_QUICK_ENTRY_PREFS,
@@ -63,6 +69,7 @@ export const settingsService = {
       devOptionsEnabled,
       hapticsEnabled,
       historyCardStyle,
+      checkInHand,
       emotionsRaw,
       contextsRaw,
       quickEntryPrefsRaw,
@@ -71,6 +78,7 @@ export const settingsService = {
       getBoolean(DEV_OPTIONS_KEY),
       getBoolean(HAPTICS_ENABLED_KEY),
       getString(HISTORY_CARD_STYLE_KEY),
+      getString(CHECK_IN_HAND_KEY),
       getJson<unknown>(EMOTION_PRESETS_KEY),
       getJson<unknown>(CONTEXT_TAGS_KEY),
       getJson<Partial<QuickEntryPrefs>>(QUICK_ENTRY_PREFS_KEY),
@@ -83,6 +91,7 @@ export const settingsService = {
         devOptionsEnabled ?? DEFAULT_SETTINGS_SNAPSHOT.devOptionsEnabled,
       hapticsEnabled: hapticsEnabled ?? DEFAULT_SETTINGS_SNAPSHOT.hapticsEnabled,
       historyCardStyle: sanitizeHistoryCardStyle(historyCardStyle),
+      checkInHand: sanitizeCheckInHand(checkInHand),
       emotions: parseEmotionList(emotionsRaw),
       contexts: parseStringList(contextsRaw, DEFAULT_CONTEXTS),
       quickEntryPrefs: migrateQuickEntryPrefs(quickEntryPrefsRaw),
@@ -103,6 +112,10 @@ export const settingsService = {
 
   setHistoryCardStyle(value: HistoryCardStyle): Promise<void> {
     return setString(HISTORY_CARD_STYLE_KEY, value);
+  },
+
+  setCheckInHand(value: CheckInHand): Promise<void> {
+    return setString(CHECK_IN_HAND_KEY, value);
   },
 
   setEmotions(values: Emotion[]): Promise<void> {

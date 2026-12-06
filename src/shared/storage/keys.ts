@@ -3,6 +3,7 @@ export const SHOW_LABELS_KEY = "showLabelsPreference";
 export const DEV_OPTIONS_KEY = "devOptionsEnabled";
 export const HAPTICS_ENABLED_KEY = "hapticsEnabled";
 export const HISTORY_CARD_STYLE_KEY = "historyCardStyle";
+export const CHECK_IN_HAND_KEY = "checkInHand";
 
 // Entry settings
 export const EMOTION_PRESETS_KEY = "emotionPresets";

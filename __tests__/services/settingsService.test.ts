@@ -9,6 +9,7 @@ import {
 } from "../../src/lib/entrySettings";
 import { settingsService } from "../../src/services/settingsService";
 import {
+  CHECK_IN_HAND_KEY,
   CONTEXT_TAGS_KEY,
   EMOTION_PRESETS_KEY,
   HISTORY_CARD_STYLE_KEY,
@@ -24,9 +25,11 @@ describe("settingsService", () => {
     await AsyncStorage.setItem(EMOTION_PRESETS_KEY, "{");
     await AsyncStorage.setItem(CONTEXT_TAGS_KEY, JSON.stringify([null, ""]));
     await AsyncStorage.setItem(HISTORY_CARD_STYLE_KEY, "unknown");
+    await AsyncStorage.setItem(CHECK_IN_HAND_KEY, "both");
 
     await expect(settingsService.load()).resolves.toMatchObject({
       historyCardStyle: DEFAULT_HISTORY_CARD_STYLE,
+      checkInHand: "right",
       emotions: DEFAULT_EMOTIONS,
       contexts: DEFAULT_CONTEXTS,
       quickEntryPrefs: DEFAULT_QUICK_ENTRY_PREFS,

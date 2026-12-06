@@ -31,6 +31,7 @@ export function useEntrySettings() {
     const contexts = useSettingsStore((state) => state.contexts);
     const quickEntryPrefs = useSettingsStore((state) => state.quickEntryPrefs);
     const showDetailedLabels = useSettingsStore((state) => state.showDetailedLabels);
+    const checkInHand = useSettingsStore((state) => state.checkInHand);
 
     const createEmotionOption = useCallback(
         async (
@@ -86,6 +87,7 @@ export function useEntrySettings() {
 
     return {
         showDetailedLabels,
+        checkInHand,
         emotionOptions: emotions,
         contextOptions: contexts,
         quickEntryPrefs,

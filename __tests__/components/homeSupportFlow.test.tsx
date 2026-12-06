@@ -9,6 +9,7 @@ import { toastService } from "@/services/toastService";
 const mocks = vi.hoisted(() => ({
   detailedLabels: true,
   energy: false,
+  lastEntry: undefined as MoodEntry | undefined,
   blur: undefined as (() => void) | undefined,
   support: vi.fn<(options: { onDecline?: () => void }) => void>(),
   store: {
@@ -60,12 +61,17 @@ vi.mock("@/shared/state/moodsStore", () => ({
 vi.mock("@/hooks/useEntrySettings", () => ({
   useEntrySettings: () => ({
     showDetailedLabels: mocks.detailedLabels,
+    checkInHand: "left",
     quickEntryFieldConfig: { emotions: true, context: false, energy: mocks.energy, notes: false },
     detailedFieldConfig: { emotions: true, context: false, energy: mocks.energy, notes: false },
     emotionOptions: [], contextOptions: [], createEmotionOption: vi.fn(), createContextOption: vi.fn(),
   }),
 }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "dark" }));
+vi.mock("@/hooks/useMoodQuery", () => ({
+  useMoodQuery: () => ({ data: mocks.lastEntry && { data: [mocks.lastEntry], total: 1, hasMore: false } }),
+}));
+vi.mock("@/services/moodQueries", () => ({ moodQueries: { recent: () => ({}) } }));
 vi.mock("@/hooks/usePullToRefresh", () => ({ usePullToRefresh: () => ({ refreshing: false, onRefresh: vi.fn() }) }));
 vi.mock("@/lib/haptics", () => ({ haptics: { commit: vi.fn(), reject: vi.fn() } }));
 vi.mock("@/lib/showCrisisSupportAlert", () => ({ showCrisisSupportAlert: mocks.support }));
@@ -82,6 +88,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.detailedLabels = true;
   mocks.energy = false;
+  mocks.lastEntry = undefined;
   mocks.store.create.mockImplementation(async (input) => createMockMoodEntry({
     id: mocks.store.create.mock.calls.length, mood: input.mood,
   }));
@@ -167,8 +174,10 @@ it("does not resume an old severe follow-up after Home loses focus", async () =>
 it("uses the staged check-in only with energy on and detailed labels off, and keeps through the shared save path", async () => {
   mocks.energy = true;
   mocks.detailedLabels = false;
+  mocks.lastEntry = createMockMoodEntry({ id: 7, mood: 3, energy: 8 });
   await act(async () => { renderer = create(<HomeScreen />); });
   expect(renderer.root.findAll((node) => node.type === "WeatherPicker")).toHaveLength(0);
+  expect(host("CheckInDock").props).toMatchObject({ lastEntry: mocks.lastEntry, hand: "left" });
   const onKept = vi.fn();
   await act(async () => host("CheckInDock").props.onKeep({
     mood: 6, energy: 1, emotions: [], contextTags: ["Home"], note: "Rest", basedOnEntryId: null,

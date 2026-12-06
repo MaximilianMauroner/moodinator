@@ -7,6 +7,7 @@ import {
   DEFAULT_QUICK_ENTRY_PREFS,
 } from "../../../src/lib/entrySettings";
 import {
+  CHECK_IN_HAND_KEY,
   CONTEXT_TAGS_KEY,
   DEV_OPTIONS_KEY,
   EMOTION_PRESETS_KEY,
@@ -33,6 +34,7 @@ const resetStore = () => {
     devOptionsEnabled: false,
     hapticsEnabled: true,
     historyCardStyle: DEFAULT_HISTORY_CARD_STYLE,
+    checkInHand: "right",
     emotions: DEFAULT_EMOTIONS,
     contexts: DEFAULT_CONTEXTS,
     quickEntryPrefs: DEFAULT_QUICK_ENTRY_PREFS,
@@ -51,6 +53,7 @@ describe("useSettingsStore", () => {
     await AsyncStorage.setItem(DEV_OPTIONS_KEY, "true");
     await AsyncStorage.setItem(HAPTICS_ENABLED_KEY, "false");
     await AsyncStorage.setItem(HISTORY_CARD_STYLE_KEY, "compact");
+    await AsyncStorage.setItem(CHECK_IN_HAND_KEY, "left");
     await AsyncStorage.setItem(
       EMOTION_PRESETS_KEY,
       JSON.stringify(["Happy", "Unknown"])
@@ -72,6 +75,7 @@ describe("useSettingsStore", () => {
       devOptionsEnabled: true,
       hapticsEnabled: false,
       historyCardStyle: "compact",
+      checkInHand: "left",
       emotions: [
         { name: "Happy", category: "positive" },
         { name: "Unknown", category: "neutral" },
@@ -97,6 +101,7 @@ describe("useSettingsStore", () => {
       devOptionsEnabled: false,
       hapticsEnabled: true,
       historyCardStyle: DEFAULT_HISTORY_CARD_STYLE,
+      checkInHand: "right",
       emotions: DEFAULT_EMOTIONS,
       contexts: DEFAULT_CONTEXTS,
       quickEntryPrefs: DEFAULT_QUICK_ENTRY_PREFS,
@@ -147,6 +152,11 @@ describe("useSettingsStore", () => {
     expect(useSettingsStore.getState().historyCardStyle).toBe("compact");
     await historyCardStylePromise;
     expect(await AsyncStorage.getItem(HISTORY_CARD_STYLE_KEY)).toBe("compact");
+
+    const checkInHandPromise = useSettingsStore.getState().setCheckInHand("left");
+    expect(useSettingsStore.getState().checkInHand).toBe("left");
+    await checkInHandPromise;
+    expect(await AsyncStorage.getItem(CHECK_IN_HAND_KEY)).toBe("left");
 
     const emotionsPromise = useSettingsStore.getState().setEmotions(nextEmotions);
     expect(useSettingsStore.getState().emotions).toEqual(nextEmotions);

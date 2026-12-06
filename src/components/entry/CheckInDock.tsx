@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   BackHandler,
   Keyboard,
@@ -10,10 +10,11 @@ import {
 import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import type { Emotion } from "@db/types";
+import type { Emotion, MoodEntry } from "@db/types";
 import { getThemedColor, useThemeColors } from "@/constants/colors";
 import { getMoodRatingLabel } from "@/constants/moodScaleInterpretation";
 import { typography } from "@/constants/typography";
+import type { CheckInHand } from "@/lib/entrySettings";
 import { haptics } from "@/lib/haptics";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
@@ -23,53 +24,72 @@ import {
 } from "./moodEntryDraft";
 import {
   checkInReducer,
+  checkInStages,
+  checkInStartLevels,
   EMPTY_CHECK_IN,
   MAX_CHECK_IN_FEELINGS,
   visibleCheckInFeelings,
+  visibleCheckInStage,
+  withLevels,
+  type CheckInStage,
 } from "./checkInDraft";
 import { CheckInChip } from "./CheckInChip";
 import { CheckInDetailSheet } from "./CheckInDetailSheet";
-import { EnergySlider } from "./EnergySlider";
-import { WeatherMoodGrid } from "./WeatherMoodGrid";
+import { ThumbRings } from "./ThumbRings";
 
 type Props = {
   fieldConfig: MoodEntryFieldConfig;
   emotionOptions: Emotion[];
   contextOptions: string[];
+  /** The newest entry. The rings rest at its mood and energy until a check-in starts. */
+  lastEntry?: Pick<MoodEntry, "mood" | "moodScale" | "energy"> | null;
+  hand: CheckInHand;
   onKeep: (values: MoodEntryFormValues, onKept: () => void) => Promise<void>;
+  /** Called once per check-in, at the first change to a ring or the first tap on Next. */
+  onStart?: () => void;
 };
 
-function getDetailsStageTitle(fieldConfig: MoodEntryFieldConfig): string {
-  if (fieldConfig.energy && fieldConfig.context) return "Energy & context";
-  if (fieldConfig.energy) return "Energy";
-  if (fieldConfig.context) return "Add context";
-  if (fieldConfig.notes) return "Add a note";
-  return "Your check-in";
+function getStageTitle(stage: CheckInStage, fieldConfig: MoodEntryFieldConfig): string {
+  if (stage === "mood") return fieldConfig.energy ? "Mood and energy" : "Choose a mood";
+  if (stage === "feelings") return "Choose feelings";
+  return fieldConfig.context ? "Add context" : "Add a note";
 }
 
-function getNextStepLabel(fieldConfig: MoodEntryFieldConfig): string {
-  if (fieldConfig.energy && fieldConfig.context) return "Next · Energy & context";
-  if (fieldConfig.energy) return "Next · Energy";
-  if (fieldConfig.context) return "Next · Context";
-  if (fieldConfig.notes) return "Next · Note";
-  return "Next · Details";
+function getNextStepLabel(next: CheckInStage, fieldConfig: MoodEntryFieldConfig): string {
+  if (next === "feelings") return "Next · Feelings";
+  return fieldConfig.context ? "Next · Context" : "Next · Note";
 }
 
 export function CheckInDock({
   fieldConfig,
   emotionOptions,
   contextOptions,
+  lastEntry,
+  hand,
   onKeep,
+  onStart,
 }: Props) {
   const { isDark, get } = useThemeColors();
   const [state, dispatch] = useReducer(checkInReducer, EMPTY_CHECK_IN);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const { draft } = state;
-  const stage =
-    state.stage === "feelings" && !fieldConfig.emotions
-      ? "context"
-      : state.stage;
+  const stages = checkInStages(fieldConfig);
+  const stage = visibleCheckInStage(state.stage, stages);
+  const previousStage = stages[stages.indexOf(stage) - 1];
+  const nextStage = stages[stages.indexOf(stage) + 1];
+  const startLevels = useMemo(() => checkInStartLevels(lastEntry), [lastEntry]);
+  const levels = draft
+    ? { mood: draft.mood, energy: draft.energy ?? startLevels.energy }
+    : startLevels;
+  const started = draft !== null;
+  const onStartRef = useRef(onStart);
+  useEffect(() => {
+    onStartRef.current = onStart;
+  });
+  useEffect(() => {
+    if (started) onStartRef.current?.();
+  }, [started]);
   const activeSheet =
     (state.sheet === "feelings" && fieldConfig.emotions) ||
     (state.sheet === "note" && fieldConfig.notes)
@@ -93,13 +113,10 @@ export function CheckInDock({
       dispatch({ type: "sheet", sheet: null });
       return true;
     }
-    if (stage === "mood") return false;
-    dispatch({
-      type: "stage",
-      stage: stage === "context" && fieldConfig.emotions ? "feelings" : "mood",
-    });
+    if (!previousStage) return false;
+    dispatch({ type: "stage", stage: previousStage });
     return true;
-  }, [activeSheet, fieldConfig.emotions, stage]);
+  }, [activeSheet, previousStage]);
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
@@ -111,40 +128,33 @@ export function CheckInDock({
   );
 
   const keep = async () => {
-    if (!draft || savingRef.current) return;
+    if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     Keyboard.dismiss();
     try {
-      await onKeep(buildMoodEntrySubmitValues(draft, fieldConfig), () =>
-        dispatch({ type: "clear" }),
+      await onKeep(
+        buildMoodEntrySubmitValues(withLevels(draft, levels), fieldConfig),
+        () => dispatch({ type: "clear" }),
       );
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   };
-  const moodLabel = draft
-    ? `${getMoodRatingLabel(draft.mood)} ${draft.mood}`
-    : "";
+  const advance = () => {
+    if (!draft) dispatch({ type: "levels", levels });
+    if (nextStage) dispatch({ type: "stage", stage: nextStage });
+    else void keep();
+  };
+  const moodLabel = `${getMoodRatingLabel(levels.mood)} ${levels.mood}`;
   const feelings = draft
     ? visibleCheckInFeelings(emotionOptions, draft.emotions)
     : [];
-  const previews = [
-    fieldConfig.emotions && emotionOptions.length
-      ? `Feelings: ${visibleCheckInFeelings(emotionOptions, []).slice(0, 3).map((emotion) => emotion.name).join(", ")}`
-      : null,
-    fieldConfig.energy ? "Energy: 0–10" : null,
-    fieldConfig.context && contextOptions.length
-      ? `Context: ${contextOptions.slice(0, 2).join(", ")}`
-      : null,
-  ].filter(Boolean);
-  const title = {
-    mood: "Choose a mood",
-    feelings: "Choose feelings",
-    context: getDetailsStageTitle(fieldConfig),
-  }[stage];
-  const nextStepLabel = getNextStepLabel(fieldConfig);
+  const title = getStageTitle(stage, fieldConfig);
+  const primaryLabel = nextStage
+    ? getNextStepLabel(nextStage, fieldConfig)
+    : "Keep entry";
   const trimmedNote = draft ? draft.note.trim() : "";
 
   return (
@@ -171,7 +181,7 @@ export function CheckInDock({
         >
           {title}
         </Text>
-        {draft && (
+        {draft && stage !== "mood" && (
           <View className="flex-row flex-wrap gap-2 px-5 mb-2">
             <CheckInChip
               label={`${moodLabel} · Change mood`}
@@ -184,14 +194,12 @@ export function CheckInDock({
                 onPress={() => dispatch({ type: "stage", stage: "feelings" })}
               />
             )}
-            {fieldConfig.energy &&
-              draft.energy !== null &&
-              stage !== "context" && (
-                <CheckInChip
-                  label={`Energy ${draft.energy}/10 · Change energy`}
-                  onPress={() => dispatch({ type: "stage", stage: "context" })}
-                />
-              )}
+            {fieldConfig.energy && (
+              <CheckInChip
+                label={`Energy ${levels.energy}/10 · Change energy`}
+                onPress={() => dispatch({ type: "stage", stage: "mood" })}
+              />
+            )}
             {fieldConfig.context &&
               draft.contextTags.length > 0 &&
               stage !== "context" && (
@@ -202,6 +210,18 @@ export function CheckInDock({
               )}
           </View>
         )}
+        {stage === "mood" ? (
+          <Animated.View
+            style={[{ flexShrink: 1, paddingHorizontal: 16 }, stageStyle]}
+          >
+            <ThumbRings
+              levels={levels}
+              showEnergy={fieldConfig.energy}
+              hand={hand}
+              onChange={(next) => dispatch({ type: "levels", levels: next })}
+            />
+          </Animated.View>
+        ) : (
         <ScrollView
           key={stage}
           keyboardShouldPersistTaps="handled"
@@ -213,22 +233,6 @@ export function CheckInDock({
           }}
         >
           <Animated.View style={stageStyle}>
-            {stage === "mood" && (
-              <>
-                <WeatherMoodGrid
-                  size="checkin"
-                  selected={draft?.mood}
-                  onPress={(mood) =>
-                    dispatch({ type: "mood", mood, fields: fieldConfig })
-                  }
-                />
-                {previews.length > 0 && (
-                  <Text style={[typography.bodySm, { color: get("textMuted"), marginTop: 8 }]}>
-                    {previews.join(" · ")}
-                  </Text>
-                )}
-              </>
-            )}
             {stage === "feelings" && draft && (
               <>
                 <Text
@@ -278,82 +282,6 @@ export function CheckInDock({
             )}
             {stage === "context" && draft && (
               <>
-                {fieldConfig.energy && (
-                  <View>
-                    <View className="flex-row items-center justify-between mb-1.5">
-                      <View className="flex-row items-center gap-1.5">
-                        <Ionicons
-                          name="flash-outline"
-                          size={15}
-                          color={getThemedColor("iconSand", isDark)}
-                        />
-                        <Text
-                          style={[
-                            typography.bodySm,
-                            { color: get("text"), fontWeight: "600" },
-                          ]}
-                        >
-                          Energy
-                        </Text>
-                      </View>
-                      {draft.energy !== null ? (
-                        <Pressable
-                          testID="energy-clear"
-                          onPress={() => {
-                            haptics.tick();
-                            dispatch({ type: "energy", energy: null });
-                          }}
-                          hitSlop={10}
-                          accessibilityRole="button"
-                          accessibilityLabel="Clear energy level"
-                          className="justify-center px-2.5 py-0.5 rounded-full"
-                          style={{
-                            minHeight: 28,
-                            backgroundColor: get("surfaceAlt"),
-                            borderWidth: 1,
-                            borderColor: get("border"),
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              fontWeight: "500",
-                              color: get("textMuted"),
-                            }}
-                          >
-                            Clear
-                          </Text>
-                        </Pressable>
-                      ) : (
-                        <Text
-                          style={[
-                            typography.bodySm,
-                            { color: get("textSubtle") },
-                          ]}
-                        >
-                          Optional
-                        </Text>
-                      )}
-                    </View>
-                    <EnergySlider
-                      value={draft.energy}
-                      onChange={(energy) => dispatch({ type: "energy", energy })}
-                      variant="compact"
-                      reducedMotion={reducedMotion}
-                    />
-                  </View>
-                )}
-
-                {fieldConfig.energy && fieldConfig.context && (
-                  <View
-                    style={{
-                      height: 1,
-                      backgroundColor: get("borderSubtle"),
-                      marginVertical: 10,
-                    }}
-                  />
-                )}
-
                 {fieldConfig.context && (
                   <View>
                     <View className="flex-row items-center justify-between mb-1.5">
@@ -401,12 +329,9 @@ export function CheckInDock({
                 {fieldConfig.notes && (
                   <View
                     style={{
-                      marginTop:
-                        fieldConfig.energy || fieldConfig.context ? 10 : 0,
-                      paddingTop:
-                        fieldConfig.energy || fieldConfig.context ? 10 : 0,
-                      borderTopWidth:
-                        fieldConfig.energy || fieldConfig.context ? 1 : 0,
+                      marginTop: fieldConfig.context ? 10 : 0,
+                      paddingTop: fieldConfig.context ? 10 : 0,
+                      borderTopWidth: fieldConfig.context ? 1 : 0,
                       borderTopColor: get("borderSubtle"),
                       alignItems: trimmedNote ? "stretch" : "flex-start",
                     }}
@@ -489,47 +414,44 @@ export function CheckInDock({
             )}
           </Animated.View>
         </ScrollView>
-        {draft && (
-          <View className="flex-row items-center gap-2 px-5 pt-2">
-            {stage !== "mood" && (
-              <CheckInChip label="Back" disabled={saving} onPress={back} />
-            )}
-            <Pressable
-              testID={stage === "feelings" ? "check-in-next" : "check-in-keep"}
-              accessibilityRole="button"
-              accessibilityLabel={
-                stage === "feelings" ? nextStepLabel : `Keep ${moodLabel}`
-              }
-              accessibilityState={{ disabled: saving }}
-              disabled={saving}
-              onPress={() => {
-                if (stage === "feelings")
-                  dispatch({ type: "stage", stage: "context" });
-                else void keep();
-              }}
-              className="flex-1 items-center justify-center rounded-2xl px-3 py-3"
-              style={{
-                minHeight: 48,
-                backgroundColor: get("primary"),
-                opacity: saving ? 0.45 : 1,
-              }}
+        )}
+        <View className="flex-row items-center gap-2 px-5 pt-2">
+          {previousStage && (
+            <CheckInChip label="Back" disabled={saving} onPress={back} />
+          )}
+          <Pressable
+            testID={nextStage ? "check-in-next" : "check-in-keep"}
+            accessibilityRole="button"
+            accessibilityLabel={
+              nextStage ? primaryLabel : `Keep ${moodLabel}`
+            }
+            accessibilityState={{ disabled: saving }}
+            disabled={saving}
+            onPress={advance}
+            className="flex-1 items-center justify-center rounded-2xl px-3 py-3"
+            style={{
+              minHeight: 48,
+              backgroundColor: get("primary"),
+              opacity: saving ? 0.45 : 1,
+            }}
+          >
+            <Text
+              style={[
+                typography.bodyMd,
+                { color: get("onPrimary"), textAlign: "center" },
+              ]}
             >
-              <Text
-                style={[
-                  typography.bodyMd,
-                  { color: get("onPrimary"), textAlign: "center" },
-                ]}
-              >
-                {stage === "feelings" ? nextStepLabel : "Keep entry"}
-              </Text>
-            </Pressable>
+              {primaryLabel}
+            </Text>
+          </Pressable>
+          {draft && (
             <CheckInChip
               label="Clear"
               disabled={saving}
               onPress={() => dispatch({ type: "clear" })}
             />
-          </View>
-        )}
+          )}
+        </View>
       </View>
       {draft && activeSheet && (
         <CheckInDetailSheet

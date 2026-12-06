@@ -11,13 +11,19 @@ name: Isolated Android entry lifecycle
 - tapOn: "Notes"
 - back
 - back
-- assertVisible: "Choose a mood"
-- assertVisible: "Mood Rating 0 of 10, Elated. Lower numbers are better."
-- assertVisible: "Mood Rating 10 of 10, Emergency. Lower numbers are better."
-- tapOn: "Mood Rating 5 of 10, Neutral. Lower numbers are better."
+- assertVisible: "Mood and energy"
+- assertVisible:
+    id: "check-in-mood-ring"
+- assertVisible:
+    id: "check-in-energy-ring"
+- tapOn:
+    id: "check-in-next"
+- assertVisible: "Choose feelings"
 - tapOn: "Clear"
 - assertVisible: "No check-in yet today"
-- tapOn: "Mood Rating 5 of 10, Neutral. Lower numbers are better."
+- assertVisible: "Mood and energy"
+- tapOn:
+    id: "check-in-next"
 - tapOn: "All feelings"
 - scrollUntilVisible:
     element:
@@ -29,8 +35,6 @@ name: Isolated Android entry lifecycle
 - assertVisible: "No check-in yet today"
 - tapOn:
     id: "check-in-next"
-- tapOn:
-    id: "energy-level-5"
 - tapOn:
     id: "check-in-note-trigger"
 - tapOn:
@@ -58,7 +62,7 @@ name: Isolated Android entry lifecycle
 - tapOn: "Next step"
 - scrollUntilVisible:
     element:
-      text: "Average · 5/10"
+      text: "Neutral · 5/10"
     direction: DOWN
 - scrollUntilVisible:
     element:
