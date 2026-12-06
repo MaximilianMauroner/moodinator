@@ -158,7 +158,11 @@ const DEFAULT_EMOTION_AROUSAL: Record<string, EmotionEnergyBand> = {
  * when a missing value should fall back to neutral.
  */
 export function getEmotionEnergyBand(name: string): EmotionEnergyBand | null {
-    return DEFAULT_EMOTION_AROUSAL[name.trim().toLowerCase()] ?? null;
+    const key = name.trim().toLowerCase();
+    // Own keys only: a custom name such as "constructor" has no built-in band.
+    return Object.prototype.hasOwnProperty.call(DEFAULT_EMOTION_AROUSAL, key)
+        ? DEFAULT_EMOTION_AROUSAL[key]
+        : null;
 }
 
 export function isEmotionEnergyBand(value: unknown): value is EmotionEnergyBand {
