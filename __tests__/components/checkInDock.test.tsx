@@ -169,7 +169,6 @@ it("shows the rings before any touch, starts at the first ring change, and saves
   expect(host("FeelingsMap").props).toMatchObject({ mood: 6, energy: 1, selected: [] });
   await feel("Tired");
   await feel("Anxious");
-  expect(mocks.tick).toHaveBeenCalledTimes(2);
   await press("Next · Context");
   expect(lines().props.values).toEqual({ at: null, with: null, doing: null });
   expect(lines().props.options).toEqual({

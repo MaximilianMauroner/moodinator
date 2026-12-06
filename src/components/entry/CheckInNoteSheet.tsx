@@ -15,20 +15,15 @@ import { colors, useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
 import type { CheckInAction, CheckInDraft } from "./checkInDraft";
-import {
-  getNotesPlaceholder,
-  type MoodEntryFieldConfig,
-} from "./moodEntryDraft";
+import { getNotesPlaceholder } from "./moodEntryDraft";
 
 type Props = {
   draft: CheckInDraft;
-  fieldConfig: MoodEntryFieldConfig;
   dispatch: React.Dispatch<CheckInAction>;
 };
 
 export function CheckInNoteSheet({
   draft,
-  fieldConfig,
   dispatch,
 }: Props) {
   const { get } = useThemeColors();
@@ -106,33 +101,31 @@ export function CheckInNoteSheet({
             style={{ flexShrink: 1 }}
             contentContainerStyle={{ paddingBottom: 16 }}
           >
-            {fieldConfig.notes && (
-              <TextInput
-                multiline
-                autoFocus
-                testID="check-in-note-input"
-                accessibilityLabel="Note"
-                placeholder={getNotesPlaceholder(draft.mood)}
-                placeholderTextColor={get("textSubtle")}
-                value={draft.note}
-                onChangeText={(note) => dispatch({ type: "note", note })}
-                cursorColor={get("primary")}
-                style={[
-                  typography.bodyMd,
-                  {
-                    minHeight: 120,
-                    maxHeight: 200,
-                    textAlignVertical: "top",
-                    padding: 14,
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    borderColor: get("border"),
-                    color: get("text"),
-                    backgroundColor: get("surfaceAlt"),
-                  },
-                ]}
-              />
-            )}
+            <TextInput
+              multiline
+              autoFocus
+              testID="check-in-note-input"
+              accessibilityLabel="Note"
+              placeholder={getNotesPlaceholder(draft.mood)}
+              placeholderTextColor={get("textSubtle")}
+              value={draft.note}
+              onChangeText={(note) => dispatch({ type: "note", note })}
+              cursorColor={get("primary")}
+              style={[
+                typography.bodyMd,
+                {
+                  minHeight: 120,
+                  maxHeight: 200,
+                  textAlignVertical: "top",
+                  padding: 14,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: get("border"),
+                  color: get("text"),
+                  backgroundColor: get("surfaceAlt"),
+                },
+              ]}
+            />
           </ScrollView>
           <Pressable
             onPress={close}

@@ -16,7 +16,6 @@ import { useThemeColors } from "@/constants/colors";
 import { getMoodRatingLabel } from "@/constants/moodScaleInterpretation";
 import { typography } from "@/constants/typography";
 import type { CheckInHand } from "@/lib/entrySettings";
-import { haptics } from "@/lib/haptics";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   buildMoodEntrySubmitValues,
@@ -272,7 +271,6 @@ export function CheckInDock({
                         onToggle={(emotion) => {
                           const selected = draft.emotions.some((other) => other.name === emotion.name);
                           if (!selected && draft.emotions.length >= MAX_CHECK_IN_FEELINGS) return;
-                          haptics.tick();
                           dispatch({
                             type: "emotions",
                             emotions: selected
@@ -419,7 +417,7 @@ export function CheckInDock({
         </View>
       </View>
       {draft && activeSheet && (
-        <CheckInNoteSheet draft={draft} fieldConfig={fieldConfig} dispatch={dispatch} />
+        <CheckInNoteSheet draft={draft} dispatch={dispatch} />
       )}
     </>
   );
