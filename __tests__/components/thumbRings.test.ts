@@ -13,6 +13,7 @@ import {
   energyAngle,
   energyAtAngle,
   finishGateHold,
+  knobFrame,
   levelAt,
   moodAngle,
   moodAtAngle,
@@ -171,5 +172,29 @@ describe("accessibility steps", () => {
     expect(stepMood(GATE_MOOD, "worse", GATE_STEP_PAUSE_MS)).toEqual({ mood: 9, blocked: false });
     expect(stepMood(GATE_MOOD, "better", 0)).toEqual({ mood: 7, blocked: false });
     expect(stepMood(9, "worse", 0)).toEqual({ mood: 10, blocked: false });
+  });
+});
+
+describe("screen-reader frames", () => {
+  const levels = Array.from({ length: 11 }, (_, level) => level);
+
+  it("sits on its own ring at every level and never overlaps the other ring's frame", () => {
+    for (const hand of ["left", "right"] as const) {
+      for (const mood of levels) {
+        const moodFrame = knobFrame("mood", mood, hand);
+        const center = (frame: typeof moodFrame) => [frame.left + frame.size / 2, frame.top + frame.size / 2] as const;
+        expect(ringAt(...center(moodFrame), hand)).toBe("mood");
+        for (const energy of levels) {
+          const energyFrame = knobFrame("energy", energy, hand);
+          expect(ringAt(...center(energyFrame), hand)).toBe("energy");
+          const apart =
+            moodFrame.left + moodFrame.size <= energyFrame.left ||
+            energyFrame.left + energyFrame.size <= moodFrame.left ||
+            moodFrame.top + moodFrame.size <= energyFrame.top ||
+            energyFrame.top + energyFrame.size <= moodFrame.top;
+          expect(apart, `${hand} mood ${mood} energy ${energy}`).toBe(true);
+        }
+      }
+    }
   });
 });

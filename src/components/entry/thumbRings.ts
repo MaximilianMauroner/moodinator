@@ -79,6 +79,21 @@ export function ringPoint(
   };
 }
 
+/**
+ * The screen-reader target of a ring: a ring-wide square on its knob. The rings
+ * sit 90 apart, so the two squares never overlap and touch exploration
+ * focuses the ring under the finger.
+ */
+export function knobFrame(
+  ring: RingId,
+  level: number,
+  hand: CheckInHand,
+): { left: number; top: number; size: number } {
+  const angle = ring === "mood" ? moodAngle(level) : energyAngle(level);
+  const knob = ringPoint(RING_RADIUS[ring], angle, hand);
+  return { left: knob.x - RING_WIDTH / 2, top: knob.y - RING_WIDTH / 2, size: RING_WIDTH };
+}
+
 export function arcPath(radius: number, from: number, to: number, hand: CheckInHand): string {
   const start = ringPoint(radius, from, hand);
   const end = ringPoint(radius, to, hand);
