@@ -78,6 +78,8 @@ describe("context phrases", () => {
     it("treats names that match object properties as custom", () => {
         expect(getDefaultEmotionPoint("constructor")).toBeNull();
         expect(getDefaultEmotionPoint("__proto__")).toBeNull();
+        const point = resolveEmotionPoint({ name: "constructor", category: "neutral" });
+        expect(point).toEqual({ valence: 0, arousal: 0 });
         expect(contextPhrase("with", "constructor")).toBe("constructor");
         expect(contextPhrase("at", "toString")).toBe("tostring");
     });
