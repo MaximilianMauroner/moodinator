@@ -6,23 +6,32 @@ import { DEFAULT_EMOTIONS } from "../../domain/entrySettings";
 import { FeelingsMap } from "@/components/entry/FeelingsMap";
 
 const screen = vi.hoisted(() => ({ readerOn: false }));
-type DragEvent = { x: number; y: number };
-const drag = vi.hoisted(() => ({
-  start: undefined as ((event: DragEvent) => void) | undefined,
-  update: undefined as ((event: DragEvent) => void) | undefined,
-  finalize: undefined as (() => void) | undefined,
+type Handler = (event: Record<string, number>) => void;
+const gestures = vi.hoisted(() => ({
+  pan: {} as Record<string, Handler>,
+  pinch: {} as Record<string, Handler>,
 }));
 
 vi.mock("react-native-gesture-handler", () => {
-  const pan = {
-    runOnJS: () => pan,
-    minDistance: () => pan,
-    onStart: (handler: typeof drag.start) => ((drag.start = handler), pan),
-    onUpdate: (handler: typeof drag.update) => ((drag.update = handler), pan),
-    onFinalize: (handler: typeof drag.finalize) => ((drag.finalize = handler), pan),
+  // Records each callback by name, so a test can play a gesture back.
+  const recorder = (handlers: Record<string, Handler>) => {
+    const gesture: Record<string, unknown> = new Proxy(
+      {},
+      {
+        get: (_, key: string) => (value: unknown) => {
+          if (typeof value === "function") handlers[key] = value as Handler;
+          return gesture;
+        },
+      }
+    );
+    return gesture;
   };
   return {
-    Gesture: { Pan: () => pan },
+    Gesture: {
+      Pan: () => recorder(gestures.pan),
+      Pinch: () => recorder(gestures.pinch),
+      Simultaneous: () => ({}),
+    },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
   };
 });
@@ -47,14 +56,22 @@ vi.mock("react-native", () => ({
     isReduceMotionEnabled: async () => false,
   },
 }));
-vi.mock("react-native-reanimated", () => ({
-  default: { View: "AnimatedView" },
-  Easing: { bezier: () => (t: number) => t },
-  useSharedValue: (value: number) => ({ value }),
-  useAnimatedStyle: (style: () => unknown) => style(),
-  withTiming: (value: number) => value,
-  useReducedMotion: () => false,
-}));
+vi.mock("react-native-reanimated", async () => {
+  const { useRef } = await import("react");
+  return {
+    default: { View: "AnimatedView" },
+    Easing: { bezier: () => (t: number) => t, out: () => (t: number) => t, quad: (t: number) => t },
+    useSharedValue: <T,>(value: T) => useRef({ value }).current,
+    useAnimatedStyle: (style: () => unknown) => style(),
+    // Animations land at once; a test calls settle through the gesture's end.
+    withTiming: (value: number) => value,
+    withDecay: () => 0,
+    cancelAnimation: () => {},
+    runOnJS: <T,>(fn: T) => fn,
+    useAnimatedReaction: () => {},
+    useReducedMotion: () => false,
+  };
+});
 vi.mock("react-native-svg", () => ({ default: "Svg", Line: "Line" }));
 
 const SIDE = 360;
@@ -132,34 +149,48 @@ describe("FeelingsMap", () => {
     expect(has("feelings-map-dot-Grieving")).toBe(true);
   });
 
-  it("looks at a tap on empty space", async () => {
+  it("moves to a tap on empty space", async () => {
     await render();
 
-    // Bottom-left corner: unpleasant and drained.
+    // Bottom-left of the view, which opens on the user, top right: a little
+    // unpleasant and drained.
     await press("feelings-map", { nativeEvent: { locationX: 20, locationY: SIDE - 20 } });
 
-    expect(labels()).toEqual(expect.arrayContaining(["Grieving", "Hopeless"]));
+    expect(labels()).toEqual(expect.arrayContaining(["Guilty", "Disappointed"]));
+    expect(labels()).not.toContain("Excited");
   });
 
-  it("follows a drag across the map", async () => {
+  it("moves with a drag, like a map", async () => {
     await render();
 
-    // Start near the user, then drag to the bottom-left corner: unpleasant and drained.
-    await act(async () => drag.start!({ x: SIDE - 40, y: 40 }));
-    for (let step = 1; step <= 8; step += 1) {
-      const x = SIDE - 40 - ((SIDE - 60) * step) / 8;
-      const y = 40 + ((SIDE - 60) * step) / 8;
-      await act(async () => drag.update!({ x, y }));
+    // The user sits top right. Dragging the map up and to the right brings
+    // the bottom-left corner, unpleasant and drained, into view.
+    await act(async () => gestures.pan.onStart({}));
+    for (let step = 0; step < 10; step += 1) {
+      await act(async () => gestures.pan.onChange({ changeX: 60, changeY: -60 }));
     }
-    await act(async () => drag.finalize!());
+    // The pan's flick needs a real decay animation, so the pinch's end places the labels.
+    await act(async () => gestures.pinch.onEnd({}));
 
     expect(labels()).toEqual(expect.arrayContaining(["Grieving", "Hopeless"]));
+    expect(labels()).not.toContain("Excited");
   });
 
-  it("keeps a selected word labelled wherever the map looks", async () => {
-    await render({ selected: [{ name: "Hopeless", category: "negative" }] });
+  it("zooms with a pinch, labelling fewer words zoomed out", async () => {
+    await render();
 
-    expect(labels()).toContain("Hopeless");
+    await act(async () => gestures.pinch.onStart({}));
+    await act(async () => gestures.pinch.onChange({ scaleChange: 0.5, focalX: SIDE / 2, focalY: SIDE / 2 }));
+    await act(async () => gestures.pinch.onEnd({}));
+
+    expect(labels().length).toBeLessThan(14);
+  });
+
+  it("keeps a selected word on screen labelled", async () => {
+    // Anxious is on screen from the user's spot but not among the 14 nearest.
+    await render({ selected: [{ name: "Anxious", category: "negative" }] });
+
+    expect(labels()).toContain("Anxious");
     expect(labels()).toHaveLength(15);
   });
 
