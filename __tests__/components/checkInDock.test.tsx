@@ -28,7 +28,7 @@ vi.mock("react-native-gesture-handler", () => {
   };
   return {
     Directions: { LEFT: "left", RIGHT: "right" },
-    Gesture: { Fling: fling, Race: () => ({}) },
+    Gesture: { Fling: fling, Race: () => ({}), Native: () => ({}) },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
   };
 });

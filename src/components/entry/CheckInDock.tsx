@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   BackHandler,
   Keyboard,
@@ -151,7 +151,8 @@ export function CheckInDock({
   };
   // A swipe moves between steps but never saves: Keep stays a deliberate tap.
   const swipeHandlers = useRef({ next: () => {}, back: () => {} });
-  useEffect(() => {
+  // Before paint, so a fling right after a step change uses the new step.
+  useLayoutEffect(() => {
     swipeHandlers.current = {
       next: () => {
         if (nextStage && !savingRef.current) advance();
@@ -161,14 +162,14 @@ export function CheckInDock({
   });
   // Built once, so a render during a ring sweep does not rebuild the
   // native gesture handlers.
-  const swipe = useMemo(
-    () =>
-      Gesture.Race(
-        Gesture.Fling().direction(Directions.LEFT).runOnJS(true).onEnd(() => swipeHandlers.current.next()),
-        Gesture.Fling().direction(Directions.RIGHT).runOnJS(true).onEnd(() => swipeHandlers.current.back()),
-      ),
-    [],
-  );
+  const { swipe, mapOwns } = useMemo(() => {
+    const left = Gesture.Fling().direction(Directions.LEFT).runOnJS(true).onEnd(() => swipeHandlers.current.next());
+    const right = Gesture.Fling().direction(Directions.RIGHT).runOnJS(true).onEnd(() => swipeHandlers.current.back());
+    const scroll = Gesture.Native();
+    // A touch that starts on the feelings map moves the map, not the step or the sheet.
+    return { swipe: Gesture.Race(left, right), mapOwns: { left, right, scroll } };
+  }, []);
+  const mapBlocks = useMemo(() => [mapOwns.left, mapOwns.right, mapOwns.scroll], [mapOwns]);
   const onLevels = useCallback(
     (next: { mood: number; energy: number }) => dispatch({ type: "levels", levels: next }),
     [],
@@ -267,6 +268,7 @@ export function CheckInDock({
                 />
               </Animated.View>
             ) : (
+              <GestureDetector gesture={mapOwns.scroll}>
               <ScrollView
                 key={stage}
                 keyboardShouldPersistTaps="handled"
@@ -289,6 +291,7 @@ export function CheckInDock({
                         mood={levels.mood}
                         energy={levels.energy}
                         onToggle={toggleFeeling}
+                        blocks={mapBlocks}
                       />
                     </>
                   )}
@@ -393,6 +396,7 @@ export function CheckInDock({
                   )}
                 </Animated.View>
               </ScrollView>
+              </GestureDetector>
             )}
           </View>
         </GestureDetector>

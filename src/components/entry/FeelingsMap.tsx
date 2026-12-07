@@ -7,7 +7,7 @@ import {
     type GestureResponderEvent,
     type LayoutChangeEvent,
 } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, type GestureType } from "react-native-gesture-handler";
 import Animated, {
     Easing,
     cancelAnimation,
@@ -58,6 +58,8 @@ export type FeelingsMapProps = {
     mood: number;
     /** 0 (drained) to 10 (wired). */
     energy: number;
+    /** Outer gestures, such as a step swipe or a scroll, that wait while the map is dragged or pinched. */
+    blocks?: readonly GestureType[];
 };
 
 const DOT = 7;
@@ -105,6 +107,8 @@ const estimateLabelSize = (name: string): LabelSize => ({
 /** Far dots fade, so the area around the centre reads first. */
 const dotOpacity = (distance: number) => Math.max(0.3, Math.min(0.8, 0.95 - distance * 0.3));
 
+const NO_GESTURES: readonly GestureType[] = [];
+
 type MapItem = { name: string; point: AffectPoint; emotion: Emotion };
 
 /**
@@ -125,7 +129,7 @@ type Camera = {
  * are dots. Tap a dot to fly to it, tap a label to pick it. With a screen
  * reader running, the same words show as a list, nearest first.
  */
-export function FeelingsMap({ emotions, selected, onToggle, mood, energy }: FeelingsMapProps) {
+export function FeelingsMap({ emotions, selected, onToggle, mood, energy, blocks }: FeelingsMapProps) {
     const screenReader = useScreenReaderEnabled();
 
     // Settings may no longer hold an emotion an older entry selected; it
@@ -159,7 +163,7 @@ export function FeelingsMap({ emotions, selected, onToggle, mood, energy }: Feel
     return screenReader ? (
         <FeelingsList items={items} me={me} selectedNames={selectedNames} onToggle={toggle} />
     ) : (
-        <FeelingsPlane items={items} me={me} selectedNames={selectedNames} onToggle={toggle} />
+        <FeelingsPlane items={items} me={me} selectedNames={selectedNames} onToggle={toggle} blocks={blocks} />
     );
 }
 
@@ -170,7 +174,7 @@ type ViewProps = {
     onToggle: (emotion: Emotion) => void;
 };
 
-function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
+function FeelingsPlane({ items, me, selectedNames, onToggle, blocks = NO_GESTURES }: ViewProps & { blocks?: readonly GestureType[] }) {
     const { isDark, getCategoryColors } = useThemeColors();
     const reducedMotion = useReducedMotion();
     const [side, setSide] = useState(0);
@@ -196,12 +200,17 @@ function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
     // Where the labels were last placed, on the UI thread. When the camera
     // comes to rest, React places them for exactly where it stopped.
     const placedAt = useSharedValue({ valence: home.center.valence, arousal: home.center.arousal, zoom: home.zoom });
+    // While the map flies to a tap, the labels are already placed for where it lands.
+    const flying = useSharedValue(false);
     const settle = useCallback(() => {
         "worklet";
+        flying.value = false;
         const now = { valence: camera.valence.value, arousal: camera.arousal.value, zoom: camera.zoom.value };
+        const last = placedAt.value;
+        if (now.valence === last.valence && now.arousal === last.arousal && now.zoom === last.zoom) return;
         placedAt.value = now;
         runOnJS(syncView)(now.valence, now.arousal, now.zoom);
-    }, [camera, placedAt, syncView]);
+    }, [camera, flying, placedAt, syncView]);
 
     const flyTo = useCallback(
         (target: MapView) => {
@@ -213,12 +222,14 @@ function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
                           if (finished) settle();
                       });
             };
+            flying.value = !reducedMotion;
+            placedAt.value = { valence: target.center.valence, arousal: target.center.arousal, zoom: target.zoom };
             move(valence, target.center.valence);
             move(arousal, target.center.arousal);
             move(zoom, target.zoom);
             setView(target);
         },
-        [camera, reducedMotion, settle]
+        [camera, flying, placedAt, reducedMotion, settle]
     );
 
     // A new mood or energy brings the map back to the user.
@@ -272,6 +283,7 @@ function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
     useAnimatedReaction(
         () => ({ valence: camera.valence.value, arousal: camera.arousal.value, zoom: camera.zoom.value }),
         (now) => {
+            if (flying.value) return;
             const last = placedAt.value;
             const scale = mapScale(camera.side.value, now.zoom);
             const panned = Math.hypot(now.valence - last.valence, now.arousal - last.arousal) * scale;
@@ -286,12 +298,14 @@ function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
         const { valence, arousal, zoom, side: size } = camera;
         const stop = () => {
             "worklet";
+            flying.value = false;
             cancelAnimation(valence);
             cancelAnimation(arousal);
             cancelAnimation(zoom);
         };
         const pan = Gesture.Pan()
             .minDistance(DRAG_START)
+            .blocksExternalGesture(...blocks)
             .averageTouches(true)
             .onStart(stop)
             .onChange((event) => {
@@ -316,6 +330,7 @@ function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
             });
         // Pinch zooms around the point between the fingers, which stays put.
         const pinch = Gesture.Pinch()
+            .blocksExternalGesture(...blocks)
             .onStart(stop)
             .onChange((event) => {
                 "worklet";
@@ -330,7 +345,7 @@ function FeelingsPlane({ items, me, selectedNames, onToggle }: ViewProps) {
             })
             .onEnd(settle);
         return Gesture.Simultaneous(pan, pinch);
-    }, [camera, reducedMotion, settle]);
+    }, [blocks, camera, flying, reducedMotion, settle]);
 
     // Long custom names wrap onto a second line at half the map, so the label
     // stays near its point; past two lines they are cut. The full name stays
