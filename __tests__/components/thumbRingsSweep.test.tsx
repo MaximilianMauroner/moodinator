@@ -12,7 +12,7 @@ import {
   ringPoint,
   type RingId,
   type RingLevels,
-} from "@/components/entry/thumbRings";
+} from "@/components/entry/thumbRingGeometry";
 import type { CheckInHand } from "@/lib/entrySettings";
 
 type Touch = { id: number; x: number; y: number };
@@ -111,6 +111,15 @@ const byTestId = (testID: string) =>
 const note = () => byTestId("check-in-level-note").props.children as string;
 const moodWord = () => byTestId("check-in-mood-level").props.children as string;
 const lastLevels = () => onChange.mock.calls.at(-1)?.[0];
+/** Centre of the mood knob, in points. The mood knob is drawn after the energy knob. */
+const moodKnob = () => {
+  const knobs = renderer.root.findAll(
+    (node) => typeof node.type === "string" && Array.isArray(node.props.style) && node.props.style[1]?.transform,
+  );
+  const [x, y] = knobs.at(-1)!.props.style[1].transform as [{ translateX: number }, { translateY: number }];
+  return { x: x.translateX, y: y.translateY };
+};
+const moodPoint = (level: number) => ringPoint(RING_RADIUS.mood, moodAngle(level), hand);
 
 async function mount(start: RingLevels, showEnergy = true) {
   await act(async () => {
@@ -194,6 +203,8 @@ it("stops a sweep at Overwhelmed and crosses to Emergency only after the hold", 
   await touchDown(at("mood", 7));
   await touchMove(at("mood", 10));
   expect(lastLevels()).toEqual({ mood: 8, energy: 6 });
+  expect(moodKnob().x).toBeCloseTo(moodPoint(8).x);
+  expect(moodKnob().y).toBeCloseTo(moodPoint(8).y);
   expect(note()).toBe("Hold here for a moment to go past Overwhelmed.");
   expect(mocks.tick).toHaveBeenCalledTimes(1);
   expect(mocks.tap).toHaveBeenCalledTimes(1);

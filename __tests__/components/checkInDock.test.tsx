@@ -8,7 +8,7 @@ import type {
 } from "@/components/entry/moodEntryDraft";
 import type { Emotion, MoodEntry } from "@db/types";
 import { CheckInDock } from "@/components/entry/CheckInDock";
-import type { RingLevels } from "@/components/entry/thumbRings";
+import type { RingLevels } from "@/components/entry/thumbRingGeometry";
 import { CURRENT_MOOD_SCALE_SNAPSHOT } from "../../domain/moodScale";
 
 const mocks = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock("react-native-gesture-handler", () => {
   };
   return {
     Directions: { LEFT: "left", RIGHT: "right" },
-    Gesture: { Fling: fling, Race: () => ({}) },
+    Gesture: { Fling: fling, Race: () => ({}), Native: () => ({}) },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
   };
 });

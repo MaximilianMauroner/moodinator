@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS, useSharedValue } from "react-native-reanimated";
+import { runOnJS, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { useThemeColors } from "@/constants/colors";
 import { getMoodRatingLabel, getMoodRatingScaleItem } from "@/constants/moodScaleInterpretation";
@@ -21,8 +21,8 @@ import {
   knobFrame,
   levelAt,
   moodAngle,
+  ringAngleAt,
   ringAt,
-  ringPoint,
   startMoodSweep,
   stepEnergy,
   stepMood,
@@ -30,7 +30,7 @@ import {
   type MoodGate,
   type RingId,
   type RingLevels,
-} from "./thumbRings";
+} from "./thumbRingGeometry";
 
 type ThumbRingsProps = {
   levels: RingLevels;
@@ -50,6 +50,9 @@ type Hint = keyof typeof HINTS;
 const HINT_LINGER_MS = 2600;
 const MAX_BOX_WIDTH = 420;
 const BOX_RATIO = RING_BOX.width / RING_BOX.height;
+/** A knob settles on its level this fast after the thumb lifts or a level changes elsewhere. */
+const SETTLE = { duration: 120 } as const;
+const GATE_FLOOR = moodAngle(GATE_MOOD);
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -212,67 +215,126 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
     energy: colors.energySegmentColors[isDark ? "dark" : "light"][energy] ?? get("textMuted"),
   };
 
+  // The knobs and fills follow the thumb on the UI thread. React only hears
+  // about whole level changes, so a sweep never waits for a render.
+  const moodAt = useSharedValue(moodAngle(mood));
+  const energyAt = useSharedValue(energyAngle(energy));
+  const shownMood = useSharedValue(mood);
+  const gateOpen = useSharedValue(false);
+  const moodFinger = useSharedValue(moodAngle(mood));
+  const scaleNow = useSharedValue(scale);
   const activeRing = useSharedValue<RingId | null>(null);
   const touchId = useSharedValue(-1);
   const lastLevel = useSharedValue(-1);
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .manualActivation(true)
-        .onTouchesDown((event, manager) => {
-          "worklet";
-          // A second finger ends the sweep, so it cannot keep the gesture
-          // alive after the first finger lifts and let the hold finish.
-          if (activeRing.value !== null) {
-            activeRing.value = null;
-            runOnJS(end)();
-            manager.end();
-            return;
-          }
-          const touch = event.changedTouches[0];
-          const ring = touch && scale > 0 ? ringAt(touch.x / scale, touch.y / scale, hand) : null;
-          if (!touch || ring === null || (ring === "energy" && !showEnergy)) {
-            manager.fail();
-            return;
-          }
-          const level = levelAt(ring, touch.x / scale, touch.y / scale, hand);
-          activeRing.value = ring;
-          touchId.value = touch.id;
-          lastLevel.value = level;
-          manager.activate();
-          runOnJS(start)(ring, level);
-        })
-        .onTouchesMove((event) => {
-          "worklet";
-          const ring = activeRing.value;
-          if (ring === null) return;
-          for (const touch of event.allTouches) {
-            if (touch.id !== touchId.value) continue;
-            const level = levelAt(ring, touch.x / scale, touch.y / scale, hand);
-            if (level === lastLevel.value) return;
-            lastLevel.value = level;
-            runOnJS(move)(level);
-          }
-        })
-        .onTouchesUp((event, manager) => {
-          "worklet";
-          if (activeRing.value === null) return;
-          if (!event.changedTouches.some((touch) => touch.id === touchId.value)) return;
+
+  useEffect(() => {
+    scaleNow.value = scale;
+  }, [scale, scaleNow]);
+  useEffect(() => {
+    shownMood.value = mood;
+    if (dragging && activeRing.value === "mood") {
+      // The hold opened the gate: the knob catches up with the thumb.
+      if (mood > GATE_MOOD && !gateOpen.value) {
+        gateOpen.value = true;
+        moodAt.value = reducedMotion ? moodFinger.value : withTiming(moodFinger.value, SETTLE);
+      }
+      return;
+    }
+    moodAt.value = reducedMotion ? moodAngle(mood) : withTiming(moodAngle(mood), SETTLE);
+  }, [activeRing, dragging, gateOpen, mood, moodAt, moodFinger, reducedMotion, shownMood]);
+  useEffect(() => {
+    if (dragging && activeRing.value === "energy") return;
+    energyAt.value = reducedMotion ? energyAngle(energy) : withTiming(energyAngle(energy), SETTLE);
+  }, [activeRing, dragging, energy, energyAt, reducedMotion]);
+
+  const pan = useMemo(() => {
+    const follow = (ring: RingId, x: number, y: number, level: number) => {
+      "worklet";
+      const angle = ringAngleAt(x, y, hand);
+      if (ring === "energy") {
+        energyAt.value = angle;
+        return;
+      }
+      moodFinger.value = angle;
+      if (level <= GATE_MOOD) gateOpen.value = false;
+      // A closed gate holds the knob at the last safe mood.
+      moodAt.value = gateOpen.value ? angle : Math.max(angle, GATE_FLOOR);
+    };
+    return Gesture.Pan()
+      .manualActivation(true)
+      .onTouchesDown((event, manager) => {
+        "worklet";
+        // A second finger ends the sweep, so it cannot keep the gesture
+        // alive after the first finger lifts and let the hold finish.
+        if (activeRing.value !== null) {
           activeRing.value = null;
           runOnJS(end)();
           manager.end();
-        })
-        .onFinalize(() => {
-          "worklet";
-          if (activeRing.value === null) return;
-          activeRing.value = null;
-          runOnJS(end)();
-        }),
-    [activeRing, end, hand, lastLevel, move, scale, showEnergy, start, touchId],
-  );
-
-  const moodKnob = ringPoint(RING_RADIUS.mood, moodAngle(mood), hand);
-  const energyKnob = ringPoint(RING_RADIUS.energy, energyAngle(energy), hand);
+          return;
+        }
+        const touch = event.changedTouches[0];
+        const scaleValue = scaleNow.value;
+        const x = touch ? touch.x / scaleValue : 0;
+        const y = touch ? touch.y / scaleValue : 0;
+        const ring = touch && scaleValue > 0 ? ringAt(x, y, hand) : null;
+        if (!touch || ring === null || (ring === "energy" && !showEnergy)) {
+          manager.fail();
+          return;
+        }
+        const level = levelAt(ring, x, y, hand);
+        activeRing.value = ring;
+        touchId.value = touch.id;
+        lastLevel.value = level;
+        gateOpen.value = shownMood.value > GATE_MOOD;
+        follow(ring, x, y, level);
+        manager.activate();
+        runOnJS(start)(ring, level);
+      })
+      .onTouchesMove((event) => {
+        "worklet";
+        const ring = activeRing.value;
+        if (ring === null) return;
+        for (const touch of event.allTouches) {
+          if (touch.id !== touchId.value) continue;
+          const x = touch.x / scaleNow.value;
+          const y = touch.y / scaleNow.value;
+          const level = levelAt(ring, x, y, hand);
+          follow(ring, x, y, level);
+          if (level === lastLevel.value) return;
+          lastLevel.value = level;
+          runOnJS(move)(level);
+        }
+      })
+      .onTouchesUp((event, manager) => {
+        "worklet";
+        if (activeRing.value === null) return;
+        if (!event.changedTouches.some((touch) => touch.id === touchId.value)) return;
+        activeRing.value = null;
+        runOnJS(end)();
+        manager.end();
+      })
+      .onFinalize(() => {
+        "worklet";
+        if (activeRing.value === null) return;
+        activeRing.value = null;
+        runOnJS(end)();
+      });
+  }, [
+    activeRing,
+    end,
+    energyAt,
+    gateOpen,
+    hand,
+    lastLevel,
+    move,
+    moodAt,
+    moodFinger,
+    scaleNow,
+    showEnergy,
+    shownMood,
+    start,
+    touchId,
+  ]);
 
   return (
     <View
@@ -304,12 +366,18 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
         >
           <GestureDetector gesture={pan}>
             <View collapsable={false} style={{ flex: 1 }}>
-              <RingArt mood={mood} energy={showEnergy ? energy : null} hand={hand} palette={palette} />
+              <RingArt
+                showEnergy={showEnergy}
+                hand={hand}
+                palette={palette}
+                moodAt={moodAt}
+                energyAt={energyAt}
+              />
               {showEnergy && (
                 <RingKnob
-                  key={`energy-${hand}-${width}`}
-                  x={energyKnob.x * scale}
-                  y={energyKnob.y * scale}
+                  radius={RING_RADIUS.energy}
+                  angle={energyAt}
+                  hand={hand}
                   scale={scale}
                   color={palette.energy}
                   palette={palette}
@@ -317,9 +385,9 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
                 />
               )}
               <RingKnob
-                key={`mood-${hand}-${width}`}
-                x={moodKnob.x * scale}
-                y={moodKnob.y * scale}
+                radius={RING_RADIUS.mood}
+                angle={moodAt}
+                hand={hand}
                 scale={scale}
                 color={palette.mood}
                 palette={palette}

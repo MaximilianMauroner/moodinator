@@ -1,20 +1,24 @@
 /**
- * Pure layout for the feelings map: which emotions get a text label, where
- * every emotion lands under the lens, and how labels move apart so none
+ * Pure layout for the feelings map: where the camera shows each emotion,
+ * which emotions get a text label, and how labels move apart so none
  * overlap. The FeelingsMap component only renders the result.
  */
 import type { AffectPoint } from "../../../domain/emotionMap";
 
-/** Emotions nearest the focus that get a text label. Selected ones always do. */
+/** Labels at the starting zoom. More words get one as the map zooms in. */
 export const MAP_LABEL_COUNT = 14;
 
-// Fisheye lens. Near the focus, distances grow by (1 + LENS_STRENGTH); far
-// away they shrink, so the whole plane still fits. LENS_RADIUS is the true
-// distance that keeps its length.
-const LENS_RADIUS = 2.2;
-const LENS_STRENGTH = 0.5;
-// Lensed points stay within -0.95 to 0.95, so edge dots are not cut off.
-const LENS_EDGE = 0.95;
+/** At zoom 1 the whole plane fits; the map opens a little closer, on you. */
+export const MIN_ZOOM = 1;
+export const START_ZOOM = 1.6;
+export const MAX_ZOOM = 5;
+/** At zoom 1 the plane fills this share of the map, so edge dots stay whole. */
+const PLANE_FILL = 0.92;
+/** How far past the plane's edge the camera may pan, in affect units. */
+const PLANE_MARGIN = 0.08;
+
+/** Where the map looks: the affect point at its centre, and how close. */
+export type MapView = { center: AffectPoint; zoom: number };
 
 /** Space kept clear around each label, in points. */
 const LABEL_GAP = 6;
@@ -49,11 +53,11 @@ export type LabelSize = { width: number; height: number };
 export type MapEntry = { name: string; point: AffectPoint };
 
 export type Placement = {
-    /** Centre of the dot or label, in points from the map's top-left corner. */
+    /** Centre of the dot or label in this view, in points from the map's top-left corner. */
     x: number;
     y: number;
     labelled: boolean;
-    /** True distance from the focus, before the lens. 0 to about 2.8. */
+    /** Distance from the view's centre, in affect units. 0 to about 2.8. */
     distance: number;
 };
 
@@ -68,12 +72,12 @@ export type FeelingsMapLayoutInput<T extends MapEntry = MapEntry> = {
     entries: readonly T[];
     /** The user's own mood and energy. */
     me: AffectPoint;
-    /** Where the lens looks. Equal to `me` until the user taps elsewhere. */
-    focus: AffectPoint;
+    view: MapView;
     selected: ReadonlySet<string>;
     /** Side of the square map, in points. */
     size: number;
     labelSize: (name: string) => LabelSize;
+    /** Defaults to labelCountAt(view.zoom). */
     labelCount?: number;
     /** Side of the "you" marker, in points. Labels keep clear of it. */
     youSize?: number;
@@ -94,50 +98,65 @@ export function nearestFirst<T extends MapEntry>(entries: readonly T[], focus: A
     );
 }
 
-/** Moves a true point to where it shows under a lens centred on `focus`. */
-export function lensPoint(point: AffectPoint, focus: AffectPoint): AffectPoint {
-    const dx = point.valence - focus.valence;
-    const dy = point.arousal - focus.arousal;
-    const r = Math.hypot(dx, dy);
-    const scale = r === 0 ? 0 : lensRadius(r) / r;
+/** Points per affect unit on a map of side `size` at `zoom`. */
+export function mapScale(size: number, zoom: number): number {
+    "worklet";
+    return (size / 2) * PLANE_FILL * zoom;
+}
+
+/** Screen x, in points from the map's left edge, of a valence. */
+export function toScreenX(valence: number, centerValence: number, zoom: number, size: number): number {
+    "worklet";
+    return size / 2 + (valence - centerValence) * mapScale(size, zoom);
+}
+
+/** Screen y, in points from the map's top edge, of an arousal. */
+export function toScreenY(arousal: number, centerArousal: number, zoom: number, size: number): number {
+    "worklet";
+    return size / 2 - (arousal - centerArousal) * mapScale(size, zoom);
+}
+
+export function clampZoom(zoom: number): number {
+    "worklet";
+    return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+}
+
+/** Farthest the centre may move from 0 on each axis at `zoom`, so the plane still fills the map. */
+export function centerReach(zoom: number): number {
+    "worklet";
+    return Math.max(0, 1 + PLANE_MARGIN - 1 / (PLANE_FILL * zoom));
+}
+
+export function clampCenter(value: number, zoom: number): number {
+    "worklet";
+    const reach = centerReach(zoom);
+    return Math.max(-reach, Math.min(reach, value));
+}
+
+/** A view of `point` at `zoom`, moved in where the plane would end. */
+export function viewAround(point: AffectPoint, zoom: number): MapView {
+    const z = clampZoom(zoom);
     return {
-        valence: clamp(focus.valence + dx * scale, -LENS_EDGE, LENS_EDGE),
-        arousal: clamp(focus.arousal + dy * scale, -LENS_EDGE, LENS_EDGE),
+        center: { valence: clampCenter(point.valence, z), arousal: clampCenter(point.arousal, z) },
+        zoom: z,
     };
 }
 
-/** Inverse of lensPoint: the true point under a spot on the lensed map. */
-export function unlensPoint(point: AffectPoint, focus: AffectPoint): AffectPoint {
-    const dx = point.valence - focus.valence;
-    const dy = point.arousal - focus.arousal;
-    const shown = Math.hypot(dx, dy);
-    if (shown === 0) return focus;
-    // The inverse has a pole at (1 + K) / K; stay just below it.
-    const q = Math.min(shown / LENS_RADIUS, (LENS_STRENGTH + 1) / LENS_STRENGTH - 0.01);
-    const r = (LENS_RADIUS * q) / (LENS_STRENGTH + 1 - LENS_STRENGTH * q);
+/** The affect point under a touch at (x, y) points on a map of side `size`. */
+export function affectPointAtTouch(x: number, y: number, size: number, view: MapView): AffectPoint {
+    const scale = mapScale(size, view.zoom);
     return {
-        valence: clamp(focus.valence + (dx * r) / shown, -1, 1),
-        arousal: clamp(focus.arousal + (dy * r) / shown, -1, 1),
+        valence: clamp(view.center.valence + (x - size / 2) / scale, -1, 1),
+        arousal: clamp(view.center.arousal - (y - size / 2) / scale, -1, 1),
     };
 }
 
-function lensRadius(r: number): number {
-    const n = r / LENS_RADIUS;
-    return (LENS_RADIUS * (LENS_STRENGTH + 1) * n) / (LENS_STRENGTH * n + 1);
-}
-
-/** The true point under a touch at (x, y) points on a map of side `size`. */
-export function affectPointAtTouch(
-    x: number,
-    y: number,
-    size: number,
-    focus: AffectPoint
-): AffectPoint {
-    return unlensPoint(
-        { valence: (x / size) * 2 - 1, arousal: 1 - (y / size) * 2 },
-        focus
-    );
-}
+/**
+ * Labels for a view at `zoom`. The count grows with the area zoomed into, so
+ * labels stay as dense on screen; the words in view run out first.
+ */
+export const labelCountAt = (zoom: number) =>
+    Math.round(MAP_LABEL_COUNT * (zoom / START_ZOOM) ** 2);
 
 /** A label box. (x, y) is its centre; (homeX, homeY) is where its point is drawn. */
 type Box = { name: string; x: number; y: number; homeX: number; homeY: number; w: number; h: number };
@@ -290,7 +309,7 @@ function spreadTies<T extends MapEntry>(entries: readonly T[]): T[] {
         // A large group near an edge shrinks to fit, so no dot is pushed onto
         // the edge where it would land on another.
         const { valence, arousal } = group[0].point;
-        const room = Math.max(0, LENS_EDGE - Math.max(Math.abs(valence), Math.abs(arousal)));
+        const room = Math.max(0, 1 - Math.max(Math.abs(valence), Math.abs(arousal)));
         const step = Math.min(TIE_SPREAD, room / Math.sqrt(group.length));
         [...group]
             .sort((a, b) => a.name.localeCompare(b.name))
@@ -313,28 +332,32 @@ function spreadTies<T extends MapEntry>(entries: readonly T[]): T[] {
 export function layoutFeelingsMap<T extends MapEntry>({
     entries,
     me,
-    focus,
+    view,
     selected,
     size,
     labelSize,
-    labelCount = MAP_LABEL_COUNT,
+    labelCount = labelCountAt(view.zoom),
     youSize = 0,
 }: FeelingsMapLayoutInput<T>): FeelingsMapLayout<T> {
-    const toX = (valence: number) => ((valence + 1) / 2) * size;
-    const toY = (arousal: number) => ((1 - arousal) / 2) * size;
+    const { center, zoom } = view;
+    const toX = (valence: number) => toScreenX(valence, center.valence, zoom, size);
+    const toY = (arousal: number) => toScreenY(arousal, center.arousal, zoom, size);
+    const inView = (x: number, y: number) => x >= 0 && x <= size && y >= 0 && y <= size;
 
-    const placed: (T & Placement)[] = spreadTies(entries).map((entry) => {
-        const shown = lensPoint(entry.point, focus);
-        return {
-            ...entry,
-            x: toX(shown.valence),
-            y: toY(shown.arousal),
-            labelled: false,
-            distance: distanceBetween(entry.point, focus),
-        };
-    });
+    const placed: (T & Placement)[] = spreadTies(entries).map((entry) => ({
+        ...entry,
+        x: toX(entry.point.valence),
+        y: toY(entry.point.arousal),
+        labelled: false,
+        distance: distanceBetween(entry.point, center),
+    }));
 
-    const candidates = nearestFirst(placed, focus)
+    // Only words whose point is on screen get a label; the rest stay dots
+    // until the map moves to them.
+    const candidates = nearestFirst(
+        placed.filter((entry) => inView(entry.x, entry.y)),
+        center
+    )
         .filter((entry, rank) => rank < labelCount || selected.has(entry.name))
         .map(({ name, x, y }) => {
             const { width, height } = labelSize(name);
@@ -343,9 +366,11 @@ export function layoutFeelingsMap<T extends MapEntry>({
             const h = Math.min(height + LABEL_GAP, size - 2 * EDGE_INSET);
             return { name, x, y, homeX: x, homeY: y, w, h };
         });
-    const shownMe = lensPoint(me, focus);
-    const you = { x: toX(shownMe.valence), y: toY(shownMe.arousal) };
-    const marker = youSize > 0 ? [{ name: "", ...you, homeX: you.x, homeY: you.y, w: youSize, h: youSize }] : [];
+    const you = { x: toX(me.valence), y: toY(me.arousal) };
+    const marker =
+        youSize > 0 && inView(you.x, you.y)
+            ? [{ name: "", ...you, homeX: you.x, homeY: you.y, w: youSize, h: youSize }]
+            : [];
     const boxes = settle(separate(candidates, size), selected, size, marker);
 
     const labelled = new Map(boxes.map((box) => [box.name, box]));

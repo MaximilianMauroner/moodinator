@@ -6,6 +6,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import Svg, { Circle, Defs, G, Line, Path, Text as SvgText, TextPath } from "react-native-svg";
 
@@ -24,7 +25,7 @@ import {
   moodAngle,
   ringPoint,
   type RingId,
-} from "./thumbRings";
+} from "./thumbRingGeometry";
 
 const LEVELS = Array.from({ length: 11 }, (_, level) => level);
 const HALF_WIDTH = RING_WIDTH / 2;
@@ -48,22 +49,31 @@ export type RingPalette = {
 };
 
 type RingArtProps = {
-  mood: number;
-  /** Null leaves the energy ring out. */
-  energy: number | null;
+  /** False leaves the energy ring out. */
+  showEnergy: boolean;
   hand: CheckInHand;
   palette: RingPalette;
+  /** Where each knob sits on its ring, in degrees. */
+  moodAt: SharedValue<number>;
+  energyAt: SharedValue<number>;
 };
 
-/** The bands, their ticks and their labels. The knobs are drawn above this. */
-export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: RingArtProps) {
-  const right = hand === "right";
-  const radial = (radius: number, angle: number, inner: number, outer: number) => {
-    const from = ringPoint(radius + inner, angle, hand);
-    const to = ringPoint(radius + outer, angle, hand);
-    return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
-  };
+type RingLayerProps = {
+  showEnergy: boolean;
+  hand: CheckInHand;
+  text: string;
+  muted: string;
+  surface: string;
+};
 
+const shownRings = (showEnergy: boolean) => RINGS.filter((ring) => showEnergy || ring.id !== "energy");
+
+/**
+ * The bands, their fills, ticks and labels. Only the fills follow the
+ * angles, on the UI thread, so a moving thumb does not redraw the rest.
+ */
+export function RingArt({ showEnergy, hand, palette, moodAt, energyAt }: RingArtProps) {
+  const layer = { showEnergy, hand, text: palette.text, muted: palette.muted, surface: palette.surface };
   return (
     <Svg
       width="100%"
@@ -72,39 +82,89 @@ export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: Ri
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {RINGS.map((ring) => {
-        const level = ring.id === "mood" ? mood : energy;
-        if (level === null) return null;
+      <RingBands {...layer} />
+      <RingFill radius={RING_RADIUS.mood} angle={moodAt} hand={hand} color={palette.mood} />
+      {showEnergy && (
+        <RingFill radius={RING_RADIUS.energy} angle={energyAt} hand={hand} color={palette.energy} />
+      )}
+      <RingMarks {...layer} />
+    </Svg>
+  );
+}
+
+const RingBands = memo(function RingBands({ showEnergy, hand, text }: RingLayerProps) {
+  return (
+    <G>
+      {shownRings(showEnergy).map((ring) => (
+        <Path
+          key={ring.id}
+          d={arcPath(RING_RADIUS[ring.id], RING_START_ANGLE, RING_END_ANGLE, hand)}
+          stroke={text}
+          strokeOpacity={0.09}
+          strokeWidth={RING_WIDTH}
+          strokeLinecap="round"
+          fill="none"
+        />
+      ))}
+    </G>
+  );
+});
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+/** A fill shorter than this, in degrees, is not drawn, so the lowest level shows an empty band. */
+const MIN_FILL = 0.5;
+
+function RingFill({
+  radius,
+  angle,
+  hand,
+  color,
+}: {
+  radius: number;
+  angle: SharedValue<number>;
+  hand: CheckInHand;
+  color: string;
+}) {
+  const fill = useAnimatedProps(() => ({
+    d:
+      angle.value > RING_START_ANGLE + MIN_FILL
+        ? arcPath(radius, RING_START_ANGLE, angle.value, hand)
+        : "M 0 0",
+  }));
+  return (
+    <AnimatedPath
+      animatedProps={fill}
+      stroke={color}
+      strokeWidth={RING_WIDTH}
+      strokeLinecap="round"
+      fill="none"
+    />
+  );
+}
+
+const RingMarks = memo(function RingMarks({ showEnergy, hand, text, muted, surface }: RingLayerProps) {
+  const right = hand === "right";
+  const radial = (radius: number, angle: number, inner: number, outer: number) => {
+    const from = ringPoint(radius + inner, angle, hand);
+    const to = ringPoint(radius + outer, angle, hand);
+    return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
+  };
+
+  return (
+    <G>
+      {shownRings(showEnergy).map((ring) => {
         const radius = RING_RADIUS[ring.id];
-        const angle = ring.angle(level);
         const top = ringPoint(radius, RING_END_ANGLE, hand);
         const bottom = ringPoint(radius, RING_START_ANGLE, hand);
         const namePath = `${ring.id}-name`;
         const nameRadius = radius + HALF_WIDTH + 8;
         return (
           <G key={ring.id}>
-            <Path
-              d={arcPath(radius, RING_START_ANGLE, RING_END_ANGLE, hand)}
-              stroke={palette.text}
-              strokeOpacity={0.09}
-              strokeWidth={RING_WIDTH}
-              strokeLinecap="round"
-              fill="none"
-            />
-            {angle > RING_START_ANGLE && (
-              <Path
-                d={arcPath(radius, RING_START_ANGLE, angle, hand)}
-                stroke={ring.id === "mood" ? palette.mood : palette.energy}
-                strokeWidth={RING_WIDTH}
-                strokeLinecap="round"
-                fill="none"
-              />
-            )}
             {LEVELS.map((stop) => (
               <Line
                 key={stop}
                 {...radial(radius, ring.angle(stop), -6, 6)}
-                stroke={palette.text}
+                stroke={text}
                 strokeOpacity={0.34}
                 strokeWidth={2}
                 strokeLinecap="round"
@@ -113,7 +173,7 @@ export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: Ri
             {ring.id === "mood" && (
               <Line
                 {...radial(radius, GATE_ANGLE, -HALF_WIDTH - 1, HALF_WIDTH + 1)}
-                stroke={palette.surface}
+                stroke={surface}
                 strokeWidth={5}
               />
             )}
@@ -123,7 +183,7 @@ export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: Ri
               textAnchor={right ? "end" : "start"}
               fontSize={11}
               letterSpacing={0.7}
-              fill={palette.muted}
+              fill={muted}
             >
               {ring.topWord.toUpperCase()}
             </SvgText>
@@ -133,7 +193,7 @@ export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: Ri
               textAnchor="middle"
               fontSize={11}
               letterSpacing={0.7}
-              fill={palette.muted}
+              fill={muted}
             >
               {ring.bottomWord.toUpperCase()}
             </SvgText>
@@ -148,7 +208,7 @@ export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: Ri
               fontSize={11}
               fontWeight="700"
               letterSpacing={1.5}
-              fill={palette.text}
+              fill={text}
               textAnchor={right ? "start" : "end"}
             >
               <TextPath href={`#${namePath}`} startOffset={right ? "0%" : "100%"}>
@@ -158,7 +218,7 @@ export const RingArt = memo(function RingArt({ mood, energy, hand, palette }: Ri
           </G>
         );
       })}
-    </Svg>
+    </G>
   );
 });
 
@@ -169,9 +229,10 @@ const HOLD_RADIUS = 32;
 const HOLD_LENGTH = 2 * Math.PI * HOLD_RADIUS;
 
 type RingKnobProps = {
-  /** Centre of the knob, in points. */
-  x: number;
-  y: number;
+  radius: number;
+  /** Where the knob sits on its ring, in degrees. */
+  angle: SharedValue<number>;
+  hand: CheckInHand;
   scale: number;
   color: string;
   palette: RingPalette;
@@ -180,15 +241,17 @@ type RingKnobProps = {
   holdStartedAt?: number | null;
 };
 
-export function RingKnob({ x, y, scale, color, palette, reducedMotion, holdStartedAt = null }: RingKnobProps) {
-  const left = useSharedValue(x);
-  const top = useSharedValue(y);
+export function RingKnob({
+  radius,
+  angle,
+  hand,
+  scale,
+  color,
+  palette,
+  reducedMotion,
+  holdStartedAt = null,
+}: RingKnobProps) {
   const hold = useSharedValue(0);
-
-  useEffect(() => {
-    left.value = reducedMotion ? x : withTiming(x, { duration: 100 });
-    top.value = reducedMotion ? y : withTiming(y, { duration: 100 });
-  }, [left, reducedMotion, top, x, y]);
   useEffect(() => {
     if (holdStartedAt === null || reducedMotion) return;
     const waited = Math.min(GATE_HOLD_MS, Date.now() - holdStartedAt);
@@ -196,9 +259,10 @@ export function RingKnob({ x, y, scale, color, palette, reducedMotion, holdStart
     hold.value = withTiming(1, { duration: GATE_HOLD_MS - waited, easing: Easing.linear });
   }, [hold, holdStartedAt, reducedMotion]);
 
-  const position = useAnimatedStyle(() => ({
-    transform: [{ translateX: left.value }, { translateY: top.value }],
-  }));
+  const position = useAnimatedStyle(() => {
+    const centre = ringPoint(radius, angle.value, hand);
+    return { transform: [{ translateX: centre.x * scale }, { translateY: centre.y * scale }] };
+  });
   const holdProgress = useAnimatedProps(() => ({
     strokeDashoffset: HOLD_LENGTH * (1 - hold.value),
   }));
