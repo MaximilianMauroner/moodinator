@@ -41,10 +41,12 @@ function moodSlot(mood: number): number {
 }
 
 export function moodAngle(mood: number): number {
+  "worklet";
   return RING_END_ANGLE - (SPAN * moodSlot(mood)) / MOOD_SLOTS;
 }
 
 export function energyAngle(energy: number): number {
+  "worklet";
   return RING_START_ANGLE + (SPAN * energy) / MAX_LEVEL;
 }
 
@@ -95,6 +97,7 @@ export function knobFrame(
 }
 
 export function arcPath(radius: number, from: number, to: number, hand: CheckInHand): string {
+  "worklet";
   const start = ringPoint(radius, from, hand);
   const end = ringPoint(radius, to, hand);
   const sweep = (hand === "right") === to > from ? 1 : 0;
@@ -105,6 +108,12 @@ function touchAngle(x: number, y: number, hand: CheckInHand): number {
   "worklet";
   const reach = hand === "right" ? CORNER - x : x;
   return (Math.atan2(CORNER - y, reach) * 180) / Math.PI;
+}
+
+/** The angle a touch points at, held between the ends of the rings. */
+export function ringAngleAt(x: number, y: number, hand: CheckInHand): number {
+  "worklet";
+  return clamp(touchAngle(x, y, hand), RING_START_ANGLE, RING_END_ANGLE);
 }
 
 /**

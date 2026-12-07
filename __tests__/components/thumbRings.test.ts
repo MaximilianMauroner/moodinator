@@ -23,7 +23,7 @@ import {
   stepEnergy,
   stepMood,
   sweepMood,
-} from "@/components/entry/thumbRings";
+} from "@/components/entry/thumbRingGeometry";
 
 const LEVELS = Array.from({ length: 11 }, (_, level) => level);
 

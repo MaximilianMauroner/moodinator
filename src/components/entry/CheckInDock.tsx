@@ -150,12 +150,32 @@ export function CheckInDock({
     else void keep();
   };
   // A swipe moves between steps but never saves: Keep stays a deliberate tap.
-  const swipeNext = () => {
-    if (nextStage && !savingRef.current) advance();
-  };
-  const swipe = Gesture.Race(
-    Gesture.Fling().direction(Directions.LEFT).runOnJS(true).onEnd(swipeNext),
-    Gesture.Fling().direction(Directions.RIGHT).runOnJS(true).onEnd(() => back()),
+  const swipeHandlers = useRef({ next: () => {}, back: () => {} });
+  useEffect(() => {
+    swipeHandlers.current = {
+      next: () => {
+        if (nextStage && !savingRef.current) advance();
+      },
+      back: () => void back(),
+    };
+  });
+  // Built once, so a render during a ring sweep does not rebuild the
+  // native gesture handlers.
+  const swipe = useMemo(
+    () =>
+      Gesture.Race(
+        Gesture.Fling().direction(Directions.LEFT).runOnJS(true).onEnd(() => swipeHandlers.current.next()),
+        Gesture.Fling().direction(Directions.RIGHT).runOnJS(true).onEnd(() => swipeHandlers.current.back()),
+      ),
+    [],
+  );
+  const onLevels = useCallback(
+    (next: { mood: number; energy: number }) => dispatch({ type: "levels", levels: next }),
+    [],
+  );
+  const toggleFeeling = useCallback(
+    (emotion: Emotion) => dispatch({ type: "toggleEmotion", emotion }),
+    [],
   );
   const moodLabel = `${getMoodRatingLabel(levels.mood)} ${levels.mood}`;
   const title = getStageTitle(stage, fieldConfig);
@@ -243,7 +263,7 @@ export function CheckInDock({
                   levels={levels}
                   showEnergy={fieldConfig.energy}
                   hand={hand}
-                  onChange={(next) => dispatch({ type: "levels", levels: next })}
+                  onChange={onLevels}
                 />
               </Animated.View>
             ) : (
@@ -268,16 +288,7 @@ export function CheckInDock({
                         selected={draft.emotions}
                         mood={levels.mood}
                         energy={levels.energy}
-                        onToggle={(emotion) => {
-                          const selected = draft.emotions.some((other) => other.name === emotion.name);
-                          if (!selected && draft.emotions.length >= MAX_CHECK_IN_FEELINGS) return;
-                          dispatch({
-                            type: "emotions",
-                            emotions: selected
-                              ? draft.emotions.filter((other) => other.name !== emotion.name)
-                              : [...draft.emotions, emotion],
-                          });
-                        }}
+                        onToggle={toggleFeeling}
                       />
                     </>
                   )}

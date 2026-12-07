@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Pressable,
     StyleSheet,
@@ -7,11 +7,13 @@ import {
     type GestureResponderEvent,
     type LayoutChangeEvent,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
     Easing,
     useAnimatedStyle,
     useSharedValue,
     withTiming,
+    type WithTimingConfig,
 } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
 import type { Emotion } from "@db/types";
@@ -53,6 +55,14 @@ const YOU_HALO = 4;
 const MAX_FONT_SCALE = 1.3;
 const WORD_MOVE = { duration: 350, easing: Easing.bezier(0.2, 0.8, 0.2, 1) };
 const YOU_MOVE = { duration: 400, easing: Easing.bezier(0.2, 0.8, 0.2, 1) };
+/** While a finger drags the focus, words keep up with it instead of easing in. */
+const DRAG_MOVE = { duration: 90, easing: Easing.linear };
+/** A drag must move this far, in points, before the map looks somewhere new. */
+const DRAG_STEP = 2;
+/** A drag starts after this many points, so a short tap still picks a word. */
+const DRAG_START = 6;
+
+type Timing = WithTimingConfig;
 
 const styles = StyleSheet.create({
     pill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
@@ -111,12 +121,18 @@ export function FeelingsMap({ emotions, selected, onToggle, mood, energy }: Feel
     const selectedNames = useMemo(() => new Set(selected.map((e) => e.name)), [selected]);
     const me = useMemo(() => affectPointFromRatings(mood, energy), [mood, energy]);
 
+    // onToggle may be a new function each render; the map's words only
+    // re-render when their own placement changes.
+    const latestToggle = useRef(onToggle);
+    useEffect(() => {
+        latestToggle.current = onToggle;
+    });
     const toggle = useCallback(
         (emotion: Emotion) => {
             haptics.tick();
-            onToggle(emotion);
+            latestToggle.current(emotion);
         },
-        [onToggle]
+        []
     );
 
     return screenReader ? (
@@ -157,8 +173,12 @@ function FeelingsPlane({
     // A look belongs to the mood and energy it was taken at. When those
     // change, the map centres on the user again.
     const [look, setLook] = useState<Look | null>(null);
+    const [dragging, setDragging] = useState(false);
     const focus = look && look.mood === mood && look.energy === energy ? look.point : me;
-    const lookAt = (point: AffectPoint) => setLook({ point, mood, energy });
+    const lookAt = useCallback(
+        (point: AffectPoint) => setLook({ point, mood, energy }),
+        [mood, energy]
+    );
 
     const layout = useMemo(
         () =>
@@ -186,15 +206,40 @@ function FeelingsPlane({
         });
     }, []);
 
-    const onMapPress = (event: GestureResponderEvent) => {
-        const { locationX, locationY } = event.nativeEvent;
-        lookAt(affectPointAtTouch(locationX, locationY, side, focus));
-    };
+    const lookAtTouch = (x: number, y: number) => lookAt(affectPointAtTouch(x, y, side, focus));
+    const onMapPress = (event: GestureResponderEvent) =>
+        lookAtTouch(event.nativeEvent.locationX, event.nativeEvent.locationY);
+
+    // Dragging on the map moves the focus with the finger, like a tap that
+    // keeps going. The gesture is built once and reads the latest handler.
+    const dragTo = useRef(lookAtTouch);
+    useEffect(() => {
+        dragTo.current = lookAtTouch;
+    });
+    const drag = useMemo(() => {
+        let last = { x: 0, y: 0 };
+        const follow = (x: number, y: number, force: boolean) => {
+            if (!force && Math.hypot(x - last.x, y - last.y) < DRAG_STEP) return;
+            last = { x, y };
+            dragTo.current(x, y);
+        };
+        return Gesture.Pan()
+            .runOnJS(true)
+            .minDistance(DRAG_START)
+            .onStart((event) => {
+                setDragging(true);
+                follow(event.x, event.y, true);
+            })
+            .onUpdate((event) => follow(event.x, event.y, false))
+            .onFinalize(() => setDragging(false));
+    }, []);
+    const wordMove = dragging ? DRAG_MOVE : WORD_MOVE;
+    const youMove = dragging ? DRAG_MOVE : YOU_MOVE;
 
     // Long custom names wrap onto a second line at half the map, so the label
     // stays near its point; past two lines they are cut. The full name stays
     // in the accessibility label.
-    const labelWidth = side > 0 ? { maxWidth: Math.min(maxLabelWidth(side), side / 2) } : null;
+    const labelWidth = side > 0 ? Math.min(maxLabelWidth(side), side / 2) : undefined;
     const text = getThemedColor("text", isDark);
     const muted = getThemedColor("textMuted", isDark);
     const subtle = getThemedColor("textSubtle", isDark);
@@ -232,6 +277,7 @@ function FeelingsPlane({
                 </Pressable>
             </View>
 
+            <GestureDetector gesture={drag}>
             <Pressable
                 testID="feelings-map"
                 accessible={false}
@@ -265,78 +311,32 @@ function FeelingsPlane({
                     ))}
                 </View>
 
-                <View
-                    pointerEvents="none"
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                    style={[StyleSheet.absoluteFill, { opacity: 0 }]}
-                >
-                    {items.map(({ name }) => (
-                        <View
-                            key={name}
-                            onLayout={(event) => measureLabel(name, event)}
-                            style={[styles.pill, labelWidth, { position: "absolute", left: 0, top: 0 }]}
-                        >
-                            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={styles.pillText}>
-                                {name}
-                            </Text>
-                        </View>
-                    ))}
-                </View>
+                <LabelMeasurer items={items} labelWidth={labelWidth} onMeasure={measureLabel} />
 
                 {layout?.entries.map((placed) => {
-                    const { emotion } = placed;
                     const isSelected = selectedNames.has(placed.name);
                     const size = placed.labelled
                         ? labelSizes.get(placed.name) ?? estimateLabelSize(placed.name)
                         : { width: DOT_BOX, height: DOT_BOX };
-                    const tone = getCategoryColors(emotion.category, isSelected);
+                    const tone = getCategoryColors(placed.emotion.category, isSelected);
                     return (
-                        <Glide
+                        <MapWord
                             key={placed.name}
+                            emotion={placed.emotion}
+                            point={placed.point}
                             x={placed.x - size.width / 2}
                             y={placed.y - size.height / 2}
-                            timing={WORD_MOVE}
+                            labelled={placed.labelled}
+                            selected={isSelected}
+                            dotOpacity={dotOpacity(placed.distance)}
+                            background={tone.bg}
+                            color={tone.text}
+                            labelWidth={labelWidth}
+                            timing={wordMove}
                             reducedMotion={reducedMotion}
-                            zIndex={isSelected ? 3 : placed.labelled ? 2 : 1}
-                        >
-                            {placed.labelled ? (
-                                <Pressable
-                                    testID={`feelings-map-label-${placed.name}`}
-                                    onPress={() => onToggle(emotion)}
-                                    hitSlop={3}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={placed.name}
-                                    accessibilityState={{ selected: isSelected }}
-                                    style={[styles.pill, labelWidth, { backgroundColor: tone.bg }]}
-                                >
-                                    <Text
-                                        maxFontSizeMultiplier={MAX_FONT_SCALE}
-                                        numberOfLines={2}
-                                        style={[styles.pillText, { color: tone.text }]}
-                                    >
-                                        {placed.name}
-                                    </Text>
-                                </Pressable>
-                            ) : (
-                                <Pressable
-                                    testID={`feelings-map-dot-${placed.name}`}
-                                    onPress={() => lookAt(placed.point)}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Look near ${placed.name}`}
-                                    style={{ padding: DOT_PADDING, opacity: dotOpacity(placed.distance) }}
-                                >
-                                    <View
-                                        style={{
-                                            width: DOT,
-                                            height: DOT,
-                                            borderRadius: DOT / 2,
-                                            backgroundColor: tone.text,
-                                        }}
-                                    />
-                                </Pressable>
-                            )}
-                        </Glide>
+                            onToggle={onToggle}
+                            onLook={lookAt}
+                        />
                     );
                 })}
 
@@ -344,7 +344,7 @@ function FeelingsPlane({
                     <Glide
                         x={layout.you.x - YOU_RING / 2 - YOU_HALO}
                         y={layout.you.y - YOU_RING / 2 - YOU_HALO}
-                        timing={YOU_MOVE}
+                        timing={youMove}
                         reducedMotion={reducedMotion}
                         zIndex={4}
                     >
@@ -372,9 +372,109 @@ function FeelingsPlane({
                     </Glide>
                 ) : null}
             </Pressable>
+            </GestureDetector>
         </View>
     );
 }
+
+/**
+ * Hidden copies of every label, so the layout knows each label's real size.
+ * Only a new word list or width re-renders it.
+ */
+const LabelMeasurer = memo(function LabelMeasurer({
+    items,
+    labelWidth,
+    onMeasure,
+}: {
+    items: readonly MapItem[];
+    labelWidth: number | undefined;
+    onMeasure: (name: string, event: LayoutChangeEvent) => void;
+}) {
+    return (
+        <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[StyleSheet.absoluteFill, { opacity: 0 }]}
+        >
+            {items.map(({ name }) => (
+                <View
+                    key={name}
+                    onLayout={(event) => onMeasure(name, event)}
+                    style={[styles.pill, { maxWidth: labelWidth, position: "absolute", left: 0, top: 0 }]}
+                >
+                    <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={styles.pillText}>
+                        {name}
+                    </Text>
+                </View>
+            ))}
+        </View>
+    );
+});
+
+/** One emotion on the map: a label to pick, or a dot to look at. */
+const MapWord = memo(function MapWord({
+    emotion,
+    point,
+    x,
+    y,
+    labelled,
+    selected,
+    dotOpacity: opacity,
+    background,
+    color,
+    labelWidth,
+    timing,
+    reducedMotion,
+    onToggle,
+    onLook,
+}: {
+    emotion: Emotion;
+    point: AffectPoint;
+    x: number;
+    y: number;
+    labelled: boolean;
+    selected: boolean;
+    dotOpacity: number;
+    background: string;
+    color: string;
+    labelWidth: number | undefined;
+    timing: Timing;
+    reducedMotion: boolean;
+    onToggle: (emotion: Emotion) => void;
+    onLook: (point: AffectPoint) => void;
+}) {
+    const { name } = emotion;
+    return (
+        <Glide x={x} y={y} timing={timing} reducedMotion={reducedMotion} zIndex={selected ? 3 : labelled ? 2 : 1}>
+            {labelled ? (
+                <Pressable
+                    testID={`feelings-map-label-${name}`}
+                    onPress={() => onToggle(emotion)}
+                    hitSlop={3}
+                    accessibilityRole="button"
+                    accessibilityLabel={name}
+                    accessibilityState={{ selected }}
+                    style={[styles.pill, { maxWidth: labelWidth, backgroundColor: background }]}
+                >
+                    <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[styles.pillText, { color }]}>
+                        {name}
+                    </Text>
+                </Pressable>
+            ) : (
+                <Pressable
+                    testID={`feelings-map-dot-${name}`}
+                    onPress={() => onLook(point)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Look near ${name}`}
+                    style={{ padding: DOT_PADDING, opacity }}
+                >
+                    <View style={{ width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: color }} />
+                </Pressable>
+            )}
+        </Glide>
+    );
+});
 
 /** Absolutely placed child that glides to a new top-left corner. */
 function Glide({
@@ -387,7 +487,7 @@ function Glide({
 }: {
     x: number;
     y: number;
-    timing: typeof WORD_MOVE;
+    timing: Timing;
     reducedMotion: boolean;
     zIndex: number;
     children: React.ReactNode;

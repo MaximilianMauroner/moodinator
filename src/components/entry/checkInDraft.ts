@@ -10,7 +10,7 @@ import {
   type MoodEntryFormValues,
 } from "./moodEntryDraft";
 import type { ContextLine } from "../../../domain/contextPhrases";
-import { GATE_MOOD, type RingLevels } from "./thumbRings";
+import { GATE_MOOD, type RingLevels } from "./thumbRingGeometry";
 
 export type CheckInStage = "mood" | "feelings" | "context";
 export type CheckInSheet = "note" | null;
@@ -22,7 +22,8 @@ export type CheckInAction =
   | { type: "levels"; levels: RingLevels }
   | { type: "stage"; stage: CheckInStage }
   | { type: "sheet"; sheet: CheckInSheet }
-  | { type: "emotions"; emotions: Emotion[] }
+  /** Adds the feeling, or removes it if it is already chosen. Past the limit, adding does nothing. */
+  | { type: "toggleEmotion"; emotion: Emotion }
   | { type: "contextLine"; line: ContextLine; value: string | null }
   | { type: "note"; note: string }
   | { type: "clear" };
@@ -52,19 +53,20 @@ export function checkInReducer(
       return { ...state, stage: action.stage, sheet: null };
     case "sheet":
       return { ...state, sheet: action.sheet };
-    case "emotions":
+    case "toggleEmotion": {
+      const { emotions } = state.draft;
+      const chosen = emotions.some((other) => other.name === action.emotion.name);
+      if (!chosen && emotions.length >= MAX_CHECK_IN_FEELINGS) return state;
       return {
         ...state,
         draft: {
           ...state.draft,
-          emotions: action.emotions
-            .filter(
-              (emotion, index, all) =>
-                all.findIndex((other) => other.name === emotion.name) === index,
-            )
-            .slice(0, MAX_CHECK_IN_FEELINGS),
+          emotions: chosen
+            ? emotions.filter((other) => other.name !== action.emotion.name)
+            : [...emotions, action.emotion],
         },
       };
+    }
     case "contextLine":
       return { ...state, draft: withContextLine(state.draft, action.line, action.value) };
     case "note":

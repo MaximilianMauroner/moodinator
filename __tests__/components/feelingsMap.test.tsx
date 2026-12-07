@@ -6,6 +6,26 @@ import { DEFAULT_EMOTIONS } from "../../domain/entrySettings";
 import { FeelingsMap } from "@/components/entry/FeelingsMap";
 
 const screen = vi.hoisted(() => ({ readerOn: false }));
+type DragEvent = { x: number; y: number };
+const drag = vi.hoisted(() => ({
+  start: undefined as ((event: DragEvent) => void) | undefined,
+  update: undefined as ((event: DragEvent) => void) | undefined,
+  finalize: undefined as (() => void) | undefined,
+}));
+
+vi.mock("react-native-gesture-handler", () => {
+  const pan = {
+    runOnJS: () => pan,
+    minDistance: () => pan,
+    onStart: (handler: typeof drag.start) => ((drag.start = handler), pan),
+    onUpdate: (handler: typeof drag.update) => ((drag.update = handler), pan),
+    onFinalize: (handler: typeof drag.finalize) => ((drag.finalize = handler), pan),
+  };
+  return {
+    Gesture: { Pan: () => pan },
+    GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
 
 vi.mock("expo-haptics", () => ({
   selectionAsync: vi.fn(async () => {}),
@@ -117,6 +137,21 @@ describe("FeelingsMap", () => {
 
     // Bottom-left corner: unpleasant and drained.
     await press("feelings-map", { nativeEvent: { locationX: 20, locationY: SIDE - 20 } });
+
+    expect(labels()).toEqual(expect.arrayContaining(["Grieving", "Hopeless"]));
+  });
+
+  it("follows a drag across the map", async () => {
+    await render();
+
+    // Start near the user, then drag to the bottom-left corner: unpleasant and drained.
+    await act(async () => drag.start!({ x: SIDE - 40, y: 40 }));
+    for (let step = 1; step <= 8; step += 1) {
+      const x = SIDE - 40 - ((SIDE - 60) * step) / 8;
+      const y = 40 + ((SIDE - 60) * step) / 8;
+      await act(async () => drag.update!({ x, y }));
+    }
+    await act(async () => drag.finalize!());
 
     expect(labels()).toEqual(expect.arrayContaining(["Grieving", "Hopeless"]));
   });
