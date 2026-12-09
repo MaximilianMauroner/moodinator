@@ -58,8 +58,11 @@ export default function NotificationDetailScreen() {
   const loadNotification = useCallback(async () => {
     try {
       setLoading(true);
-      const notifications = await getAllNotifications();
-      const notification = notifications.find((n) => n.id === id);
+      const stored = await getAllNotifications();
+      if (stored.kind === "unreadable") {
+        throw new Error("Saved reminders could not be read.");
+      }
+      const notification = stored.notifications.find((n) => n.id === id);
       if (notification) {
         setTitle(notification.title);
         setBody(notification.body);

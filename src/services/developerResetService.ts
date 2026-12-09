@@ -18,9 +18,11 @@ export async function resetDeveloperAppData(clearPin: () => Promise<void>): Prom
       throw new Error(disabledConditional.message ?? "Conditional reminder cleanup failed. Retry the reset.");
     }
 
-    const ordinary = await notificationService.cancelMoodReminder();
-    if (ordinary.status !== "disabled") {
-      throw new Error(ordinary.message ?? "Reminder cleanup failed. Retry the reset.");
+    if ((await notificationService.getAllNotifications()).kind === "ok") {
+      const ordinary = await notificationService.cancelMoodReminder();
+      if (ordinary.status !== "disabled") {
+        throw new Error(ordinary.message ?? "Reminder cleanup failed. Retry the reset.");
+      }
     }
     // Also remove test notifications. This must confirm native cleanup before
     // erasing the persisted settings/identifiers needed to retry cancellation.

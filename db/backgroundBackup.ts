@@ -2,7 +2,7 @@ import * as BackgroundTask from "expo-background-task";
 import Constants from "expo-constants";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
-import { createBackup, isBackupNeeded } from "./backup";
+import { checkBackupDue, createBackup } from "./backup";
 
 export const BACKGROUND_BACKUP_TASK = "MOODINATOR_WEEKLY_BACKUP";
 
@@ -14,9 +14,13 @@ export async function runBackgroundBackupTask(): Promise<BackgroundTask.Backgrou
   try {
     console.log("[BackgroundBackup] Task started");
 
-    if (!(await isBackupNeeded())) {
+    const due = await checkBackupDue();
+    if (due.kind === "not-due") {
       console.log("[BackgroundBackup] Backup not needed yet");
       return BackgroundTask.BackgroundTaskResult.Success;
+    }
+    if (due.kind === "unknown") {
+      console.error("[BackgroundBackup] Could not read the last backup time; backing up anyway:", due.error);
     }
 
     console.log("[BackgroundBackup] Creating backup...");
@@ -42,7 +46,7 @@ TaskManager.defineTask(BACKGROUND_BACKUP_TASK, runBackgroundBackupTask);
 /**
  * Registers the periodic background backup task. The OS decides when it
  * actually fires — minimumInterval is a hint, not a guarantee. The task itself
- * throttles via isBackupNeeded so backups happen at most weekly.
+ * throttles via checkBackupDue so backups happen at most weekly.
  * Call this once when the app initializes.
  */
 export async function registerBackgroundBackupTask(): Promise<void> {

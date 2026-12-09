@@ -248,6 +248,25 @@ describe('no-entry reminder scheduler', () => {
         expect(await h.scheduler.reconcile()).toMatchObject({ status: 'failed', scheduledThroughDayKey: null, message: 'OS unavailable' });
     });
 
+    it('keeps unreadable settings and their native requests until the user saves a choice again', async () => {
+        const h = harness();
+        await h.scheduler.save(enabled);
+        const corrupt = '{"enabled":true,';
+        h.stored.set(NO_ENTRY_REMINDER_SETTINGS_KEY, corrupt);
+        const scheduled = [...h.requests.keys()];
+
+        const reconciled = await h.scheduler.reconcile();
+        await h.scheduler.reserveOrdinaryCapacity(h.native as never, 64);
+
+        expect(h.stored.get(NO_ENTRY_REMINDER_SETTINGS_KEY)).toBe(corrupt);
+        expect(h.native.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+        expect([...h.requests.keys()]).toEqual(scheduled);
+        expect(reconciled).toMatchObject({ status: 'failed', message: expect.stringContaining('could not be read') });
+
+        expect(await h.scheduler.save(enabled)).toMatchObject({ enabled: true, status: 'scheduled' });
+        expect(JSON.parse(h.stored.get(NO_ENTRY_REMINDER_SETTINGS_KEY)!)).toMatchObject(enabled);
+    });
+
     it('suppresses foreground delivery after an entry or preference change', async () => {
         const h = harness();
         await h.scheduler.save(enabled);

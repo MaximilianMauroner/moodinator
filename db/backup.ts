@@ -129,19 +129,6 @@ async function ensureBackupDirectory(backupDir: string): Promise<void> {
 }
 
 /**
- * Gets the timestamp of the last backup
- */
-async function getLastBackupTimestamp(): Promise<number | null> {
-  try {
-    const timestamp = await AsyncStorage.getItem(LAST_BACKUP_KEY);
-    return timestamp ? parseInt(timestamp, 10) : null;
-  } catch (error) {
-    console.error("Error getting last backup timestamp:", error);
-    return null;
-  }
-}
-
-/**
  * Sets the timestamp of the last backup
  */
 async function setLastBackupTimestamp(timestamp: number): Promise<void> {
@@ -234,27 +221,22 @@ export async function createBackup(): Promise<BackupResult<string>> {
   }
 }
 
-/**
- * Checks if a backup is needed (if it's been more than a week since last backup)
- */
-export async function isBackupNeeded(): Promise<boolean> {
+export type BackupDueCheck =
+  | { kind: "due" }
+  | { kind: "not-due" }
+  | { kind: "unknown"; error: unknown };
+
+export async function checkBackupDue(): Promise<BackupDueCheck> {
+  let stored: string | null;
   try {
-    const lastBackup = await getLastBackupTimestamp();
-
-    if (!lastBackup) {
-      // No backup exists, create one
-      return true;
-    }
-
-    const now = Date.now();
-    const timeSinceLastBackup = now - lastBackup;
-
-    // If it's been more than the backup interval, create a new backup
-    return timeSinceLastBackup >= BACKUP_INTERVAL_MS;
+    stored = await AsyncStorage.getItem(LAST_BACKUP_KEY);
   } catch (error) {
-    console.error("Error checking if backup is needed:", error);
-    return false;
+    return { kind: "unknown", error };
   }
+
+  const lastBackup = stored === null ? NaN : parseInt(stored, 10);
+  const due = !Number.isFinite(lastBackup) || Date.now() - lastBackup >= BACKUP_INTERVAL_MS;
+  return { kind: due ? "due" : "not-due" };
 }
 
 /** Lists supported physical backup files in one managed location. */

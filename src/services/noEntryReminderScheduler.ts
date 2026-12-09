@@ -36,9 +36,14 @@ export type NoEntryReminderDependencies = {
     getTimeZone(): string;
 };
 
+type StoredSettings = { kind: 'ok'; settings: NoEntryReminderSettings } | { kind: 'unreadable' };
+
 function defaults(): NoEntryReminderSettings {
     return { enabled: false, hour: 21, minute: 0, status: 'disabled', message: null,
         scheduledThroughDayKey: null, retainedIds: [] };
+}
+function unreadableNotice(): NoEntryReminderSettings {
+    return { ...defaults(), status: 'failed', message: 'Conditional reminder settings could not be read. Save your choice again.' };
 }
 function validTime(hour: number, minute: number): boolean {
     return Number.isInteger(hour) && hour >= 0 && hour <= 23
@@ -94,16 +99,16 @@ function nativeOrdinaryPlan(request: NativeRequest, timeZone: string): OrdinaryR
 
 /** Caller serializes these methods with all other native notification mutations. */
 export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies) {
-    async function getSettings(): Promise<NoEntryReminderSettings> {
+    async function readSettings(): Promise<StoredSettings> {
         const raw = await deps.storage.getItem(NO_ENTRY_REMINDER_SETTINGS_KEY);
-        if (raw === null) return defaults();
+        if (raw === null) return { kind: 'ok', settings: defaults() };
         try {
             const value = JSON.parse(raw) as Partial<NoEntryReminderSettings> | null;
-            if (!value || typeof value !== 'object') return defaults();
+            if (!value || typeof value !== 'object') return { kind: 'ok', settings: defaults() };
             const baseline = defaults();
             const timeValid = validTime(value.hour as number, value.minute as number);
             const statuses = ['disabled', 'scheduled', 'permission-denied', 'unavailable', 'failed', 'limited'];
-            return {
+            return { kind: 'ok', settings: {
                 enabled: value.enabled === true,
                 hour: timeValid ? value.hour! : baseline.hour,
                 minute: timeValid ? value.minute! : baseline.minute,
@@ -112,10 +117,14 @@ export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies
                 scheduledThroughDayKey: typeof value.scheduledThroughDayKey === 'string' ? value.scheduledThroughDayKey : null,
                 retainedIds: Array.isArray(value.retainedIds)
                     ? value.retainedIds.filter((id): id is string => typeof id === 'string') : [],
-            };
+            } };
         } catch {
-            return { ...defaults(), status: 'failed', message: 'Conditional reminder settings could not be read. Save your choice again.' };
+            return { kind: 'unreadable' };
         }
+    }
+    async function getSettings(): Promise<NoEntryReminderSettings> {
+        const stored = await readSettings();
+        return stored.kind === 'ok' ? stored.settings : unreadableNotice();
     }
     async function persist(settings: NoEntryReminderSettings): Promise<NoEntryReminderSettings> {
         await deps.storage.setItem(NO_ENTRY_REMINDER_SETTINGS_KEY, JSON.stringify(settings));
@@ -223,13 +232,17 @@ export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies
         return update(desired, choice.enabled ? 'request' : 'check-only');
     }
     async function reconcile() {
-        const settings = await getSettings();
+        const stored = await readSettings();
+        if (stored.kind === 'unreadable') return unreadableNotice();
+        const { settings } = stored;
         if (!settings.enabled && settings.status === 'disabled' && settings.retainedIds.length === 0) return settings;
         return update(settings, 'check-only');
     }
     /** Called after ordinary cleanup, before scheduling the complete replacement set. */
     async function reserveOrdinaryCapacity(native: NotificationsModule, requiredSlots: number): Promise<void> {
-        const settings = await getSettings();
+        const stored = await readSettings();
+        if (stored.kind === 'unreadable') return;
+        const { settings } = stored;
         if (!settings.enabled && settings.retainedIds.length === 0 && settings.status === 'disabled') return;
         const scheduled = await native.getAllScheduledNotificationsAsync();
         const conditional = scheduled.filter(isConditional)

@@ -176,6 +176,7 @@ export type {
     NotificationConfig,
     ReminderScheduleResult,
     ReminderScheduleStatus,
+    StoredNotifications,
 } from "@/services/notificationService";
 export {
     addNotification,

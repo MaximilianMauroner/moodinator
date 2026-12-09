@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   withNotificationReset: vi.fn(),
   getNoEntryReminderSettings: vi.fn(),
   saveNoEntryReminderSettings: vi.fn(),
+  getAllNotifications: vi.fn(),
   cancelMoodReminder: vi.fn(),
   cancelAllScheduledNotifications: vi.fn(),
   clearAll: vi.fn(),
@@ -50,7 +51,19 @@ describe("full developer reset", () => {
       await AsyncStorage.setItem(NO_ENTRY_REMINDER_SETTINGS_KEY, JSON.stringify(disabled));
       return disabled;
     });
+    mocks.getAllNotifications.mockResolvedValue({ kind: "ok", notifications: [] });
     mocks.cancelMoodReminder.mockResolvedValue({ status: "disabled" });
+  });
+
+  it("completes when the saved reminder list is unreadable", async () => {
+    await AsyncStorage.setItem("notificationsList", "{not json");
+    mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
+    mocks.cancelMoodReminder.mockRejectedValue(new Error("Saved reminders could not be read."));
+
+    await resetDeveloperAppData(clearPin);
+
+    expect(mocks.cancelAllScheduledNotifications).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem("notificationsList")).toBeNull();
   });
 
   it("disables reminders before clearing moods, so post-commit reconciliation cannot recreate requests", async () => {

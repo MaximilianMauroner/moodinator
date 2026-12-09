@@ -16,7 +16,7 @@ import {
   deleteNotification,
   updateNotification,
   ensureMoodReminderScheduled,
-  NotificationConfig,
+  StoredNotifications,
 } from "@/hooks/useNotifications";
 import { IconSymbol } from "@/components/ui/IconSymbol";
 import { Ionicons } from "@expo/vector-icons";
@@ -41,14 +41,15 @@ function NotificationsScreenContent() {
   const { isDark, get } = useThemeColors();
   const [{ languageTag }] = useLocales();
   const [{ uses24hourClock }] = useCalendars();
-  const [notifications, setNotifications] = useState<NotificationConfig[]>([]);
+  const [stored, setStored] = useState<StoredNotifications>({ kind: "ok", notifications: [] });
   const [loading, setLoading] = useState(true);
+  const unreadable = stored.kind === "unreadable";
+  const notifications = stored.kind === "ok" ? stored.notifications : [];
 
   const loadNotifications = React.useCallback(async () => {
     try {
       setLoading(true);
-      const all = await getAllNotifications();
-      setNotifications(all);
+      setStored(await getAllNotifications());
     } catch (error) {
       console.error("Failed to load notifications:", error);
       Alert.alert("Error", "Failed to load notifications");
@@ -205,7 +206,7 @@ function NotificationsScreenContent() {
           showsVerticalScrollIndicator={false}
         >
           {/* Add New Button */}
-          <Link href="/notifications/new" asChild>
+          {!unreadable && <Link href="/notifications/new" asChild>
             <Pressable
               onPress={() => haptics.tap()}
               className="rounded-2xl py-4 px-5 mb-5 flex-row items-center justify-center"
@@ -230,12 +231,25 @@ function NotificationsScreenContent() {
                 Add New Reminder
               </Text>
             </Pressable>
-          </Link>
+          </Link>}
 
           <NoEntryReminderSettings />
 
           {/* Notifications List */}
-          {notifications.length === 0 ? (
+          {unreadable ? (
+            <View className="rounded-3xl p-8 items-center" style={{ backgroundColor: get("surface") }}>
+              <Text
+                accessibilityRole="alert"
+                className="text-lg font-semibold text-center mb-2"
+                style={{ color: get("text") }}
+              >
+                Reminders unavailable
+              </Text>
+              <Text className="text-sm text-center leading-5" style={{ color: get("textMuted") }}>
+                Your saved reminders could not be read. Moodinator left them and their scheduled notifications unchanged.
+              </Text>
+            </View>
+          ) : notifications.length === 0 ? (
             <View
               className="rounded-3xl p-8 items-center"
               style={{

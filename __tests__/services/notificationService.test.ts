@@ -50,6 +50,8 @@ async function loadService() {
   return import("../../src/services/notificationService");
 }
 
+type Service = Awaited<ReturnType<typeof loadService>>;
+
 function reminder(id: string, enabled = true) {
   return {
     id,
@@ -83,7 +85,7 @@ describe("notificationService scheduling persistence", () => {
     });
   });
 
-  it.each([[], [{ ...reminder("disabled", false), scheduleStatus: "disabled" }]])(
+  it.each([[[]], [[{ ...reminder("disabled", false), scheduleStatus: "disabled" }]]])(
     "cleans orphan native reminders when no stored reminder is enabled: %j",
     async (stored) => {
       await AsyncStorage.setItem("notificationsList", JSON.stringify(stored));
@@ -96,6 +98,52 @@ describe("notificationService scheduling persistence", () => {
       expect(notificationMocks.cancelScheduledNotificationAsync.mock.calls).toEqual([["orphan"]]);
       expect(notificationMocks.requestPermissionsAsync).not.toHaveBeenCalled();
       expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+    },
+  );
+
+  describe.each(['[{"id":"a","enabled":true,', '{"id":"a","enabled":true}'])(
+    "with an unreadable saved list %s",
+    (corrupt) => {
+      beforeEach(async () => {
+        await AsyncStorage.setItem("notificationsList", corrupt);
+        notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([
+          { identifier: "scheduled-a", content: { data: { type: "mood-reminder" } } },
+        ]);
+      });
+
+      async function expectNothingChanged() {
+        expect(await AsyncStorage.getItem("notificationsList")).toBe(corrupt);
+        expect(await AsyncStorage.getItem("notificationTime")).toBeNull();
+        expect(notificationMocks.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+        expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+      }
+
+      it("keeps the stored value and the native reminders during passive recovery", async () => {
+        const service = await loadService();
+
+        const outcome = await service.ensureMoodReminderScheduled().catch((error: unknown) => error);
+
+        await expectNothingChanged();
+        expect(outcome).toEqual(expect.objectContaining({ message: expect.stringContaining("could not be read") }));
+        expect(await service.getAllNotifications()).toEqual({ kind: "unreadable" });
+      });
+
+      it.each([
+        ["saveAllNotifications", (service: Service) => service.saveAllNotifications([reminder("new")])],
+        ["saveNotificationSettings", (service: Service) => service.saveNotificationSettings(true, 8, 0)],
+        ["getNotificationSettings", (service: Service) => service.getNotificationSettings()],
+        ["addNotification", (service: Service) => service.addNotification({ title: "New", body: "Check in", hour: 8, minute: 0, enabled: true })],
+        ["updateNotification", (service: Service) => service.updateNotification("a", { enabled: false })],
+        ["deleteNotification", (service: Service) => service.deleteNotification("a")],
+        ["cancelMoodReminder", (service: Service) => service.cancelMoodReminder()],
+      ])("%s reports the unreadable list and changes nothing", async (_name, operation) => {
+        const service = await loadService();
+
+        const outcome = await operation(service).catch((error: unknown) => error);
+
+        await expectNothingChanged();
+        expect(outcome).toEqual(expect.objectContaining({ message: expect.stringContaining("could not be read") }));
+      });
     },
   );
 
@@ -328,7 +376,8 @@ describe("notificationService scheduling persistence", () => {
         notificationMocks.getPermissionsAsync.mockResolvedValue({ status: "granted" });
         const restartedService = await loadService();
         await restartedService.ensureMoodReminderScheduled();
-        const saved = await restartedService.getAllNotifications();
+        const stored = await restartedService.getAllNotifications();
+        const saved = stored.kind === "ok" ? stored.notifications : [];
         if (operation === "delete") {
           expect(saved.map((item) => item.id)).not.toContain("target");
         } else {
