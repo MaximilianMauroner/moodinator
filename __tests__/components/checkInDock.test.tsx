@@ -77,7 +77,6 @@ vi.mock("@/components/entry/ContextSentenceLines", () => ({
 let renderer: ReactTestRenderer;
 const onKeep =
   vi.fn<(values: MoodEntryFormValues, onKept: () => void) => Promise<void>>();
-const onStart = vi.fn();
 const fields = { emotions: true, context: true, energy: true, notes: true };
 const custom: Emotion = {
   name: "My feeling",
@@ -103,7 +102,6 @@ const renderDock = (
     lastEntry={last}
     hand="right"
     onKeep={onKeep}
-    onStart={onStart}
   />
 );
 const buttons = () =>
@@ -137,7 +135,6 @@ const swipe = (direction: "left" | "right") => act(async () => mocks.flings[dire
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   mocks.tick.mockClear();
-  onStart.mockClear();
   onKeep.mockImplementation(async (_values, onKept) => onKept());
   await act(async () => {
     renderer = create(renderDock());
@@ -155,12 +152,10 @@ it("shows the rings before any touch, starts at the first ring change, and saves
   });
   expect(button("Next · Feelings")).toBeDefined();
   expect(button("Clear check-in")).toBeUndefined();
-  expect(onStart).not.toHaveBeenCalled();
 
   await sweepTo({ mood: 6, energy: 5 });
   await sweepTo({ mood: 6, energy: 1 });
   expect(rings().props.levels).toEqual({ mood: 6, energy: 1 });
-  expect(onStart).toHaveBeenCalledTimes(1);
   expect(button("Clear check-in")).toBeDefined();
   expect(button("Low 6 · Change mood")).toBeUndefined();
 
@@ -217,12 +212,13 @@ it("rests at the last entry and starts from there on Next, without preselecting 
 
   await act(async () => renderer.update(renderDock(fields, lastEntry(3, 7))));
   await press("Next · Feelings");
-  expect(onStart).toHaveBeenCalledTimes(1);
+  expect(button("Clear check-in")).toBeDefined();
   await press("Next · Context");
   await press("Keep Positive 3");
   expect(onKeep.mock.calls[0]![0]).toMatchObject({ mood: 3, energy: 7 });
+  expect(button("Clear check-in")).toBeUndefined();
   await sweepTo({ mood: 4, energy: 7 });
-  expect(onStart).toHaveBeenCalledTimes(2);
+  expect(button("Clear check-in")).toBeDefined();
 });
 
 it("keeps custom feelings, energy, and context through Back, Change mood and Android back", async () => {
@@ -288,7 +284,6 @@ it("limits feelings to three, supports replacement, and clears without saving", 
 it("moves between steps with a swipe, but never saves by swiping", async () => {
   expect(byTestId("check-in-steps")).toBeUndefined();
   await swipe("left");
-  expect(onStart).toHaveBeenCalledTimes(1);
   expect(host("FeelingsMap")).toBeDefined();
   expect(byTestId("check-in-steps")).toBeDefined();
   await swipe("left");

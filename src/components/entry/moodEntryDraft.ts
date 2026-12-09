@@ -23,8 +23,6 @@ export type MoodEntryFieldConfig = {
   notes: boolean;
 };
 
-export type MoodEntryFlow = "quick" | "detailed";
-
 export type MoodEntryStepId = "mood" | "emotions" | "details";
 
 export const DEFAULT_MOOD_ENTRY_ENERGY = 5;
@@ -61,15 +59,12 @@ export function resolveMoodEntryBackAction(
 
 export function getMoodEntrySteps(
   fieldConfig: MoodEntryFieldConfig,
-  showMoodSelector: boolean,
-  flow: MoodEntryFlow = "detailed"
+  showMoodSelector: boolean
 ): MoodEntryStepId[] {
   const steps: MoodEntryStepId[] = [];
   if (showMoodSelector) steps.push("mood");
 
-  if (fieldConfig.emotions && (flow === "quick" || flow === "detailed")) {
-    steps.push("emotions");
-  }
+  if (fieldConfig.emotions) steps.push("emotions");
   if (fieldConfig.context || fieldConfig.energy || fieldConfig.notes) {
     steps.push("details");
   }

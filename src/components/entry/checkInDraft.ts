@@ -5,6 +5,7 @@ import {
   getNeutralMoodRating,
 } from "@/constants/moodScaleInterpretation";
 import {
+  createMoodEntryFormValues,
   DEFAULT_MOOD_ENTRY_ENERGY,
   type MoodEntryFieldConfig,
   type MoodEntryFormValues,
@@ -14,7 +15,7 @@ import { GATE_MOOD, type RingLevels } from "./thumbRingGeometry";
 
 export type CheckInStage = "mood" | "feelings" | "context";
 export type CheckInSheet = "note" | null;
-export type CheckInDraft = MoodEntryFormValues;
+export type CheckInDraft = MoodEntryFormValues & RingLevels;
 export type CheckInState =
   | { stage: "mood"; draft: null; sheet: null }
   | { stage: CheckInStage; draft: CheckInDraft; sheet: CheckInSheet };
@@ -79,16 +80,7 @@ export function withLevels(
   draft: CheckInDraft | null,
   levels: RingLevels,
 ): CheckInDraft {
-  return {
-    emotions: [],
-    contextTags: [],
-    contextWith: null,
-    contextDoing: null,
-    note: "",
-    basedOnEntryId: null,
-    ...draft,
-    ...levels,
-  };
+  return { ...(draft ?? createMoodEntryFormValues(levels.mood)), ...levels };
 }
 
 /**

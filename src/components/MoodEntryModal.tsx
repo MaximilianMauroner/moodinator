@@ -47,7 +47,6 @@ import {
     getMoodEntrySteps,
     getNotesPlaceholder,
     resolveMoodEntryBackAction,
-    type MoodEntryFlow,
     type MoodEntryFieldConfig,
     type MoodEntryFormValues,
     type MoodEntryStepId,
@@ -81,7 +80,6 @@ type BaseMoodEntryModalProps = {
     initialValues?: Partial<MoodEntryFormValues>;
     currentEntryId?: number;
     showMoodSelector?: boolean;
-    flow?: MoodEntryFlow;
     onCreateEmotion?: CreateEmotionOption;
     onCreateContextTag?: CreateContextOption;
     /** Toast title after a successful save; defaults by variant title. */
@@ -135,7 +133,6 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     initialValues,
     currentEntryId,
     showMoodSelector = true,
-    flow = "detailed",
     onCreateEmotion,
     onCreateContextTag,
     successMessage,
@@ -261,8 +258,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
 
     // ── Compute steps
     const steps = useMemo(
-        () => getMoodEntrySteps(fieldConfig, showMoodSelector, flow),
-        [showMoodSelector, fieldConfig, flow]
+        () => getMoodEntrySteps(fieldConfig, showMoodSelector),
+        [showMoodSelector, fieldConfig]
     );
 
     const isFirstStep = currentStep === 0;
@@ -1340,7 +1337,6 @@ export const QuickEntryDetailModal: React.FC<QuickEntryDetailModalProps> = (
         {...props}
         title="Add detail"
         showMoodSelector={false}
-        flow="quick"
         // One tap already offered support for a severe rating before this sheet.
         supportShownForMood={props.initialMood}
         singlePage
