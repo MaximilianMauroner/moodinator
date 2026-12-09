@@ -19,7 +19,7 @@ vi.mock("react-native", () => ({
   Pressable: "Pressable",
   RefreshControl: "RefreshControl",
   ScrollView: "ScrollView",
-  Platform: { OS: "ios" },
+  Platform: { OS: "ios", select: () => undefined },
   useColorScheme: () => "dark",
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
@@ -200,6 +200,38 @@ describe("insight presentation", () => {
     expect(rendered).not.toContain("Findings");
     expect(rendered).not.toContain(`${count} ${count === 1 ? "entries" : "entry"}`);
     await act(async () => renderer.unmount());
+  });
+
+  it("states the weekday result for the selected range above the rhythm grid", async () => {
+    insightsScreenState.error = null;
+    const entry = (id: number, day: string, mood: number) => ({
+      id,
+      mood,
+      timestamp: Date.parse(`${day}T12:00:00Z`),
+      utcOffsetMinutes: 0,
+      emotions: [],
+      contextTags: [],
+      energy: null,
+      moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true },
+    });
+    const sunday = "2026-09-06";
+    const tuesday = "2026-09-08";
+    insightsScreenState.analysisMoods = [entry(1, sunday, 7), entry(2, tuesday, 2)];
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<InsightsScreen />);
+    });
+    const texts = () => renderer.root.findAllByType("Text").map((node) => node.children.join(""));
+
+    const rhythm = texts().indexOf("Rhythm");
+    expect(texts().indexOf("Tuesdays are best, Sundays most difficult")).toBe(rhythm + 1);
+
+    insightsScreenState.analysisMoods = [entry(1, sunday, 2), entry(2, tuesday, 7)];
+    await act(async () => renderer.update(<InsightsScreen />));
+    expect(texts()).toContain("Sundays are best, Tuesdays most difficult");
+    expect(texts()).not.toContain("Tuesdays are best, Sundays most difficult");
+    await act(async () => renderer.unmount());
+    insightsScreenState.analysisMoods = [];
   });
 
   it("does not expose matrix readiness while saved insights have a refresh error", async () => {

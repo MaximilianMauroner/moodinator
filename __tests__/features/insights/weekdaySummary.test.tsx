@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createMockMoodEntry } from "../../db/mockClient";
-import { WeekdaySummaryCard } from "../../../src/features/insights/components/WeekdaySummaryCard";
+import { WeekdaySummary } from "../../../src/features/insights/components/WeekdaySummary";
 import { calculateWeekdayComparison } from "../../../src/features/insights/utils/weekdayComparison";
 
 vi.mock("react-native", () => ({
@@ -13,9 +13,6 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@/constants/colors", () => ({
   useThemeColors: () => ({ isDark: true, get: (token: string) => token }),
-}));
-vi.mock("@/components/ui/SurfaceCard", () => ({
-  SurfaceCard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 function entries(dayOfMonth: number, moods: number[]) {
@@ -33,7 +30,7 @@ let renderer: ReactTestRenderer;
 async function render(moods: ReturnType<typeof entries>) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   await act(async () => {
-    renderer = create(<WeekdaySummaryCard comparison={calculateWeekdayComparison(moods)} />);
+    renderer = create(<WeekdaySummary comparison={calculateWeekdayComparison(moods)} />);
   });
   const labels = renderer.root
     .findAll((node) => typeof node.type === "string" && typeof node.props.accessibilityLabel === "string")
@@ -49,12 +46,12 @@ afterEach(async () => {
   await act(async () => renderer.unmount());
 });
 
-describe("WeekdaySummaryCard", () => {
+describe("WeekdaySummary", () => {
   it("asks for entries on two weekdays when there are none", async () => {
     const { labels, text } = await render([]);
 
-    expect(text).toContain("Log entries on two different weekdays to compare them.");
-    expect(labels).toEqual(["Your week. Log entries on two different weekdays to compare them."]);
+    expect(text).toBe("Log entries on two different weekdays to compare them.");
+    expect(labels).toEqual([]);
   });
 
   it("does not compare a single weekday with itself", async () => {
@@ -63,11 +60,10 @@ describe("WeekdaySummaryCard", () => {
     expect(text).toContain("All entries so far are on Mondays. Log on another weekday to compare them.");
     expect(text).not.toContain("best");
     expect(text).not.toContain("3.0");
-    expect(labels).toHaveLength(1);
-    expect(labels[0]).toContain("All entries so far are on Mondays.");
+    expect(labels).toEqual([]);
   });
 
-  it("states the best day, the most difficult day and the weekend difference in sentences", async () => {
+  it("states the best day, the most difficult day and the weekend difference without per-day rows", async () => {
     const { labels, text } = await render([
       ...entries(6, [7, 8]),
       ...entries(8, [2, 2, 3]),
@@ -76,16 +72,11 @@ describe("WeekdaySummaryCard", () => {
 
     expect(text).toContain("Tuesdays are best, Sundays most difficult");
     expect(text).toContain("Weekends average 7.5 and weekdays 3.0. Weekends are 4.5 points more difficult.");
-    expect(labels[0]).toBe(
-      "Your week. Tuesdays are best, with an average of 2.3 across 3 entries. " +
+    expect(labels).toEqual([
+      "Tuesdays are best, with an average of 2.3 across 3 entries. " +
         "Sundays are most difficult, with an average of 7.5 across 2 entries. " +
         "Weekends average 7.5 and weekdays 3.0. Weekends are 4.5 points more difficult. " +
         "Lower ratings are better.",
-    );
-    expect(labels.slice(1)).toEqual([
-      "Sunday: average 7.5, 2 entries",
-      "Tuesday: average 2.3, 3 entries",
-      "Thursday: average 5.0, 1 entry",
     ]);
   });
 
@@ -101,7 +92,7 @@ describe("WeekdaySummaryCard", () => {
     expect(text).toContain("Every logged weekday averages 4.0");
     expect(text).not.toContain("are best");
     expect(labels[0]).toBe(
-      "Your week. Every logged weekday averages 4.0. " +
+      "Every logged weekday averages 4.0. " +
         "All entries are on weekdays, so there is no weekend average yet. " +
         "Lower ratings are better.",
     );
