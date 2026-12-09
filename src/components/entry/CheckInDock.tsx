@@ -49,8 +49,6 @@ type Props = {
   lastEntry?: Pick<MoodEntry, "mood" | "moodScale" | "energy"> | null;
   hand: CheckInHand;
   onKeep: (values: MoodEntryFormValues, onKept: () => void) => Promise<void>;
-  /** Called once per check-in, at the first change to a ring or the first tap on Next. */
-  onStart?: () => void;
 };
 
 function getStageTitle(stage: CheckInStage, fieldConfig: MoodEntryFieldConfig): string {
@@ -73,7 +71,6 @@ export function CheckInDock({
   lastEntry,
   hand,
   onKeep,
-  onStart,
 }: Props) {
   const { get } = useThemeColors();
   const [state, dispatch] = useReducer(checkInReducer, EMPTY_CHECK_IN);
@@ -85,17 +82,7 @@ export function CheckInDock({
   const previousStage = stages[stages.indexOf(stage) - 1];
   const nextStage = stages[stages.indexOf(stage) + 1];
   const startLevels = useMemo(() => checkInStartLevels(lastEntry), [lastEntry]);
-  const levels = draft
-    ? { mood: draft.mood, energy: draft.energy ?? startLevels.energy }
-    : startLevels;
-  const started = draft !== null;
-  const onStartRef = useRef(onStart);
-  useEffect(() => {
-    onStartRef.current = onStart;
-  });
-  useEffect(() => {
-    if (started) onStartRef.current?.();
-  }, [started]);
+  const levels = draft ? { mood: draft.mood, energy: draft.energy } : startLevels;
   const activeSheet = state.sheet === "note" && fieldConfig.notes ? state.sheet : null;
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(1);

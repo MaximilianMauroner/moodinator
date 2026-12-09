@@ -33,22 +33,20 @@ describe("moodEntryDraft", () => {
   });
 
   it("keeps Quick Entry across Emotion and Details pages", () => {
-    expect(getMoodEntrySteps(allFields, false, "quick")).toEqual([
+    expect(getMoodEntrySteps(allFields, false)).toEqual([
       "emotions",
       "details",
     ]);
     expect(
       getMoodEntrySteps(
         { emotions: true, context: true, energy: false, notes: false },
-        false,
-        "quick"
+        false
       )
     ).toEqual(["emotions", "details"]);
     expect(
       getMoodEntrySteps(
         { emotions: false, context: true, energy: false, notes: false },
-        false,
-        "quick"
+        false
       )
     ).toEqual(["details"]);
   });

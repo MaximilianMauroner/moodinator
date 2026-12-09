@@ -77,8 +77,6 @@ export type FeelingsMapLayoutInput<T extends MapEntry = MapEntry> = {
     /** Side of the square map, in points. */
     size: number;
     labelSize: (name: string) => LabelSize;
-    /** Defaults to labelCountAt(view.zoom). */
-    labelCount?: number;
     /** Side of the "you" marker, in points. Labels keep clear of it. */
     youSize?: number;
 };
@@ -155,7 +153,7 @@ export function affectPointAtTouch(x: number, y: number, size: number, view: Map
  * Labels for a view at `zoom`. The count grows with the area zoomed into, so
  * labels stay as dense on screen; the words in view run out first.
  */
-export const labelCountAt = (zoom: number) =>
+const labelCountAt = (zoom: number) =>
     Math.round(MAP_LABEL_COUNT * (zoom / START_ZOOM) ** 2);
 
 /** A label box. (x, y) is its centre; (homeX, homeY) is where its point is drawn. */
@@ -336,10 +334,10 @@ export function layoutFeelingsMap<T extends MapEntry>({
     selected,
     size,
     labelSize,
-    labelCount = labelCountAt(view.zoom),
     youSize = 0,
 }: FeelingsMapLayoutInput<T>): FeelingsMapLayout<T> {
     const { center, zoom } = view;
+    const labelCount = labelCountAt(zoom);
     const toX = (valence: number) => toScreenX(valence, center.valence, zoom, size);
     const toY = (arousal: number) => toScreenY(arousal, center.arousal, zoom, size);
     const inView = (x: number, y: number) => x >= 0 && x <= size && y >= 0 && y <= size;
