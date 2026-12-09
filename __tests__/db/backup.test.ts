@@ -39,7 +39,7 @@ vi.mock("expo-file-system/legacy", () => ({
   },
 }));
 
-import { cleanupOldBackups, createBackup, getBackupFolder, getBackupInfo } from "../../db/backup";
+import { checkBackupDue, cleanupOldBackups, createBackup, getBackupFolder, getBackupInfo } from "../../db/backup";
 
 const SELECTED_FOLDER = "content://provider/tree/primary%3ABackups";
 const PRIVATE_FOLDER = "file:///documents/MoodinatorBackups/";
@@ -310,5 +310,28 @@ describe("backup destination and failure recovery", () => {
     expect(JSON.stringify(result)).not.toContain(nativeFailure.message);
     expect(mocks.settings.has("lastBackupTimestamp")).toBe(false);
     expect(await createBackup()).toMatchObject({ success: true });
+  });
+});
+
+describe("backup due check", () => {
+  const now = Date.parse("2026-10-08T12:00:00Z");
+  const day = 24 * 60 * 60 * 1000;
+
+  it("reports an unreadable last backup time as unknown, not as not due", async () => {
+    const storageFailure = new Error("AsyncStorage unavailable");
+    mocks.getItem.mockRejectedValueOnce(storageFailure);
+
+    expect(await checkBackupDue()).toEqual({ kind: "unknown", error: storageFailure });
+  });
+
+  it.each([
+    [undefined, "due"],
+    ["not a time", "due"],
+    [String(now - 7 * day), "due"],
+    [String(now - 7 * day + 1), "not-due"],
+  ])("with stored last backup time %s is %s", async (stored, kind) => {
+    if (stored !== undefined) mocks.settings.set("lastBackupTimestamp", stored);
+
+    expect(await checkBackupDue()).toEqual({ kind });
   });
 });

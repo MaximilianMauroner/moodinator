@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const {
   createBackupMock,
-  isBackupNeededMock,
+  checkBackupDueMock,
   cleanupOldBackupsMock,
   isTaskRegisteredAsyncMock,
   registerTaskAsyncMock,
   defineTaskMock,
 } = vi.hoisted(() => ({
   createBackupMock: vi.fn(),
-  isBackupNeededMock: vi.fn(),
+  checkBackupDueMock: vi.fn(),
   cleanupOldBackupsMock: vi.fn(),
   isTaskRegisteredAsyncMock: vi.fn(),
   registerTaskAsyncMock: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock("expo-constants", () => ({
 
 vi.mock("../../db/backup", () => ({
   createBackup: createBackupMock,
-  isBackupNeeded: isBackupNeededMock,
+  checkBackupDue: checkBackupDueMock,
   cleanupOldBackups: cleanupOldBackupsMock,
 }));
 
@@ -64,14 +64,14 @@ const moduleLoadDefineTaskCalls = defineTaskMock.mock.calls.slice();
 describe("runBackgroundBackupTask", () => {
   beforeEach(() => {
     createBackupMock.mockReset();
-    isBackupNeededMock.mockReset();
+    checkBackupDueMock.mockReset();
     cleanupOldBackupsMock.mockReset();
     isTaskRegisteredAsyncMock.mockReset();
     registerTaskAsyncMock.mockReset();
   });
 
-  test("returns Success and skips backup when isBackupNeeded is false (throttled)", async () => {
-    isBackupNeededMock.mockResolvedValue(false);
+  test("returns Success and skips backup when no backup is due (throttled)", async () => {
+    checkBackupDueMock.mockResolvedValue({ kind: "not-due" });
 
     const result = await runBackgroundBackupTask();
 
@@ -81,7 +81,7 @@ describe("runBackgroundBackupTask", () => {
   });
 
   test("returns Success and delegates cleanup to createBackup when it succeeds", async () => {
-    isBackupNeededMock.mockResolvedValue(true);
+    checkBackupDueMock.mockResolvedValue({ kind: "due" });
     createBackupMock.mockResolvedValue({ success: true });
 
     const result = await runBackgroundBackupTask();
@@ -94,7 +94,7 @@ describe("runBackgroundBackupTask", () => {
   });
 
   test("returns Failed when createBackup fails", async () => {
-    isBackupNeededMock.mockResolvedValue(true);
+    checkBackupDueMock.mockResolvedValue({ kind: "due" });
     createBackupMock.mockResolvedValue({ success: false, error: "disk full" });
 
     const result = await runBackgroundBackupTask();
@@ -103,8 +103,21 @@ describe("runBackgroundBackupTask", () => {
     expect(cleanupOldBackupsMock).not.toHaveBeenCalled();
   });
 
+  test.each([
+    [{ success: true }, 1],
+    [{ success: false, error: "disk full" }, 2],
+  ])("backs up anyway when the due check cannot read the last backup time: %j", async (backup, expected) => {
+    checkBackupDueMock.mockResolvedValue({ kind: "unknown", error: new Error("storage unavailable") });
+    createBackupMock.mockResolvedValue(backup);
+
+    const result = await runBackgroundBackupTask();
+
+    expect(createBackupMock).toHaveBeenCalledOnce();
+    expect(result).toBe(expected);
+  });
+
   test("returns Failed when an unexpected error throws", async () => {
-    isBackupNeededMock.mockRejectedValue(new Error("boom"));
+    checkBackupDueMock.mockRejectedValue(new Error("boom"));
 
     const result = await runBackgroundBackupTask();
 

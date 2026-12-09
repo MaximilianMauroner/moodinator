@@ -47,7 +47,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
   mocks.id = "new";
-  mocks.getAllNotifications.mockResolvedValue([]);
+  mocks.getAllNotifications.mockResolvedValue({ kind: "ok", notifications: [] });
   mocks.addNotification.mockImplementation(async (input) => ({ ...input, id: "saved", scheduleStatus: input.enabled ? "scheduled" : "disabled" }));
   mocks.updateNotification.mockResolvedValue({ status: "scheduled", notifications: [] });
   mocks.openSettings.mockResolvedValue(undefined);
@@ -95,12 +95,22 @@ describe("reminder setup", () => {
 
   it("keeps existing daily values when editing a legacy reminder", async () => {
     mocks.id = "existing";
-    mocks.getAllNotifications.mockResolvedValue([{ id: "existing", title: "My title", body: "My message", hour: 7, minute: 45, enabled: false }]);
+    mocks.getAllNotifications.mockResolvedValue({ kind: "ok", notifications: [{ id: "existing", title: "My title", body: "My message", hour: 7, minute: 45, enabled: false }] });
     await render();
     expect(control("Reminder title").props.value).toBe("My title");
     expect(control("Every day").props.accessibilityState.checked).toBe(true);
     await act(async () => control("Save paused reminder").props.onPress());
     expect(mocks.updateNotification).toHaveBeenCalledWith("existing", expect.objectContaining({ title: "My title", body: "My message", hour: 7, minute: 45, enabled: false, weekdays: [1, 2, 3, 4, 5, 6, 7] }));
+  });
+
+  it("reports a load failure for an unreadable saved list instead of a missing reminder", async () => {
+    mocks.id = "existing";
+    mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render();
+    expect(mocks.alert).toHaveBeenCalledWith("Error", "Failed to load notification");
+    expect(mocks.back).toHaveBeenCalledTimes(1);
+    expect(mocks.updateNotification).not.toHaveBeenCalled();
   });
 
   it("creates only once when save is pressed twice before rendering or after a saved warning", async () => {

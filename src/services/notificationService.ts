@@ -46,6 +46,11 @@ export type ReminderScheduleResult = {
     message?: string;
 };
 
+/** `unreadable`: a stored value exists but is not a reminder list. Nothing may overwrite it. */
+export type StoredNotifications =
+    | { kind: 'ok'; notifications: NotificationConfig[] }
+    | { kind: 'unreadable' };
+
 export interface NotificationConfig {
     id: string;
     title: string;
@@ -477,16 +482,16 @@ async function persistNotifications(notifications: NotificationConfig[]): Promis
     await AsyncStorage.setItem(NOTIFICATIONS_LIST_KEY, JSON.stringify(notifications));
 }
 
-async function getAllNotificationsUnlocked(): Promise<NotificationConfig[]> {
+async function getAllNotificationsUnlocked(): Promise<StoredNotifications> {
     const stored = await AsyncStorage.getItem(NOTIFICATIONS_LIST_KEY);
     if (stored !== null) {
         try {
             const parsed: unknown = JSON.parse(stored);
-            return Array.isArray(parsed) ? parsed : [];
+            if (Array.isArray(parsed)) return { kind: 'ok', notifications: parsed };
         } catch (error) {
             console.error('Failed to parse notifications:', error);
-            return [];
         }
+        return { kind: 'unreadable' };
     }
 
     const oldSettings = await getLegacyNotificationSettings();
@@ -501,12 +506,21 @@ async function getAllNotificationsUnlocked(): Promise<NotificationConfig[]> {
             ? applyScheduledState(migrated, oldSettings.scheduledId)
             : applyUnscheduledState(migrated, 'failed', 'Reminder needs to be scheduled.');
         await persistNotifications([migratedWithState]);
-        return [migratedWithState];
+        return { kind: 'ok', notifications: [migratedWithState] };
     }
     if (oldSettings.exists) {
         await persistNotifications([]);
     }
-    return [];
+    return { kind: 'ok', notifications: [] };
+}
+
+/** Every write path reads through here, so an unreadable list stops it before any cancel or save. */
+async function requireNotificationsUnlocked(): Promise<NotificationConfig[]> {
+    const stored = await getAllNotificationsUnlocked();
+    if (stored.kind === 'unreadable') {
+        throw new Error('Saved reminders could not be read. Moodinator left them unchanged.');
+    }
+    return stored.notifications;
 }
 
 function createCleanupFailedResult(
@@ -699,7 +713,7 @@ async function rescheduleAllNotificationsUnlocked(
     };
 }
 
-export function getAllNotifications(): Promise<NotificationConfig[]> {
+export function getAllNotifications(): Promise<StoredNotifications> {
     return enqueueMutation(getAllNotificationsUnlocked);
 }
 
@@ -708,7 +722,7 @@ export function saveAllNotifications(
 ): Promise<ReminderScheduleResult> {
     return enqueueReminderMutation(async () => {
         notifications.forEach(validateReminder);
-        const previousNotifications = await getAllNotificationsUnlocked();
+        const previousNotifications = await requireNotificationsUnlocked();
         const desiredNotifications = materializeDesiredNotifications(notifications);
         return rescheduleAllNotificationsUnlocked(
             desiredNotifications,
@@ -721,7 +735,7 @@ export function saveAllNotifications(
 
 export function cancelMoodReminder(): Promise<ReminderScheduleResult> {
     return enqueueReminderMutation(async () => {
-        const notifications = await getAllNotificationsUnlocked();
+        const notifications = await requireNotificationsUnlocked();
         const desiredNotifications = materializeDesiredNotifications(notifications).map(
             (notification) => ({ ...notification, enabled: false })
         );
@@ -745,8 +759,8 @@ export function saveNotificationSettings(
 ): Promise<ReminderScheduleStatus> {
     return enqueueReminderMutation(async () => {
         validateReminder({ hour, minute });
+        const previousNotifications = await requireNotificationsUnlocked();
         await AsyncStorage.setItem(NOTIFICATION_TIME_KEY, JSON.stringify({ hour, minute }));
-        const previousNotifications = await getAllNotificationsUnlocked();
         const nextNotifications = [createSingleReminderConfig(hour, minute, enabled)];
         const result = await rescheduleAllNotificationsUnlocked(
             nextNotifications,
@@ -768,7 +782,7 @@ export function getNotificationSettings(): Promise<{ enabled: boolean; hour: num
     return enqueueMutation(async () => {
         const storedNotifications = await AsyncStorage.getItem(NOTIFICATIONS_LIST_KEY);
         if (storedNotifications !== null) {
-            const notifications = await getAllNotificationsUnlocked();
+            const notifications = await requireNotificationsUnlocked();
             const notification = notifications.find((item) => item.enabled) ?? notifications[0];
             return notification
                 ? { enabled: notification.enabled, hour: notification.hour, minute: notification.minute }
@@ -790,7 +804,7 @@ export function addNotification(
 ): Promise<NotificationConfig> {
     return enqueueReminderMutation(async () => {
         validateReminder(notification);
-        const notifications = await getAllNotificationsUnlocked();
+        const notifications = await requireNotificationsUnlocked();
         const desiredNotifications = materializeDesiredNotifications(notifications);
         const newNotification: NotificationConfig = {
             ...notification,
@@ -817,7 +831,7 @@ export function updateNotification(
     updates: Partial<Omit<NotificationConfig, 'id' | 'pendingAction'>>
 ): Promise<ReminderScheduleResult> {
     return enqueueReminderMutation(async () => {
-        const previousNotifications = await getAllNotificationsUnlocked();
+        const previousNotifications = await requireNotificationsUnlocked();
         const notifications = materializeDesiredNotifications(previousNotifications);
         const index = notifications.findIndex((notification) => notification.id === id);
         if (index === -1) {
@@ -835,7 +849,7 @@ export function updateNotification(
 
 export function deleteNotification(id: string): Promise<ReminderScheduleResult> {
     return enqueueReminderMutation(async () => {
-        const previousNotifications = await getAllNotificationsUnlocked();
+        const previousNotifications = await requireNotificationsUnlocked();
         const notifications = materializeDesiredNotifications(previousNotifications);
         const desiredNotifications = notifications.filter((notification) => notification.id !== id);
         return rescheduleAllNotificationsUnlocked(
@@ -849,7 +863,7 @@ export function deleteNotification(id: string): Promise<ReminderScheduleResult> 
 
 export function ensureMoodReminderScheduled(): Promise<ReminderScheduleResult | null> {
     return enqueueReminderMutation(async () => {
-        const notifications = await getAllNotificationsUnlocked();
+        const notifications = await requireNotificationsUnlocked();
         const hasPendingActions = notifications.some((notification) => notification.pendingAction);
         if (hasPendingActions) {
             const resolvedNotifications = materializeDesiredNotifications(notifications);

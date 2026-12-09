@@ -135,7 +135,7 @@ describe('conditional notification service integration', () => {
         expect([...requests.values()].filter((request) => request.content.data?.type === 'mood-reminder')).toHaveLength(0);
         expect((await service.getNoEntryReminderSettings()).retainedIds.length).toBeGreaterThan(0);
         await service.ensureMoodReminderScheduled();
-        expect((await service.getAllNotifications())[0].scheduleStatus).toBe('scheduled');
+        expect(await service.getAllNotifications()).toMatchObject({ notifications: [{ scheduleStatus: 'scheduled' }] });
         expect([...requests.values()].filter((request) => request.content.data?.type === 'mood-reminder')).toHaveLength(3);
         expect(requests.size).toBe(64);
     });
@@ -161,7 +161,7 @@ describe('conditional notification service integration', () => {
         expect(requests.has('no-entry-2026-09-27')).toBe(false);
         fail = false;
         await service.ensureMoodReminderScheduled();
-        expect((await service.getAllNotifications())[0].scheduleStatus).toBe('scheduled');
+        expect(await service.getAllNotifications()).toMatchObject({ notifications: [{ scheduleStatus: 'scheduled' }] });
         expect([...requests.values()].filter((request) => request.content.data?.type === 'mood-reminder')).toHaveLength(2);
         expect(requests.has('no-entry-2026-09-26')).toBe(false);
         expect(requests.has('no-entry-2026-09-27')).toBe(false);
