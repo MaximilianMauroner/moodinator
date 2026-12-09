@@ -7,6 +7,7 @@ import {
   sortMoodRatingsBestFirst,
   type MoodTrendDirection,
 } from "@/constants/moodScaleInterpretation";
+import { WEEKDAY_NAMES } from "./weekdayComparison";
 
 export interface PeriodStats {
   entryCount: number;
@@ -63,15 +64,7 @@ export function calculatePeriodStats(
   currentMoods.forEach((mood) => {
     const weekday = getEntryLocalWeekday(mood);
     if (weekday === null) return;
-    const dayKey = [
-      "Sunday",
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-    ][weekday];
+    const dayKey = WEEKDAY_NAMES[weekday];
     if (!moodsByDay[dayKey]) {
       moodsByDay[dayKey] = { total: 0, count: 0 };
     }
