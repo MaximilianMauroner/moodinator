@@ -17,6 +17,8 @@ import { TrendBand } from "../components/TrendBand";
 import { RhythmGrid } from "../components/RhythmGrid";
 import { DriverRow } from "../components/DriverRow";
 import { ClimateCard } from "../components/ClimateCard";
+import { WeekdaySummary } from "../components/WeekdaySummary";
+import { calculateWeekdayComparison } from "../utils/weekdayComparison";
 import { daypartMeans } from "../utils/rhythm";
 import { calculatePeriodStats } from "../utils/periodStats";
 import type { AnalysisRange } from "../utils/analysis";
@@ -73,6 +75,7 @@ export function InsightsScreen() {
   }, [analysisRange, analysisMoods]);
   const { refreshing, onRefresh } = usePullToRefresh(refresh);
   const stats = calculatePeriodStats(analysisMoods, []);
+  const weekdays = calculateWeekdayComparison(analysisMoods);
   const dailyValues = analysis.dailySeries.filter(
     (point) => point.min !== null,
   );
@@ -171,6 +174,7 @@ export function InsightsScreen() {
                   <TrendBand series={analysis.dailySeries} />
                 </ChartCard>
                 <ChartCard title="Rhythm">
+                  <WeekdaySummary comparison={weekdays} />
                   <RhythmGrid cells={analysis.rhythm} />
                 </ChartCard>
                 <ChartCard title="Comparisons">
