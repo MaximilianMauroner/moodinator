@@ -221,13 +221,11 @@ export async function createBackup(): Promise<BackupResult<string>> {
   }
 }
 
-/** `unknown`: the last backup time could not be read, so no recent backup is proven. */
 export type BackupDueCheck =
   | { kind: "due" }
   | { kind: "not-due" }
   | { kind: "unknown"; error: unknown };
 
-/** Reports whether a week has passed since the last backup. */
 export async function checkBackupDue(): Promise<BackupDueCheck> {
   let stored: string | null;
   try {
@@ -236,7 +234,6 @@ export async function checkBackupDue(): Promise<BackupDueCheck> {
     return { kind: "unknown", error };
   }
 
-  // A missing or non-numeric time cannot prove a recent backup either.
   const lastBackup = stored === null ? NaN : parseInt(stored, 10);
   const due = !Number.isFinite(lastBackup) || Date.now() - lastBackup >= BACKUP_INTERVAL_MS;
   return { kind: due ? "due" : "not-due" };

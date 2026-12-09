@@ -46,7 +46,6 @@ export type ReminderScheduleResult = {
     message?: string;
 };
 
-/** `unreadable`: a stored value exists but is not a reminder list. Nothing may overwrite it. */
 export type StoredNotifications =
     | { kind: 'ok'; notifications: NotificationConfig[] }
     | { kind: 'unreadable' };
@@ -514,7 +513,6 @@ async function getAllNotificationsUnlocked(): Promise<StoredNotifications> {
     return { kind: 'ok', notifications: [] };
 }
 
-/** Every write path reads through here, so an unreadable list stops it before any cancel or save. */
 async function requireNotificationsUnlocked(): Promise<NotificationConfig[]> {
     const stored = await getAllNotificationsUnlocked();
     if (stored.kind === 'unreadable') {

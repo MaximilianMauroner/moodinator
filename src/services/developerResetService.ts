@@ -18,8 +18,6 @@ export async function resetDeveloperAppData(clearPin: () => Promise<void>): Prom
       throw new Error(disabledConditional.message ?? "Conditional reminder cleanup failed. Retry the reset.");
     }
 
-    // An unreadable list has nothing to disable. The steps below still cancel its
-    // native reminders and erase the stored value.
     if ((await notificationService.getAllNotifications()).kind === "ok") {
       const ordinary = await notificationService.cancelMoodReminder();
       if (ordinary.status !== "disabled") {

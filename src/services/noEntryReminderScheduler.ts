@@ -36,14 +36,12 @@ export type NoEntryReminderDependencies = {
     getTimeZone(): string;
 };
 
-/** `unreadable`: the stored value is not JSON. Only an explicit save may replace it. */
 type StoredSettings = { kind: 'ok'; settings: NoEntryReminderSettings } | { kind: 'unreadable' };
 
 function defaults(): NoEntryReminderSettings {
     return { enabled: false, hour: 21, minute: 0, status: 'disabled', message: null,
         scheduledThroughDayKey: null, retainedIds: [] };
 }
-/** What the user sees while the stored value is unreadable. */
 function unreadableNotice(): NoEntryReminderSettings {
     return { ...defaults(), status: 'failed', message: 'Conditional reminder settings could not be read. Save your choice again.' };
 }

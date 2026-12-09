@@ -20,7 +20,6 @@ export async function runBackgroundBackupTask(): Promise<BackgroundTask.Backgrou
       return BackgroundTask.BackgroundTaskResult.Success;
     }
     if (due.kind === "unknown") {
-      // Without proof of a recent backup, an extra backup costs less than a missed one.
       console.error("[BackgroundBackup] Could not read the last backup time; backing up anyway:", due.error);
     }
 
