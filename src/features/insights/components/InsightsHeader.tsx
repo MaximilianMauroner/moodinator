@@ -19,6 +19,8 @@ import type { MoodEntry } from "@db/types";
 const DOT_COUNT = 14;
 const DOT_SIZE = 8;
 const DOT_GAP = 6;
+/** The largest font scale at which "Insights" still fits beside the two header buttons at 360dp. */
+const TITLE_MAX_FONT_SCALE = 1.75;
 
 interface InsightsHeaderProps {
   moods: MoodEntry[];
@@ -134,13 +136,15 @@ export function InsightsHeader({ moods, totalEntries, onRefresh }: InsightsHeade
 
       <View style={styles.titleRow}>
         <View style={{ flex: 1, paddingRight: 12 }}>
-          <Text style={[typography.titleMd, { color: titleColor }]} numberOfLines={1}>
-            Insights
-          </Text>
+          {/* Android scales lineHeight past maxFontSizeMultiplier, so the font sets it. */}
           <Text
-            style={[typography.bodySm, { color: subtitleColor, marginTop: 2 }]}
+            style={[typography.titleMd, { color: titleColor, lineHeight: undefined }]}
+            maxFontSizeMultiplier={TITLE_MAX_FONT_SCALE}
             numberOfLines={1}
           >
+            Insights
+          </Text>
+          <Text style={[typography.bodySm, { color: subtitleColor, marginTop: 2 }]}>
             {subtitle}
           </Text>
         </View>
