@@ -33,7 +33,7 @@ async function release({ hosted = false, checkFailure, reservationFailure, verif
       if (program === 'git' && args[0] === 'rev-parse') return 'a'.repeat(40);
       if (program === 'git' && args[0] === 'show') return '{"cli":{"version":">= 20.5.1"}}';
       if (program === 'pnpm' && args[0] === 'install') diskGiB = diskAfterInstallGiB;
-      if (program === 'pnpm' && args[1] === 'verify' && checkFailure) throw new Error('Checks failed');
+      if (program === 'pnpm' && args[1] === checkFailure) throw new Error('Checks failed');
     },
     readHostedReservation,
     preflightBuild(root, env) { checkReleaseResources(root); return env; },
@@ -69,6 +69,10 @@ test('fetched main checks pass before reserve; verified copies precede Internal 
   const check = calls.findIndex(([program, command, name]) => program === 'pnpm' && command === 'run' && name === 'test:nightly');
   const reserve = calls.findIndex(([program, action]) => program === 'ledger' && action === 'reserve');
   assert.ok(check < reserve);
+  for (const name of ['verify', 'doctor']) {
+    const gate = calls.findIndex(([program, command, script]) => program === 'pnpm' && command === 'run' && script === name);
+    assert.ok(gate >= 0 && gate < reserve, `${name} must pass before reservation`);
+  }
   const resource = calls.findIndex(([kind], index) => kind === 'resources' && index > check);
   assert.ok(resource > check && resource < reserve);
   assert.equal(calls[resource][1], '/temporary/source');
@@ -76,6 +80,17 @@ test('fetched main checks pass before reserve; verified copies precede Internal 
   assert.ok(calls.findIndex(([kind]) => kind === 'verify') < calls.findIndex(([kind]) => kind === 'copy'));
   assert.ok(calls.findIndex(([kind]) => kind === 'copy') < calls.findIndex(([kind]) => kind === 'upload'));
   assert.deepEqual(calls.filter(([kind, action]) => kind === 'ledger' && action === 'finish'), [['ledger', 'finish', 'reservation', 'succeeded']]);
+});
+
+test('verify needs no network, and each gate that runs verify also runs Expo Doctor', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const chained = [...scripts.verify.matchAll(/pnpm run (\S+)/g)].map(([, name]) => name);
+  assert.equal(chained.includes('doctor'), false);
+  assert.deepEqual(chained.filter((name) => !scripts[name]), []);
+  const workflow = readFileSync(new URL('../.github/workflows/nightly.yml', import.meta.url), 'utf8');
+  const checks = workflow.slice(workflow.indexOf('\n  checks:'), workflow.indexOf('\n  build:'));
+  assert.match(checks, /- run: pnpm run verify\n/);
+  assert.match(checks, /- run: pnpm run doctor\n/);
 });
 
 test('disk lost to dependencies stops before reservation on the source filesystem', async () => {
@@ -96,7 +111,7 @@ test('insufficient RAM stops before ledger or builds', async () => {
 });
 
 test('check failure and uncertain reservation never build or finalize an identity', async () => {
-  for (const options of [{ checkFailure: true }, { reservationFailure: true }]) {
+  for (const options of [{ checkFailure: 'verify' }, { checkFailure: 'doctor' }, { reservationFailure: true }]) {
     const { calls, records, error } = await release(options);
     assert.ok(error);
     assert.equal(calls.some(([kind]) => ['eas', 'upload'].includes(kind)), false);

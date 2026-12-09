@@ -89,6 +89,7 @@ async function buildRelease() {
       checkReleaseResources(sourceRoot);
       run('pnpm', ['install', '--frozen-lockfile'], sourceRoot);
       run('pnpm', ['run', 'verify'], sourceRoot);
+      run('pnpm', ['run', 'doctor'], sourceRoot);
       run('pnpm', ['run', 'test:nightly'], sourceRoot);
       // Dependencies and checks can reduce free disk space before reservation.
       checkReleaseResources(sourceRoot);

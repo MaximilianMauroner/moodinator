@@ -48,6 +48,8 @@ jobs:
         if: steps.ledger.outcome == 'skipped' || steps.ledger.outputs.needed == 'true'
       - run: pnpm run verify
         if: steps.ledger.outcome == 'skipped' || steps.ledger.outputs.needed == 'true'
+      - run: pnpm run doctor
+        if: steps.ledger.outcome == 'skipped' || steps.ledger.outputs.needed == 'true'
       - run: pnpm run test:nightly
         if: steps.ledger.outcome == 'skipped' || steps.ledger.outputs.needed == 'true'
 

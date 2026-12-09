@@ -8,10 +8,12 @@ Prerequisites: Node 24 (`.node-version`) and pnpm 11.16.0 (`packageManager` in `
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm run verify   # Lint, typecheck, unit/QA tests, Expo Doctor, Android release & color-token checks
-pnpm run test     # Watch Vitest suite
-pnpm run android  # Native Android build
-pnpm run ios      # Native iOS build
+pnpm run verify      # Lint, typecheck, unit/QA tests, Android release & color-token checks; needs no network
+pnpm run doctor      # Expo Doctor; needs the network
+pnpm test            # Run the Vitest suite once
+pnpm run test:watch  # Watch the Vitest suite
+pnpm run android     # Native Android build
+pnpm run ios         # Native iOS build
 ```
 
 Do not open a browser for normal app verification.
