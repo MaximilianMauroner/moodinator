@@ -4,9 +4,9 @@
     "versionCode": 66
   },
   "latest": {
-    "version": "0.1.30",
-    "versionCode": 65,
-    "sha": "077186f27086a0cfc25d6993c3fc5ca0d236e3ed"
+    "version": "0.1.31",
+    "versionCode": 66,
+    "sha": "107a69a565dde9c0d7529356bf6ac19553ac997d"
   },
   "lastAttemptDay": "2026-12-11",
   "attempts": {
@@ -222,9 +222,9 @@
       "versionCode": 66,
       "sha": "107a69a565dde9c0d7529356bf6ac19553ac997d",
       "day": "2026-12-11",
-      "status": "running",
+      "status": "succeeded",
       "id": "860f659b-6e24-4444-8fb3-92d8a041178e"
     }
   },
-  "active": "860f659b-6e24-4444-8fb3-92d8a041178e"
+  "active": null
 }
