@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import type { Emotion } from "@db/types";
 import { useThemeColors } from "@/constants/colors";
+import { getMoodWeatherIcon } from "@/constants/moodWeather";
 import { getMoodButtonLabel } from "@/constants/accessibility";
 import { getMoodRatingLabel } from "@/constants/moodScaleInterpretation";
 import { CheckInSection } from "./CheckInSection";
@@ -32,11 +33,11 @@ type Props = {
 };
 
 const shortcuts = [
-  { level: 1, label: "Happy", icon: "sunny-outline" },
-  { level: 2, label: "Good", icon: "partly-sunny-outline" },
-  { level: 4, label: "Okay", icon: "cloud-outline" },
-  { level: 6, label: "Low", icon: "rainy-outline" },
-  { level: 8, label: "Rough", icon: "thunderstorm-outline" },
+  { level: 1, label: "Happy" },
+  { level: 2, label: "Good" },
+  { level: 4, label: "Okay" },
+  { level: 6, label: "Low" },
+  { level: 8, label: "Rough" },
 ] as const;
 
 export function CalmCheckIn({
@@ -99,7 +100,7 @@ export function CalmCheckIn({
                 onPress={() => dispatch({ type: "sheet", sheet: "mood" })}
               />
               <View className="flex-row gap-1.5">
-                {shortcuts.map(({ level, label, icon }) => {
+                {shortcuts.map(({ level, label }) => {
                   const selected = mood === level;
                   const rating = getMoodRatingLabel(level);
                   const color = get(selected ? "onPrimary" : "text");
@@ -112,7 +113,7 @@ export function CalmCheckIn({
                       }}
                       className="flex-1 items-center justify-center gap-1 py-2 active:opacity-70"
                       style={{ minHeight: 72, borderRadius: 14, backgroundColor: get(selected ? "primary" : "primaryBg") }}>
-                      <Ionicons name={icon} size={26} color={get(selected ? "onPrimary" : "primary")} />
+                      <Ionicons name={getMoodWeatherIcon(level)} size={26} color={get(selected ? "onPrimary" : "primary")} />
                       <Text style={{ color, fontSize: 12, textAlign: "center", fontWeight: "500" }}>
                         {label}
                       </Text>

@@ -8,19 +8,19 @@ type IoniconName = ComponentProps<typeof Ionicons>["name"];
 export type MoodWeatherGroup = "clear" | "cloudy" | "rain";
 
 /** Weather sign per mood level: 0 (Elated) is full sun, 10 (Emergency) is a storm. */
-const MOOD_WEATHER_ICONS: readonly IoniconName[] = [
+const MOOD_WEATHER_ICONS = [
   "sunny",
   "sunny-outline",
   "partly-sunny-outline",
   "partly-sunny",
   "cloud-outline",
   "cloudy-outline",
-  "cloudy",
   "rainy-outline",
   "rainy",
   "thunderstorm-outline",
   "thunderstorm",
-];
+  "thunderstorm",
+] as const satisfies readonly IoniconName[];
 
 /** Picker rows: clear (0 to 3), cloudy (4 to 6), and rain (7 to 10). */
 export const MOOD_WEATHER_ROWS: readonly (readonly number[])[] = [
@@ -35,8 +35,8 @@ function toLevel(level: number): number {
   return Math.max(0, Math.min(10, Math.round(level)));
 }
 
-export function getMoodWeatherIcon(level: number): IoniconName {
-  return MOOD_WEATHER_ICONS[toLevel(level)];
+export function getMoodWeatherIcon(level: number) {
+  return MOOD_WEATHER_ICONS[toLevel(level)]!;
 }
 
 export function getMoodWeatherColor(level: number, isDark: boolean): string {

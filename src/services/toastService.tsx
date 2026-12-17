@@ -94,7 +94,6 @@ export const toastService = {
     return toast.custom(
       () => (
         <KeptMoodToast
-          entry={entry}
           onUndo={() => {
             toast.dismiss(toastId);
             void Promise.resolve()

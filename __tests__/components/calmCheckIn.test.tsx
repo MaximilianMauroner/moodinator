@@ -120,6 +120,25 @@ afterEach(async () => {
   await act(async () => renderer.unmount());
 });
 
+it("changes the sky with the mood and restores the question on clear and save", async () => {
+  const heading = () => renderer.root.findAllByProps({ accessibilityRole: "header" })[0]!.props.children;
+  const question = "How are you\nfeeling?";
+  expect(heading()).toBe(question);
+  for (const [level, title] of [
+    [1, "Sunny\nskies"], [2, "Partly\nsunny"], [4, "Cloudy\nskies"],
+    [6, "Steady\nrain"], [8, "Stormy\nskies"],
+  ] as const) {
+    await chooseMood(level);
+    expect(heading()).toBe(title);
+  }
+  await press("Clear");
+  expect(heading()).toBe(question);
+  await chooseMood(7);
+  expect(heading()).toBe("Steady\nrain");
+  await press("Save check-in");
+  expect(heading()).toBe(question);
+});
+
 it("offers five weather shortcuts and saves a mood alone without a second step", async () => {
   expect(button("Save check-in").props.disabled).toBe(true);
   expect(buttons().filter((node) => node.props.accessibilityLabel?.startsWith("Mood Rating"))).toHaveLength(5);
