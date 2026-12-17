@@ -9,6 +9,7 @@ import { toastService } from "@/services/toastService";
 const mocks = vi.hoisted(() => ({
   detailedLabels: true,
   energy: false,
+  useRings: false,
   lastEntry: undefined as MoodEntry | undefined,
   blur: undefined as (() => void) | undefined,
   support: vi.fn<(options: { onDecline?: () => void }) => void>(),
@@ -31,6 +32,7 @@ vi.mock("react-native", () => ({
   Keyboard: { addListener: vi.fn(() => ({ remove: vi.fn() })) },
   Platform: { OS: "android", select: (values: Record<string, unknown>) => values.android ?? values.default },
 }));
+vi.mock("@/components/entry/CalmCheckIn", () => ({ CalmCheckIn: "CalmCheckIn" }));
 vi.mock("@/components/entry/CheckInDock", () => ({ CheckInDock: "CheckInDock" }));
 vi.mock("@/components/entry/WeatherMoodGrid", () => ({ WeatherMoodGrid: "WeatherPicker" }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
@@ -62,6 +64,7 @@ vi.mock("@/hooks/useEntrySettings", () => ({
   useEntrySettings: () => ({
     showDetailedLabels: mocks.detailedLabels,
     checkInHand: "left",
+    quickEntryPrefs: { useRings: mocks.useRings },
     quickEntryFieldConfig: { emotions: true, context: false, energy: mocks.energy, notes: false },
     detailedFieldConfig: { emotions: true, context: false, energy: mocks.energy, notes: false },
     emotionOptions: [], contextOptions: [], createEmotionOption: vi.fn(), createContextOption: vi.fn(),
@@ -88,6 +91,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mocks.detailedLabels = true;
   mocks.energy = false;
+  mocks.useRings = false;
   mocks.lastEntry = undefined;
   mocks.store.create.mockImplementation(async (input) => createMockMoodEntry({
     id: mocks.store.create.mock.calls.length, mood: input.mood,
@@ -174,6 +178,7 @@ it("does not resume an old severe follow-up after Home loses focus", async () =>
 it("uses the staged check-in only with energy on and detailed labels off, and keeps through the shared save path", async () => {
   mocks.energy = true;
   mocks.detailedLabels = false;
+  mocks.useRings = true;
   mocks.lastEntry = createMockMoodEntry({ id: 7, mood: 3, energy: 8 });
   await act(async () => { renderer = create(<HomeScreen />); });
   expect(renderer.root.findAll((node) => node.type === "WeatherPicker")).toHaveLength(0);
@@ -204,7 +209,7 @@ it.each([9, 10])("saves the full severe check-in %s before support and offers Un
     contextTags: ["My place"], note: "Need some rest", basedOnEntryId: null,
   };
   let pending!: Promise<void>;
-  await act(async () => { pending = host("CheckInDock").props.onKeep(values, onKept); });
+  await act(async () => { pending = host("CalmCheckIn").props.onKeep(values, onKept); });
   expect(mocks.store.create).toHaveBeenCalledExactlyOnceWith(values);
   expect(onKept).not.toHaveBeenCalled();
   expect(mocks.support).not.toHaveBeenCalled();

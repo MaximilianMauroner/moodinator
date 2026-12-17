@@ -78,6 +78,22 @@ describe("EarlierToday", () => {
 });
 
 describe("TodayNow", () => {
+  it("keeps the compact check-in free of duplicate greetings and opens the last saved entry", async () => {
+    const onOpen = vi.fn();
+    const latest = entry(1, 4, { emotions: [{ name: "Tired", category: "neutral" }] });
+    await act(async () => {
+      renderer = create(<TodayNow compact loaded onOpen={onOpen} />);
+    });
+    expect(renderer.toJSON()).toBeNull();
+    await act(async () => {
+      renderer.update(<TodayNow compact latest={latest} loaded onOpen={onOpen} />);
+    });
+    const row = renderer.root.findByProps({ accessibilityRole: "button" });
+    expect(row.props.accessibilityLabel).toContain("Tired");
+    await act(async () => row.props.onPress());
+    expect(onOpen).toHaveBeenCalledWith(latest);
+  });
+
   it("shows the newest entry with its detail and opens it", async () => {
     const onOpen = vi.fn();
     const latest = entry(4, 2, { emotions: [{ name: "Grateful", category: "positive" }], contextTags: ["Outside"], note: "Sun after the rain." });

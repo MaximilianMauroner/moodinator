@@ -141,19 +141,25 @@ export function DeletedMoodToast({ entry, onUndo }: DeletedMoodToastProps) {
   );
 }
 
-export function KeptMoodToast({ entry, onUndo }: DeletedMoodToastProps) {
+export function KeptMoodToast({ onUndo }: { onUndo: () => void }) {
+  const { get } = useThemeColors();
+  const label = [typography.bodyMd, { color: get("onPrimary"), fontFamily: fontFamilies.bodyMedium }];
   return (
-    <MoodChangeToast
-      entry={entry}
-      title="Entry saved"
-      testID="kept-mood-toast"
-      action={{
-        label: "Undo",
-        accessibilityLabel: "Undo this entry",
-        testID: "undo-kept",
-        onPress: onUndo,
-      }}
-    />
+    <View testID="kept-mood-toast" style={[styles.saved, { backgroundColor: get("primary") }]}>
+      <Ionicons name="checkmark" size={20} color={get("onPrimary")} />
+      <Text accessibilityLiveRegion="polite" style={[label, { flex: 1 }]}>Check-in saved</Text>
+      <Pressable
+        testID="undo-kept"
+        accessibilityRole="button"
+        accessibilityLabel="Undo this entry"
+        className="active:opacity-80"
+        style={styles.undoSaved}
+        onPress={onUndo}
+      >
+        <Ionicons name="arrow-undo-outline" size={18} color={get("onPrimary")} />
+        <Text style={label}>Undo</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -172,6 +178,22 @@ export function RestoredMoodToast({ entry }: { entry: MoodEntry }) {
 }
 
 const styles = StyleSheet.create({
+  saved: {
+    width: "100%",
+    minHeight: 52,
+    borderRadius: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 16,
+  },
+  undoSaved: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+  },
   frame: {
     width: "100%",
   },

@@ -32,15 +32,17 @@ function getEntryDetail(entry: MoodEntry): string {
 type TodayNowProps = {
   /** Today's newest entry, if any. */
   latest?: MoodEntry;
+  compact?: boolean;
   /** False until the first read of today's entries completes. */
   loaded: boolean;
   onOpen: (entry: MoodEntry) => void;
 };
 
 /** The inner weather now: today's newest entry as its sign, word, and number. */
-export function TodayNow({ latest, loaded, onOpen }: TodayNowProps) {
+export function TodayNow({ latest, loaded, onOpen, compact }: TodayNowProps) {
   const { isDark, get } = useThemeColors();
 
+  if (!latest && compact) return null;
   if (!latest) {
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -67,21 +69,25 @@ export function TodayNow({ latest, loaded, onOpen }: TodayNowProps) {
       accessibilityRole="button"
       accessibilityLabel={[`Last check-in: ${display.label} ${display.value} at ${time}`, detail, note].filter(Boolean).join(". ")}
       accessibilityHint="Opens this entry's details"
-      style={{ flexDirection: "row", alignItems: "center", gap: 14 }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 12,
+        ...(compact && { backgroundColor: get("surface"), borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12 }) }}
     >
-      <Ionicons name={getMoodWeatherIcon(display.value)} size={56} color={getMoodWeatherColor(display.value, isDark)} />
+      <Ionicons name={getMoodWeatherIcon(display.value)} size={compact ? 30 : 56} color={getMoodWeatherColor(display.value, isDark)} />
       <View style={{ flex: 1 }}>
-        <Text style={[typography.titleMd, { color: get("text"), fontSize: 28, lineHeight: 34 }]}>
+        <Text style={[compact ? typography.bodyMd : typography.titleMd,
+          { color: get("text") }, compact ? { fontWeight: "600" } : { fontSize: 28, lineHeight: 34 }]}>
           {display.label} <Text style={{ color: get("textSubtle") }}>{display.value}</Text>
+          {compact && detail ? <Text style={{ color: get("textMuted"), fontWeight: "400" }}> · {detail}</Text> : null}
         </Text>
         <Text style={[typography.bodySm, { color: get("textSubtle") }]}>Last check-in at {time}</Text>
-        {detail ? (
+        {!compact && detail ? (
           <Text numberOfLines={2} style={{ color: get("textSubtle"), fontSize: 13, marginTop: 4 }}>{detail}</Text>
         ) : null}
         {note ? (
           <Text numberOfLines={3} style={{ color: get("text"), fontSize: 13, marginTop: 2, opacity: 0.9 }}>{note}</Text>
         ) : null}
       </View>
+      {compact && <Ionicons name="chevron-forward" size={18} color={get("textSubtle")} />}
     </Pressable>
   );
 }

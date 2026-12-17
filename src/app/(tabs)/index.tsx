@@ -14,6 +14,7 @@ import {
   QuickEntryDetailModal,
   MoodEntryFormValues,
 } from "@/components/MoodEntryModal";
+import { CalmCheckIn } from "@/components/entry/CalmCheckIn";
 import { CheckInDock } from "@/components/entry/CheckInDock";
 import { WeatherMoodGrid } from "@/components/entry/WeatherMoodGrid";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -134,6 +135,7 @@ function HomeScreenContent() {
   const quickFields = entrySettings.quickEntryFieldConfig;
   // The ring check-in needs energy; Detailed mode keeps the labelled buttons.
   const checkInDock = quickFields.energy && !entrySettings.showDetailedLabels;
+  const calm = checkInDock && !entrySettings.quickEntryPrefs.useRings;
   const offersDetailAfterKeep =
     quickFields.emotions || quickFields.context || quickFields.energy || quickFields.notes;
 
@@ -178,99 +180,124 @@ function HomeScreenContent() {
     ? Math.max(0, androidKeyboardHeight + insets.bottom - tabBarHeight)
     : 0;
 
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={handlePullToRefresh}
+      tintColor={getThemedColor("primary", isDark)}
+      colors={[getThemedColor("primary", isDark)]}
+      progressBackgroundColor={getThemedColor("surface", isDark)}
+    />
+  );
+  const todaySummary = (
+    <>
+      {today.error && !latest ? (
+        <EmptyState
+          icon="warning-outline"
+          tone="coral"
+          title="Today's entries could not load"
+          description="Your local mood history is still on this device. Try loading it again."
+          actionLabel="Try Again"
+          onAction={today.reload}
+        />
+      ) : (
+        <TodayNow compact={calm} latest={latest} loaded={today.loaded} onOpen={modals.openDateModal} />
+      )}
+      <EarlierToday entries={earlier} onOpen={modals.openDateModal} onShowAll={showHistory} />
+      {today.error && latest ? (
+        <EmptyState
+          icon="warning-outline"
+          tone="coral"
+          title="Today's entries could not refresh"
+          description={today.error}
+          actionLabel="Try again"
+          onAction={today.reload}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaView className="flex-1 bg-paper-100 dark:bg-paper-900" edges={["top", "left", "right"]}>
           <KeyboardAvoidingView style={{ flex: 1, marginBottom: keyboardOverlap }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-            <ScreenBackgroundAccent density="compact" />
-            <ScrollView
-              ref={scrollRef}
-              style={{ flex: 1 }}
-              contentContainerStyle={{ paddingHorizontal: CONTENT_HORIZONTAL_PADDING, paddingTop: 16, paddingBottom: 16, gap: 18 }}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={handlePullToRefresh}
-                  tintColor={getThemedColor("primary", isDark)}
-                  colors={[getThemedColor("primary", isDark)]}
-                  progressBackgroundColor={getThemedColor("surface", isDark)}
-                />
-              }
-            >
-              <HomeHeader />
-              {today.error && !latest ? (
-                <EmptyState
-                  icon="warning-outline"
-                  tone="coral"
-                  title="Today's entries could not load"
-                  description="Your local mood history is still on this device. Try loading it again."
-                  actionLabel="Try Again"
-                  onAction={today.reload}
-                />
-              ) : (
-                <TodayNow latest={latest} loaded={today.loaded} onOpen={modals.openDateModal} />
-              )}
-              <EarlierToday entries={earlier} onOpen={modals.openDateModal} onShowAll={showHistory} />
-              {today.error && latest ? (
-                <EmptyState
-                  icon="warning-outline"
-                  tone="coral"
-                  title="Today's entries could not refresh"
-                  description={today.error}
-                  actionLabel="Try again"
-                  onAction={today.reload}
-                />
-              ) : null}
-            </ScrollView>
-
-            <View
-              style={{
-                // The Detailed list always fills its cap, so a lower cap leaves room for today's entries.
-                // The check-in steps need the room for the feelings map; the screen above still scrolls.
-                maxHeight:
-                  keyboardOverlap > 0 ? "100%" : entrySettings.showDetailedLabels ? "50%" : checkInDock ? "85%" : "65%",
-                flexShrink: 1,
-                backgroundColor: get("surface"),
-                borderTopLeftRadius: 24,
-                borderTopRightRadius: 24,
-                borderTopWidth: 1,
-                borderColor: get("border"),
-                paddingTop: 14,
-                paddingBottom: dockBottomPadding,
-              }}
-            >
-              {checkInDock ? (
-                <CheckInDock
-                  fieldConfig={quickFields}
-                  emotionOptions={entrySettings.emotionOptions}
-                  contextOptions={entrySettings.contextOptions}
-                  contextWithOptions={entrySettings.contextWithOptions}
-                  contextDoingOptions={entrySettings.contextDoingOptions}
-                  lastEntry={lastEntry}
-                  hand={entrySettings.checkInHand}
-                  onKeep={(values, onKept) => handleMoodTap(values.mood, values, onKept)}
-                />
-              ) : (
-                <>
-                  <Text accessibilityRole="header" style={[typography.titleMd, { color: get("text"), fontSize: 18, lineHeight: 24, marginHorizontal: 20, marginBottom: 10 }]}>
-                    How is it now?
-                  </Text>
-                  <ScrollView
-                    style={{ flexGrow: 0, flexShrink: 1 }}
-                    contentContainerStyle={{ paddingHorizontal: 12 }}
-                    showsVerticalScrollIndicator
-                    scrollIndicatorInsets={{ right: 0 }}
-                  >
-                    {entrySettings.showDetailedLabels ? (
-                      <DetailedMoodButtonSelector onMoodPress={handleMoodTap} onLongPress={modals.handleLongPress} />
-                    ) : (
-                      <WeatherMoodGrid size="dock" onPress={handleMoodTap} onLongPress={modals.handleLongPress} />
-                    )}
-                  </ScrollView>
-                </>
-              )}
-            </View>
+            {!calm && <ScreenBackgroundAccent density="compact" />}
+            {calm ? (
+              <CalmCheckIn
+                scrollRef={scrollRef}
+                refreshControl={refreshControl}
+                header={<HomeHeader />}
+                bottomPadding={dockBottomPadding}
+                fieldConfig={quickFields}
+                emotionOptions={entrySettings.emotionOptions}
+                contextOptions={entrySettings.contextOptions}
+                contextWithOptions={entrySettings.contextWithOptions}
+                contextDoingOptions={entrySettings.contextDoingOptions}
+                onKeep={(values, onKept) => handleMoodTap(values.mood, values, onKept)}
+              >
+                {todaySummary}
+              </CalmCheckIn>
+            ) : (
+              <>
+                <ScrollView
+                  ref={scrollRef}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ padding: CONTENT_HORIZONTAL_PADDING, gap: 18 }}
+                  refreshControl={refreshControl}
+                >
+                  <HomeHeader />
+                  {todaySummary}
+                </ScrollView>
+                <View
+                  style={{
+                    // The Detailed list always fills its cap, so a lower cap leaves room for today's entries.
+                    // The check-in steps need the room for the feelings map; the screen above still scrolls.
+                    maxHeight:
+                      keyboardOverlap > 0 ? "100%" : entrySettings.showDetailedLabels ? "50%" : checkInDock ? "85%" : "65%",
+                    flexShrink: 1,
+                    backgroundColor: get("surface"),
+                    borderTopLeftRadius: 24,
+                    borderTopRightRadius: 24,
+                    borderTopWidth: 1,
+                    borderColor: get("border"),
+                    paddingTop: 14,
+                    paddingBottom: dockBottomPadding,
+                  }}
+                >
+                  {checkInDock ? (
+                    <CheckInDock
+                      fieldConfig={quickFields}
+                      emotionOptions={entrySettings.emotionOptions}
+                      contextOptions={entrySettings.contextOptions}
+                      contextWithOptions={entrySettings.contextWithOptions}
+                      contextDoingOptions={entrySettings.contextDoingOptions}
+                      lastEntry={lastEntry}
+                      hand={entrySettings.checkInHand}
+                      onKeep={(values, onKept) => handleMoodTap(values.mood, values, onKept)}
+                    />
+                  ) : (
+                    <>
+                      <Text accessibilityRole="header" style={[typography.titleMd, { color: get("text"), fontSize: 18, lineHeight: 24, marginHorizontal: 20, marginBottom: 10 }]}>
+                        How is it now?
+                      </Text>
+                      <ScrollView
+                        style={{ flexGrow: 0, flexShrink: 1 }}
+                        contentContainerStyle={{ paddingHorizontal: 12 }}
+                        showsVerticalScrollIndicator
+                        scrollIndicatorInsets={{ right: 0 }}
+                      >
+                        {entrySettings.showDetailedLabels ? (
+                          <DetailedMoodButtonSelector onMoodPress={handleMoodTap} onLongPress={modals.handleLongPress} />
+                        ) : (
+                          <WeatherMoodGrid size="dock" onPress={handleMoodTap} onLongPress={modals.handleLongPress} />
+                        )}
+                      </ScrollView>
+                    </>
+                  )}
+                </View>
+              </>
+            )}
           </KeyboardAvoidingView>
         </SafeAreaView>
       </GestureHandlerRootView>
