@@ -126,6 +126,7 @@ it("offers five weather shortcuts and saves a mood alone without a second step",
   for (const mood of [1, 2, 4, 6, 8]) expect(moodButton(mood)).toBeDefined();
   await chooseMood(4);
   expect(moodButton(4).props.accessibilityState.selected).toBe(true);
+  expect(moodButton(8).props.accessibilityLabel).toContain("Rough (Overwhelmed)");
   expect(host("ContextLines")).toBeUndefined();
   expect(byTestId("check-in-note-trigger")).toBeUndefined();
   await press("Save check-in");

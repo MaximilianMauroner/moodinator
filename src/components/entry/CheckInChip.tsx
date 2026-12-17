@@ -5,7 +5,7 @@ import { typography } from "@/constants/typography";
 
 type Props = {
   label: string;
-  pill?: boolean;
+  tile?: boolean;
   selected?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -13,7 +13,7 @@ type Props = {
 
 export function CheckInChip({
   label,
-  pill = false,
+  tile = false,
   selected = false,
   disabled = false,
   onPress,
@@ -26,20 +26,20 @@ export function CheckInChip({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
-      className={pill ? "items-center justify-center rounded-full px-2" : "justify-center rounded-xl px-3"}
+      className={tile ? "items-center justify-center px-2 active:opacity-70" : "justify-center rounded-xl px-3"}
       style={{
         minHeight: 44,
-        ...(pill && { flexGrow: 1, flexBasis: "30%" as const }),
-        borderWidth: 1,
+        ...(tile && { borderRadius: 14, flexGrow: 1, flexBasis: "30%" as const }),
+        borderWidth: tile ? 0 : 1,
         borderColor: get(selected ? "primary" : "border"),
-        backgroundColor: get(pill ? (selected ? "primary" : "surface") : (selected ? "primaryBg" : "surfaceAlt")),
+        backgroundColor: get(tile ? (selected ? "primary" : "primaryBg") : (selected ? "primaryBg" : "surfaceAlt")),
         opacity: disabled ? 0.35 : 1,
       }}
     >
       <Text
         style={[
           typography.bodySm,
-          { color: get(pill && selected ? "onPrimary" : "text"), textAlign: "center", fontWeight: selected ? "700" : "400" },
+          { color: get(tile && selected ? "onPrimary" : "text"), textAlign: "center", fontWeight: selected ? "700" : "400" },
         ]}
       >
         {label}

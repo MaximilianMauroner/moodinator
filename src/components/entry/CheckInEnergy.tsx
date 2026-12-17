@@ -4,6 +4,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
+import { CheckInSection } from "./CheckInSection";
 import { ENERGY_LABELS } from "./EnergySlider";
 
 type Props = {
@@ -14,7 +15,7 @@ type Props = {
 const levels = Object.entries(ENERGY_LABELS);
 
 export function CheckInEnergy({ value, onChange }: Props) {
-  const { get } = useThemeColors();
+  const { get, isDark } = useThemeColors();
   const width = useRef(0);
   const caption = [typography.bodySm, { color: get("textMuted") }];
   const select = (level: number | null) => {
@@ -35,35 +36,37 @@ export function CheckInEnergy({ value, onChange }: Props) {
     });
 
   return (
-    <View className="mt-2">
-      <View className="flex-row items-center justify-between min-h-11">
-        <Text style={[typography.bodyMd, { color: get("text"), fontWeight: "600" }]}>Energy</Text>
-        {value === null ? (
-          <Text style={caption}>Optional</Text>
-        ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear energy level"
-            testID="energy-clear" className="min-h-11 justify-center" onPress={() => select(null)}>
-            <Text style={[typography.bodySm, { color: get("primary"), fontWeight: "600" }]}>Clear energy</Text>
-          </Pressable>
-        )}
-      </View>
+    <View>
+      <CheckInSection
+        title="Energy"
+        value={value === null ? undefined : `${ENERGY_LABELS[value]} · ${value}/10`}
+        action={value === null ? "Optional" : "Clear energy level"}
+        clear
+        actionTestID="energy-clear"
+        onPress={value === null ? undefined : () => select(null)}
+      />
       <GestureDetector gesture={pan}>
         <View className="flex-row" testID="check-in-energy-track"
           onLayout={(event) => { width.current = event.nativeEvent.layout.width; }}>
           {levels.map(([key, label]) => {
             const level = Number(key);
             const selected = value === level;
-            const size = selected ? 18 : 7;
+            const filled = value !== null && level <= value;
             return (
               <Pressable key={key} testID={`energy-level-${level}`} accessibilityRole="button"
                 accessibilityLabel={`Energy level ${level}: ${label}`} accessibilityState={{ selected }}
-                className="flex-1 min-h-11 items-center justify-center"
+                className="flex-1 items-center justify-end" style={{ minHeight: 44, paddingBottom: 5 }}
                 onPress={() => select(selected ? null : level)}>
-                <View style={{
-                  width: size, height: size, borderRadius: 10,
-                  backgroundColor: get(value !== null && level <= value ? "primary" : "textSubtle"),
-                  opacity: value !== null && level <= value ? 1 : 0.6,
-                }} />
+                <View pointerEvents="none" style={{
+                  width: "82%", height: 10 + level * 2.8, borderRadius: 7,
+                  backgroundColor: get(filled ? "primary" : "primaryMuted"),
+                  opacity: filled ? 1 : isDark ? 0.32 : 0.45,
+                  alignItems: "center", justifyContent: "center",
+                }}>
+                  {selected && (
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: get("onPrimary") }} />
+                  )}
+                </View>
               </Pressable>
             );
           })}
@@ -71,11 +74,6 @@ export function CheckInEnergy({ value, onChange }: Props) {
       </GestureDetector>
       <View className="flex-row justify-between flex-wrap gap-1">
         <Text style={caption}>Drained</Text>
-        {value !== null && (
-          <Text style={[typography.bodySm, { color: get("text"), fontWeight: "600" }]}>
-            {ENERGY_LABELS[value]} · {value}/10
-          </Text>
-        )}
         <Text style={caption}>Wired</Text>
       </View>
     </View>

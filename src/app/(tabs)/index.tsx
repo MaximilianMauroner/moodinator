@@ -135,6 +135,7 @@ function HomeScreenContent() {
   const quickFields = entrySettings.quickEntryFieldConfig;
   // The ring check-in needs energy; Detailed mode keeps the labelled buttons.
   const checkInDock = quickFields.energy && !entrySettings.showDetailedLabels;
+  const calm = checkInDock && !entrySettings.quickEntryPrefs.useRings;
   const offersDetailAfterKeep =
     quickFields.emotions || quickFields.context || quickFields.energy || quickFields.notes;
 
@@ -200,7 +201,7 @@ function HomeScreenContent() {
           onAction={today.reload}
         />
       ) : (
-        <TodayNow latest={latest} loaded={today.loaded} onOpen={modals.openDateModal} />
+        <TodayNow compact={calm} latest={latest} loaded={today.loaded} onOpen={modals.openDateModal} />
       )}
       <EarlierToday entries={earlier} onOpen={modals.openDateModal} onShowAll={showHistory} />
       {today.error && latest ? (
@@ -221,8 +222,8 @@ function HomeScreenContent() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaView className="flex-1 bg-paper-100 dark:bg-paper-900" edges={["top", "left", "right"]}>
           <KeyboardAvoidingView style={{ flex: 1, marginBottom: keyboardOverlap }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-            <ScreenBackgroundAccent density="compact" />
-            {checkInDock && !entrySettings.quickEntryPrefs.useRings ? (
+            {!calm && <ScreenBackgroundAccent density="compact" />}
+            {calm ? (
               <CalmCheckIn
                 scrollRef={scrollRef}
                 refreshControl={refreshControl}

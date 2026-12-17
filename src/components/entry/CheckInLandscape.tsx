@@ -13,14 +13,14 @@ const trees = Array.from({ length: 92 }, (_, i) => {
 }).join("");
 
 export function CheckInLandscape({ mood }: { mood: number | null }) {
-  const { get } = useThemeColors();
+  const { get, isDark } = useThemeColors();
   const cloud = (mood ?? 3) / 10;
   return (
     <View style={{ backgroundColor: get("primaryBg"), minHeight: 126, padding: 18, paddingBottom: 48 }}>
       <View pointerEvents="none" style={{ position: "absolute", inset: 0 }} aria-hidden>
         <Svg width="100%" height="100%" viewBox="0 0 400 140" preserveAspectRatio="none">
-          <Circle cx="320" cy={41 + cloud * 34} r="40" fill={get("surface")} opacity={0.55} />
-          <Circle cx="320" cy={41 + cloud * 34} r="27" fill={get("surface")} />
+          <Circle cx="320" cy={41 + cloud * 34} r="40" fill={get(isDark ? "primary" : "surface")} opacity={isDark ? 0.1 : 0.55} />
+          <Circle cx="320" cy={41 + cloud * 34} r="27" fill={get(isDark ? "primary" : "surface")} />
           <Path fill={get("primaryMuted")} opacity={cloud * 0.65}
             d="M225 72q8-11 24-9 12-20 33-4 16-3 27 13ZM304 48q8-11 24-9 12-20 33-4 16-3 27 13Z" />
           <Path fill={get("primary")} opacity={0.16 + cloud * 0.12}
@@ -29,7 +29,7 @@ export function CheckInLandscape({ mood }: { mood: number | null }) {
             d="M0 95Q52 92 111 112T261 106Q333 69 400 79V140H0Z" />
           <Path fill={get("primary")} opacity={0.52}
             d="M0 114Q67 96 157 116T320 112L400 94V140H0Z" />
-          <Path fill={get("primary")} opacity={0.8}
+          <Path fill={get("primary")} opacity={isDark ? 0.5 : 0.8}
             d={trees + "M0 119Q94 118 129 136L260 136Q300 115 400 121V140H0Z"} />
           <Path fill={get("surface")} d="M0 128Q95 144 185 131T400 132V140H0Z" />
         </Svg>

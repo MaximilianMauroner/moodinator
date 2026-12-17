@@ -11,13 +11,13 @@ name: Isolated Android entry lifecycle
 - tapOn: "Notes"
 - back
 - back
-- assertVisible: "Pick your weather"
+- assertVisible: "Mood"
 - tapOn: "Adjust mood"
 - assertVisible: "Mood Rating 0 of 10, Elated. Lower numbers are better."
 - assertVisible: "Mood Rating 10 of 10, Emergency. Lower numbers are better."
 - tapOn: "Mood Rating 5 of 10, Neutral. Lower numbers are better."
 - tapOn: "Clear"
-- assertVisible: "Pick your weather"
+- assertVisible: "Mood"
 - tapOn: "Adjust mood"
 - tapOn: "Mood Rating 5 of 10, Neutral. Lower numbers are better."
 - tapOn: "All feelings"

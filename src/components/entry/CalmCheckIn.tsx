@@ -6,7 +6,7 @@ import type { Emotion } from "@db/types";
 import { useThemeColors } from "@/constants/colors";
 import { getMoodButtonLabel } from "@/constants/accessibility";
 import { getMoodRatingLabel } from "@/constants/moodScaleInterpretation";
-import { getMoodWeatherIcon } from "@/constants/moodWeather";
+import { CheckInSection } from "./CheckInSection";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
 import { buildMoodEntrySubmitValues, type MoodEntryFieldConfig, type MoodEntryFormValues } from "./moodEntryDraft";
@@ -31,7 +31,13 @@ type Props = {
   bottomPadding?: number;
 };
 
-const shortcuts = [1, 2, 4, 6, 8];
+const shortcuts = [
+  { level: 1, label: "Happy", icon: "sunny-outline" },
+  { level: 2, label: "Good", icon: "partly-sunny-outline" },
+  { level: 4, label: "Okay", icon: "cloud-outline" },
+  { level: 6, label: "Low", icon: "rainy-outline" },
+  { level: 8, label: "Rough", icon: "thunderstorm-outline" },
+] as const;
 
 export function CalmCheckIn({
   fieldConfig, emotionOptions, contextOptions, contextWithOptions, contextDoingOptions, onKeep,
@@ -80,38 +86,35 @@ export function CalmCheckIn({
         accessibilityElementsHidden={!!activeSheet}
         importantForAccessibility={activeSheet ? "no-hide-descendants" : "auto"}>
         <ScrollView ref={scrollRef} refreshControl={refreshControl}
-          contentContainerStyle={{ padding: 16, gap: 16 }}>
+          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 12 }}>
           {header}
           <View style={{ backgroundColor: get("surface"), borderRadius: 26, overflow: "hidden" }}>
             <CheckInLandscape mood={mood} />
-            <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-              <View className="flex-row items-center justify-between gap-2">
-                <Text accessibilityLiveRegion="polite" style={[typography.titleMd, { fontSize: 20, color: get("text"), flex: 1 }]}>
-                  {mood === null ? "Pick your weather" : `${getMoodRatingLabel(mood)} · ${mood}/10`}
-                </Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Adjust mood"
-                  accessibilityHint="Choose from all eleven mood levels"
-                  className="min-h-12 justify-center" onPress={() => dispatch({ type: "sheet", sheet: "mood" })}>
-                  <Text style={link}>Adjust mood</Text>
-                </Pressable>
-              </View>
-              <View className="flex-row gap-1">
-                {shortcuts.map((level) => {
+            <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
+              <CheckInSection
+                title="Mood"
+                value={mood === null ? undefined : `${getMoodRatingLabel(mood)} · ${mood}/10`}
+                action="Adjust mood"
+                hint="Choose from all eleven mood levels"
+                onPress={() => dispatch({ type: "sheet", sheet: "mood" })}
+              />
+              <View className="flex-row gap-1.5">
+                {shortcuts.map(({ level, label, icon }) => {
                   const selected = mood === level;
-                  const label = getMoodRatingLabel(level);
+                  const rating = getMoodRatingLabel(level);
                   const color = get(selected ? "onPrimary" : "text");
                   return (
                     <Pressable key={level} accessibilityRole="button" accessibilityState={{ selected }}
-                      accessibilityLabel={getMoodButtonLabel(level, label)}
+                      accessibilityLabel={getMoodButtonLabel(level, label === rating ? label : `${label} (${rating})`)}
                       onPress={() => {
                         haptics.tick();
                         dispatch({ type: "mood", mood: level });
                       }}
-                      className="flex-1 items-center justify-center rounded-2xl gap-1 py-2"
-                      style={{ minHeight: 76, backgroundColor: get(selected ? "primary" : "primaryBg") }}>
-                      <Ionicons name={getMoodWeatherIcon(level)} size={27} color={color} />
+                      className="flex-1 items-center justify-center gap-1 py-2 active:opacity-70"
+                      style={{ minHeight: 72, borderRadius: 14, backgroundColor: get(selected ? "primary" : "primaryBg") }}>
+                      <Ionicons name={icon} size={26} color={get(selected ? "onPrimary" : "primary")} />
                       <Text style={{ color, fontSize: 12, textAlign: "center", fontWeight: "500" }}>
-                        {level === 1 ? "Happy" : level === 8 ? "Rough" : label}
+                        {label}
                       </Text>
                     </Pressable>
                   );
@@ -122,18 +125,13 @@ export function CalmCheckIn({
               )}
               {fieldConfig.emotions && (
                 <>
-                  <View className="flex-row items-center justify-between mt-2">
-                    <Text style={heading}>Feelings</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="All feelings" className="min-h-11 justify-center"
-                      onPress={() => dispatch({ type: "sheet", sheet: "feelings" })}>
-                      <Text style={link}>All feelings</Text>
-                    </Pressable>
-                  </View>
+                  <CheckInSection title="Feelings" action="All feelings"
+                    onPress={() => dispatch({ type: "sheet", sheet: "feelings" })} />
                   <View className="flex-row flex-wrap gap-1.5">
                     {feelings.map((emotion) => {
                       const selected = emotions.some((other) => other.name === emotion.name);
                       return (
-                        <CheckInChip pill key={emotion.name} label={emotion.name} selected={selected}
+                        <CheckInChip tile key={emotion.name} label={emotion.name} selected={selected}
                           disabled={!selected && emotions.length >= MAX_CHECK_IN_FEELINGS}
                           onPress={() => {
                             haptics.tick();
@@ -148,10 +146,10 @@ export function CalmCheckIn({
               )}
               {(fieldConfig.context || fieldConfig.notes) && (
                 <Pressable accessibilityRole="button" accessibilityLabel={details ? "Hide details" : "Add details"}
-                  accessibilityState={{ expanded: details }} className="flex-row gap-2 items-center min-h-12"
+                  accessibilityState={{ expanded: details }} className="flex-row justify-between items-center mt-3" style={{ minHeight: 48, borderTopWidth: 1, borderTopColor: get("borderSubtle") }}
                   onPress={() => dispatch({ type: "details" })}>
-                  <Ionicons name={details ? "remove" : "add"} color={get("primary")} size={20} />
                   <Text style={link}>{details ? "Hide details" : "Add details"}</Text>
+                  <Ionicons name={details ? "chevron-up" : "chevron-down"} color={get("primary")} size={17} />
                 </Pressable>
               )}
               {details && fieldConfig.context && (
@@ -174,16 +172,17 @@ export function CalmCheckIn({
           </View>
           {children}
         </ScrollView>
-        <View className="flex-row items-center gap-3 px-5 pt-2" style={{ backgroundColor: get("surface"), paddingBottom: bottomPadding }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear" className="min-h-12 min-w-12 justify-center"
+        <View className="flex-row items-center gap-2 px-4 pt-2" style={{ backgroundColor: get("background"), paddingBottom: bottomPadding }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear" className="items-center justify-center" style={{ minHeight: 52, minWidth: 70, borderRadius: 16, backgroundColor: get("surfaceAlt") }}
             disabled={!hasDraft || saving} accessibilityState={{ disabled: !hasDraft || saving }}
             onPress={() => dispatch({ type: "clear" })}>
             <Text style={[link, { color: get(hasDraft ? "primary" : "textSubtle") }]}>Clear</Text>
           </Pressable>
           <Pressable testID="check-in-keep" accessibilityRole="button" accessibilityLabel="Save check-in"
             disabled={saving || mood === null} accessibilityState={{ disabled: saving || mood === null }}
-            onPress={keep} className="flex-1 min-h-14 items-center justify-center rounded-2xl"
-            style={{ backgroundColor: get(mood === null ? "primaryBg" : "primary") }}>
+            onPress={keep} className="flex-1 flex-row gap-2 items-center justify-center rounded-2xl"
+            style={{ minHeight: 52, backgroundColor: get(mood === null ? "primaryBg" : "primary") }}>
+            <Ionicons name="checkmark" size={19} color={get(mood === null ? "textMuted" : "onPrimary")} />
             <Text style={[heading, { color: get(mood === null ? "textMuted" : "onPrimary") }]}>
               {saving ? "Saving…" : "Save check-in"}
             </Text>
