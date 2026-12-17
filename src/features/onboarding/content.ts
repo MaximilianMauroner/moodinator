@@ -22,7 +22,7 @@ export const onboardingPages: OnboardingPage[] = [
     id: "track",
     title: "Track Your Mood",
     subtitle: "Simple and intuitive",
-    description: "Choose your mood, then add optional feelings, energy, and context directly in the lower tray. Notes stay separate and optional when turned on. Tap Keep to save. Tile modes also offer detailed entry with a long press. Mood 0 is best and 10 means you need the most support.",
+    description: "Pick your weather or use Adjust mood for all 11 levels. Add energy, feelings or details if you like, then tap Save check-in. Mood 0 is best and 10 means you need the most support.",
     icon: "heart",
     accentColor: "#A84335",
     accentColorDark: "#F5A899",

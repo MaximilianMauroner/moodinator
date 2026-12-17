@@ -212,16 +212,23 @@ async function captureMatrixScreens(serial, outputDirectory, stateName, fixtureC
   };
   // verifyFabricatedFixture leaves History selected; return to Today first.
   await waitForNodeAndTap(serial, { contentDescription: "Today tab, log your mood" });
-  await waitForNode(serial, { testId: "check-in-mood-ring" }, { timeoutMs: 15000 });
-  await waitForNode(serial, { testId: "check-in-energy-ring" });
+  await waitForNode(serial, { text: "Pick your weather" }, { timeoutMs: 15000 });
+  await waitForNode(serial, { contentDescription: "Mood Rating 8 of 10, Overwhelmed. Lower numbers are better." });
   capture("today");
-  await waitForNodeAndTap(serial, { testId: "check-in-next" });
-  await waitForNode(serial, { text: "Choose feelings" });
+  await waitForNodeAndTap(serial, { contentDescription: "Mood Rating 6 of 10, Low. Lower numbers are better." });
+  await waitForNode(serial, { text: "Feelings" });
   capture("today-feelings");
-  await waitForNodeAndTap(serial, { testId: "check-in-next" });
-  await waitForNode(serial, { text: "Add context" });
+  await waitForNodeAndTap(serial, { contentDescription: "Tired" });
+  await waitForNodeAndTap(serial, { contentDescription: "All feelings" });
+  await waitForNode(serial, { text: "All feelings" });
+  capture("today-all-feelings");
+  await waitForNodeAndTap(serial, { contentDescription: "Done with feelings" });
+  await waitForNode(serial, { testId: "check-in-keep" });
   capture("today-draft");
-  await waitForNodeAndTap(serial, { contentDescription: "Clear check-in" });
+  await waitForNodeAndTap(serial, { testId: "energy-level-1" });
+  await waitForNode(serial, { text: "Very low · 1/10" });
+  capture("today-details");
+  await waitForNodeAndTap(serial, { contentDescription: "Clear" });
   await waitForNodeAndTap(serial, { contentDescription: "History tab, view past days and months" });
   await waitForNode(serial, { testId: "history-count" }, { timeoutMs: 15000 });
   // The forecast reads its own range; wait until it has loaded.

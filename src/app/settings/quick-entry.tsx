@@ -55,9 +55,22 @@ export default function QuickEntrySettingsScreen() {
             </Text>
           </View>
           <Text className="text-xs text-paper-700 dark:text-sand-400">
-            With Energy on and detailed labels off, choose a mood, then optional feelings, energy, and context directly in the lower tray. Notes stay separate and optional. Keep saves your draft. Clear saves nothing. In tile modes, a tap opens the enabled fields and Done saves. With all fields off, a tap saves at once. Severe ratings save before support. Long-press is available in tile modes for detailed entry.
+            {quickEntryPrefs.useRings
+              ? "With Energy on and Detailed Labels off, set the rings and continue through your enabled fields. Tap Keep to save."
+              : "Pick a weather symbol or use Adjust mood for all 11 levels. Add details shows enabled context and notes. Tap Save check-in when ready."} In tile modes, tap to open enabled fields or long-press for detailed entry. With all fields off, a tap saves immediately.
           </Text>
         </View>
+
+        <SettingsSection title="Check-in style">
+          <ToggleRow
+            title="Use rings and feelings map"
+            description="Switch from weather shortcuts to the step-by-step check-in when Energy is on and Detailed Labels is off."
+            value={quickEntryPrefs.useRings === true}
+            onChange={(v) => handleToggle("useRings", v)}
+            icon="radio-button-on-outline"
+            isLast
+          />
+        </SettingsSection>
 
         <SettingsSection title="Fields to show">
           <ToggleRow

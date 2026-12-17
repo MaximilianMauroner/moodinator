@@ -222,6 +222,7 @@ export type QuickEntryPrefs = {
     showContext: boolean;
     showEnergy: boolean;
     showNotes: boolean;
+    useRings?: boolean;
 };
 
 export type HistoryCardStyle = "minimal" | "compact";

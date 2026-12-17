@@ -5,6 +5,7 @@ import { typography } from "@/constants/typography";
 
 type Props = {
   label: string;
+  pill?: boolean;
   selected?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -12,6 +13,7 @@ type Props = {
 
 export function CheckInChip({
   label,
+  pill = false,
   selected = false,
   disabled = false,
   onPress,
@@ -24,19 +26,20 @@ export function CheckInChip({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected, disabled }}
-      className="justify-center rounded-xl px-3"
+      className={pill ? "items-center justify-center rounded-full px-2" : "justify-center rounded-xl px-3"}
       style={{
         minHeight: 44,
+        ...(pill && { flexGrow: 1, flexBasis: "30%" as const }),
         borderWidth: 1,
         borderColor: get(selected ? "primary" : "border"),
-        backgroundColor: get(selected ? "primaryBg" : "surfaceAlt"),
+        backgroundColor: get(pill ? (selected ? "primary" : "surface") : (selected ? "primaryBg" : "surfaceAlt")),
         opacity: disabled ? 0.35 : 1,
       }}
     >
       <Text
         style={[
           typography.bodySm,
-          { color: get("text"), fontWeight: selected ? "700" : "400" },
+          { color: get(pill && selected ? "onPrimary" : "text"), textAlign: "center", fontWeight: selected ? "700" : "400" },
         ]}
       >
         {label}
