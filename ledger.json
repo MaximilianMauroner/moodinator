@@ -1,14 +1,14 @@
 {
   "lastReserved": {
-    "version": "0.1.31",
-    "versionCode": 66
+    "version": "0.1.32",
+    "versionCode": 67
   },
   "latest": {
     "version": "0.1.31",
     "versionCode": 66,
     "sha": "107a69a565dde9c0d7529356bf6ac19553ac997d"
   },
-  "lastAttemptDay": "2026-12-11",
+  "lastAttemptDay": "2026-12-17",
   "attempts": {
     "e1c526f558589af3cf93df57b12fc084a79a63b1": {
       "version": "0.1.5",
@@ -224,7 +224,15 @@
       "day": "2026-12-11",
       "status": "succeeded",
       "id": "860f659b-6e24-4444-8fb3-92d8a041178e"
+    },
+    "8a791d1125f776433ce1fe8237951bc541b93bf0": {
+      "version": "0.1.32",
+      "versionCode": 67,
+      "sha": "8a791d1125f776433ce1fe8237951bc541b93bf0",
+      "day": "2026-12-17",
+      "status": "running",
+      "id": "7a1945d3-dd12-48a2-8fde-ab5e3bc63190"
     }
   },
-  "active": null
+  "active": "7a1945d3-dd12-48a2-8fde-ab5e3bc63190"
 }
