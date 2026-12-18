@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import type { Emotion } from "@db/types";
+import type { ContextLine } from "../../domain/contextPhrases";
 
 // detailedFieldConfig never changes — all fields are always shown in
 // detailed mode. Module-level constant avoids re-creating it each render.
@@ -58,20 +59,27 @@ export function useEntrySettings() {
         []
     );
 
+    /** Adds a tag to one context line's options; "at" is the Where list. */
     const createContextOption = useCallback(
-        async (name: string): Promise<EntryPresetCreateResult<string> | null> => {
+        async (name: string, line: ContextLine = "at"): Promise<EntryPresetCreateResult<string> | null> => {
             const trimmed = name.trim();
             if (!trimmed) return null;
 
             const settings = useSettingsStore.getState();
-            const existing = settings.contexts.find(
+            const [current, save] =
+                line === "at"
+                    ? [settings.contexts, settings.setContexts]
+                    : line === "with"
+                      ? [settings.contextWithOptions, settings.setContextWithOptions]
+                      : [settings.contextDoingOptions, settings.setContextDoingOptions];
+            const existing = current.find(
                 (context) => normalizePresetKey(context) === normalizePresetKey(trimmed)
             );
             if (existing) {
                 return { value: existing, created: false };
             }
 
-            await settings.setContexts([...settings.contexts, trimmed]);
+            await save([...current, trimmed]);
             return { value: trimmed, created: true };
         },
         []
