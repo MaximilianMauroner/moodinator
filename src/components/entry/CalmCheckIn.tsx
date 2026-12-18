@@ -12,7 +12,8 @@ import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
 import { buildMoodEntrySubmitValues, type MoodEntryFieldConfig, type MoodEntryFormValues } from "./moodEntryDraft";
 import { checkInReducer, EMPTY_CHECK_IN, MAX_CHECK_IN_FEELINGS, visibleCheckInFeelings } from "./calmCheckInDraft";
-import { ContextSentenceLines } from "./ContextSentenceLines";
+import { CheckInContextChips } from "./CheckInContextChips";
+import type { ContextLine } from "../../../domain/contextPhrases";
 import { CheckInChip } from "./CheckInChip";
 import { CheckInDetailSheet } from "./CheckInDetailSheet";
 import { CheckInLandscape } from "./CheckInLandscape";
@@ -25,6 +26,8 @@ type Props = {
   contextWithOptions: string[];
   contextDoingOptions: string[];
   onKeep: (values: MoodEntryFormValues, onKept: () => void) => Promise<void>;
+  /** Saves a new context option for a line; resolves to the stored tag. */
+  onAddContext?: (line: ContextLine, name: string) => Promise<string | null>;
   header?: React.ReactNode;
   children?: React.ReactNode;
   scrollRef?: React.Ref<ScrollView>;
@@ -41,7 +44,7 @@ const shortcuts = [
 ] as const;
 
 export function CalmCheckIn({
-  fieldConfig, emotionOptions, contextOptions, contextWithOptions, contextDoingOptions, onKeep,
+  fieldConfig, emotionOptions, contextOptions, contextWithOptions, contextDoingOptions, onKeep, onAddContext,
   header, children, scrollRef, refreshControl, bottomPadding = 12,
 }: Props) {
   const { get } = useThemeColors();
@@ -154,10 +157,11 @@ export function CalmCheckIn({
                 </Pressable>
               )}
               {details && fieldConfig.context && (
-                <ContextSentenceLines
+                <CheckInContextChips
                   options={{ at: contextOptions, with: contextWithOptions, doing: contextDoingOptions }}
                   values={{ at: contextTags[0] ?? null, with: draft.contextWith ?? null, doing: draft.contextDoing ?? null }}
                   onChange={(line, value) => dispatch({ type: "context", line, value })}
+                  onAdd={onAddContext}
                 />
               )}
               {details && fieldConfig.notes && (

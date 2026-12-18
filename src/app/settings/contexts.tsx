@@ -1,6 +1,12 @@
 import React, { useCallback, useMemo, useState } from "react";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { DEFAULT_CONTEXTS } from "@/lib/entrySettings";
+import {
+  DEFAULT_CONTEXT_DOING,
+  DEFAULT_CONTEXT_WITH,
+  DEFAULT_CONTEXTS,
+} from "@/lib/entrySettings";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import type { ContextLine } from "../../../domain/contextPhrases";
 import {
   createPresetListModel,
   normalizePresetKey,
@@ -30,10 +36,51 @@ import {
 } from "@/features/settings/presets/PresetListPrimitives";
 import { getThemedColor } from "@/constants/colors";
 
+/** Each check-in context line keeps its own list of tags. */
+const LINES = [
+  { id: "at", label: "Where", icon: "location-outline" },
+  { id: "with", label: "With", icon: "people-outline" },
+  { id: "doing", label: "Doing", icon: "walk-outline" },
+] as const;
+
+const LINE_COPY: Record<ContextLine, { builtIn: string; custom: string; empty: string; tip: string }> = {
+  at: {
+    builtIn: "Core places and settings",
+    custom: "Your own places",
+    empty: "No custom places yet",
+    tip: "Use Where for places and settings you want to compare over time.",
+  },
+  with: {
+    builtIn: "Common company",
+    custom: "Your own people and groups",
+    empty: "No custom people yet",
+    tip: "Use With for the people around you, so you can see who lifts your mood.",
+  },
+  doing: {
+    builtIn: "Common activities",
+    custom: "Your own activities and routines",
+    empty: "No custom activities yet",
+    tip: "Use Doing for activities and routines you want to compare over time.",
+  },
+};
+
+const LINE_DEFAULTS: Record<ContextLine, string[]> = {
+  at: DEFAULT_CONTEXTS,
+  with: DEFAULT_CONTEXT_WITH,
+  doing: DEFAULT_CONTEXT_DOING,
+};
+
 export default function ContextsSettingsScreen() {
   const isDark = useColorScheme() === "dark";
-  const contexts = useSettingsStore((state) => state.contexts);
-  const setContexts = useSettingsStore((state) => state.setContexts);
+  const [line, setLine] = useState<ContextLine>("at");
+  const contexts = useSettingsStore((state) =>
+    line === "at" ? state.contexts : line === "with" ? state.contextWithOptions : state.contextDoingOptions
+  );
+  const setContexts = useSettingsStore((state) =>
+    line === "at" ? state.setContexts : line === "with" ? state.setContextWithOptions : state.setContextDoingOptions
+  );
+  const defaults = LINE_DEFAULTS[line];
+  const copy = LINE_COPY[line];
 
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
   const [contextPendingRemoval, setContextPendingRemoval] = useState<string | null>(
@@ -45,10 +92,10 @@ export default function ContextsSettingsScreen() {
     () =>
       createPresetListModel({
         values: contexts,
-        defaults: DEFAULT_CONTEXTS,
+        defaults,
         getLabel: (context) => context,
       }),
-    [contexts]
+    [contexts, defaults]
   );
 
   const counts = presetModel.counts;
@@ -68,14 +115,14 @@ export default function ContextsSettingsScreen() {
   const handleToggleDefaultContext = useCallback(
     async (name: string) => {
       haptics.tick();
-      const defaultContext = DEFAULT_CONTEXTS.find(
+      const defaultContext = defaults.find(
         (context) => normalizePresetKey(context) === normalizePresetKey(name)
       );
 
       if (!defaultContext) return;
       await setContexts(presetModel.toggleDefault(defaultContext));
     },
-    [presetModel, setContexts]
+    [defaults, presetModel, setContexts]
   );
 
   const handleSelectAllDefaults = useCallback(async () => {
@@ -160,16 +207,27 @@ export default function ContextsSettingsScreen() {
         </>
       }
     >
+        <SegmentedControl
+          value={line}
+          items={LINES}
+          onChange={(next) => {
+            haptics.tick();
+            setLine(next);
+          }}
+          variant="primary"
+          padding={4}
+        />
         <Animated.View
           entering={FadeInDown.delay(100).duration(260)}
           style={presetListStyles.heroSection}
         >
-          <ContextHeroStats counts={counts} isDark={isDark} />
+          <ContextHeroStats counts={counts} presets={defaults.length} isDark={isDark} />
         </Animated.View>
 
         <Animated.View entering={FadeInDown.delay(220).duration(260)}>
           <DefaultContextsSection
             chips={defaultChips}
+            description={copy.builtIn}
             isDark={isDark}
             onToggle={handleToggleDefaultContext}
             onSelectAll={handleSelectAllDefaults}
@@ -180,6 +238,8 @@ export default function ContextsSettingsScreen() {
         <Animated.View entering={FadeInDown.delay(300).duration(260)}>
           <CustomContextsSection
             contexts={customContexts}
+            description={copy.custom}
+            emptyText={copy.empty}
             isDark={isDark}
             onAddNew={handleOpenAddModal}
             onRemove={handleRemoveContext}
@@ -189,13 +249,11 @@ export default function ContextsSettingsScreen() {
         <Animated.View
           entering={FadeInDown.delay(380).duration(260)}
         >
-          <PresetTipCard isDark={isDark}>
-            Use context tags for places, social settings, and recurring routines
-            you want to compare over time.
-          </PresetTipCard>
+          <PresetTipCard isDark={isDark}>{copy.tip}</PresetTipCard>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(440).duration(260)}>
+        {/* History sync reads the Where tags; With and Doing are not scanned. */}
+        {line === "at" && <Animated.View entering={FadeInDown.delay(440).duration(260)}>
           <PresetHistorySyncCard
             title="Add from History"
             description="Find logged context tags missing from this list"
@@ -205,7 +263,7 @@ export default function ContextsSettingsScreen() {
             loading={historySync.loading}
             onPress={historySync.addFromHistory}
           />
-        </Animated.View>
+        </Animated.View>}
     </PresetSettingsScreen>
   );
 }
@@ -234,9 +292,11 @@ function customContextTone(isDark: boolean): PresetTone {
 
 function ContextHeroStats({
   counts,
+  presets,
   isDark,
 }: {
   counts: { activeDefaults: number; customCount: number; total: number };
+  presets: number;
   isDark: boolean;
 }) {
   const builtInSegment = {
@@ -254,7 +314,7 @@ function ContextHeroStats({
     progressColor: isDark ? "#D4C4A0" : "#BDA77D",
   };
   const presetsSegment = {
-    count: DEFAULT_CONTEXTS.length,
+    count: presets,
     label: "Presets",
     color: getThemedColor("iconAccent", isDark),
     bgColor: isDark ? "rgba(91,138,91,0.15)" : "rgba(91,138,91,0.10)",
@@ -280,12 +340,14 @@ function ContextHeroStats({
 
 function DefaultContextsSection({
   chips,
+  description,
   isDark,
   onToggle,
   onSelectAll,
   onClearAll,
 }: {
   chips: { name: string; isActive: boolean }[];
+  description: string;
   isDark: boolean;
   onToggle: (name: string) => void;
   onSelectAll: () => void;
@@ -298,7 +360,7 @@ function DefaultContextsSection({
   return (
     <PresetSectionCard
       title="Built-In"
-      description="Core tags for common environments and routines"
+      description={description}
       icon="albums-outline"
       countLabel={`${activeCount}/${chips.length}`}
       progressPct={pct}
@@ -326,11 +388,15 @@ function DefaultContextsSection({
 
 function CustomContextsSection({
   contexts,
+  description,
+  emptyText,
   isDark,
   onAddNew,
   onRemove,
 }: {
   contexts: string[];
+  description: string;
+  emptyText: string;
   isDark: boolean;
   onAddNew: () => void;
   onRemove: (name: string) => void;
@@ -340,7 +406,7 @@ function CustomContextsSection({
   return (
     <PresetSectionCard
       title="Custom"
-      description="Personal tags for recurring places, people, and routines"
+      description={description}
       icon="sparkles-outline"
       countLabel={String(contexts.length)}
       isDark={isDark}
@@ -367,7 +433,7 @@ function CustomContextsSection({
 
       {contexts.length === 0 && (
         <PresetEmptyText isDark={isDark}>
-          No custom contexts yet
+          {emptyText}
         </PresetEmptyText>
       )}
     </PresetSectionCard>

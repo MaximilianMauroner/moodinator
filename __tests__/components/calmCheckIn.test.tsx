@@ -40,7 +40,7 @@ vi.mock("react-native-gesture-handler", () => ({
     }),
   },
 }));
-vi.mock("@/components/entry/ContextSentenceLines", () => ({ ContextSentenceLines: "ContextLines" }));
+vi.mock("@/components/entry/CheckInContextChips", () => ({ CheckInContextChips: "ContextLines" }));
 vi.mock("react-native-svg", () => ({ default: "Svg", Circle: "Circle", Path: "Path" }));
 vi.mock("expo-router", () => ({ useFocusEffect: React.useEffect }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tick: mocks.tick } }));

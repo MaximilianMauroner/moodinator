@@ -235,6 +235,9 @@ function HomeScreenContent() {
                 contextWithOptions={entrySettings.contextWithOptions}
                 contextDoingOptions={entrySettings.contextDoingOptions}
                 onKeep={(values, onKept) => handleMoodTap(values.mood, values, onKept)}
+                onAddContext={async (line, name) =>
+                  (await entrySettings.createContextOption(name, line))?.value ?? null
+                }
               >
                 {todaySummary}
               </CalmCheckIn>
