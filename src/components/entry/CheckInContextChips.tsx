@@ -22,6 +22,7 @@ type Props = {
 
 const TITLES: Record<ContextLine, string> = { at: "Where", with: "With", doing: "Doing" };
 const PLACEHOLDERS: Record<ContextLine, string> = { at: "e.g. Gym", with: "e.g. Kids", doing: "e.g. Reading" };
+const NOUNS: Record<ContextLine, string> = { at: "place", with: "person", doing: "activity" };
 export const MAX_CONTEXT_OPTION_LENGTH = 30;
 
 /** Context in Today's check-in: one row of chips per line, one choice each. */
@@ -38,7 +39,15 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
     const name = text.trim();
     stopAdding();
     if (!name || !onAdd) return;
-    const value = await onAdd(line, name);
+    let value: string | null;
+    try {
+      value = await onAdd(line, name);
+    } catch {
+      // Keep what was typed, so a failed save can be retried.
+      setAdding(line);
+      setText(name);
+      return;
+    }
     if (value == null) return;
     haptics.tick();
     onChange(line, value);
@@ -68,7 +77,7 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
                 <TextInput
                   testID={`context-add-input-${line}`}
                   autoFocus
-                  accessibilityLabel={`New ${TITLES[line].toLowerCase()} option`}
+                  accessibilityLabel={`New ${NOUNS[line]}`}
                   value={text}
                   onChangeText={setText}
                   maxLength={MAX_CONTEXT_OPTION_LENGTH}
@@ -76,7 +85,7 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
                   placeholderTextColor={get("textSubtle")}
                   returnKeyType="done"
                   submitBehavior="blurAndSubmit"
-                  onSubmitEditing={() => submit(line)}
+                  onSubmitEditing={() => void submit(line)}
                   onBlur={stopAdding}
                   cursorColor={get("primary")}
                   style={[typography.bodySm, {
@@ -86,7 +95,7 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
                 />
               ) : (
                 <Pressable testID={`context-add-${line}`} accessibilityRole="button"
-                  accessibilityLabel={`Add a ${TITLES[line].toLowerCase()} option`}
+                  accessibilityLabel={line === "doing" ? "Add an activity" : `Add a ${NOUNS[line]}`}
                   onPress={() => {
                     setText("");
                     setAdding(line);

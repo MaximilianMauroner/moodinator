@@ -77,3 +77,14 @@ it("offers no Add chip without an add handler", async () => {
   await render();
   expect(renderer.root.findAll((node) => node.props.testID === "context-add-at")).toHaveLength(0);
 });
+
+it("keeps the typed name open for a retry when saving fails", async () => {
+  const onAdd = vi.fn(async () => { throw new Error("disk full"); });
+  const { onChange } = await render(undefined, onAdd);
+  const byId = (id: string) => renderer.root.find((node) => node.props.testID === id);
+  await act(async () => byId("context-add-doing").props.onPress());
+  await act(async () => byId("context-add-input-doing").props.onChangeText("Reading"));
+  await act(async () => byId("context-add-input-doing").props.onSubmitEditing());
+  expect(onChange).not.toHaveBeenCalled();
+  expect(byId("context-add-input-doing").props.value).toBe("Reading");
+});
