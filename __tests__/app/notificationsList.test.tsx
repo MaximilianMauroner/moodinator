@@ -2,7 +2,7 @@ import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getAllNotifications: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getAllNotifications: vi.fn(), focus: () => {} }));
 vi.mock("react-native", () => ({
   View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView",
   Switch: "Switch", ActivityIndicator: "ActivityIndicator", Linking: {},
@@ -13,7 +13,10 @@ vi.mock("expo-router", async () => {
   return {
     Link: ({ children }: { children: React.ReactNode }) => children,
     useRouter: () => ({ back: vi.fn() }),
-    useFocusEffect: (callback: () => void) => React.useEffect(callback, [callback]),
+    useFocusEffect: (callback: () => void) => React.useEffect(() => {
+      mocks.focus = callback;
+      callback();
+    }, [callback]),
   };
 });
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
@@ -46,14 +49,27 @@ beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 afterEach(async () => { await act(async () => renderer.unmount()); });
 
 describe("reminders list", () => {
-  it("shows an unreadable saved list as an error, not as an empty list that invites a new save", async () => {
+  it("warns before replacement and shows the new reminder when the list regains focus", async () => {
     mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
 
     await render();
 
     expect(texts()).toContain("Reminders unavailable");
     expect(texts()).not.toContain("No repeating reminders yet");
-    expect(addButton()).toHaveLength(0);
+    expect(texts()).toContain("Your saved reminders could not be read. Saving a new reminder will replace the entire list.");
+    expect(addButton()).toHaveLength(1);
+    expect(renderer.root.findByProps({ href: "/notifications/new" }).findByProps({
+      accessibilityLabel: "Add new reminder",
+    })).toBe(addButton()[0]);
+
+    mocks.getAllNotifications.mockResolvedValue({
+      kind: "ok",
+      notifications: [{ id: "new-id", title: "Morning", body: "Check in", hour: 9, minute: 0, enabled: true }],
+    });
+    await act(async () => mocks.focus());
+
+    expect(texts()).not.toContain("Reminders unavailable");
+    expect(texts()).toContain("Morning");
   });
 
   it("keeps the empty state and the add button for a readable empty list", async () => {

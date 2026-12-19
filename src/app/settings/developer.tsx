@@ -5,7 +5,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { moodService } from "@/services/moodService";
 import { resetDeveloperAppData } from "@/services/developerResetService";
-import { notificationService } from "@/services/notificationService";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import { useMoodsStore } from "@/shared/state/moodsStore";
 import { useOnboardingStore } from "@/features/onboarding";
@@ -64,13 +63,6 @@ export function DeveloperSettingsScreen() {
       invalidateMoods(); // A failed later seed batch can leave earlier writes committed.
     }
   }, [ensureFreshMoods, invalidateMoods]);
-
-  const handleTestNotification = useCallback(async () => {
-    const scheduled = await notificationService.scheduleTestNotification();
-    if (scheduled) {
-      Alert.alert("Scheduled", "Notification will appear in 2 seconds.");
-    }
-  }, []);
 
   const handleClearMoods = useCallback(() => {
     Alert.alert("Clear All Data", "Are you sure? This cannot be undone.", [
@@ -180,12 +172,6 @@ export function DeveloperSettingsScreen() {
                 subLabel="Generate test mood entries"
                 icon="flask-outline"
                 onPress={handleSeedMoods}
-              />
-              <SettingRow
-                label="Test Notification"
-                subLabel="Send a push notification in 2s"
-                icon="notifications-circle-outline"
-                onPress={handleTestNotification}
               />
               <SettingRow
                 label="Reset Onboarding"

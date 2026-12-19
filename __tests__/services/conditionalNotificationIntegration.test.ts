@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     scheduleNotificationAsync: vi.fn(),
     getLastNotificationResponseAsync: vi.fn(),
     cancelAllScheduledNotificationsAsync: vi.fn(),
-    SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date', TIME_INTERVAL: 'timeInterval' },
+    SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date' },
     IosAuthorizationStatus: { AUTHORIZED: 2, PROVISIONAL: 3, EPHEMERAL: 4 },
 }));
 const moods = vi.hoisted(() => ({ getInRange: vi.fn(), clearAll: vi.fn(), invalidate: vi.fn() }));
@@ -67,6 +67,25 @@ describe('conditional notification service integration', () => {
         await service.deleteNotification(daily.id);
         expect(requests.size).toBe(14);
         expect([...requests.values()].every((request) => request.content.data?.type === 'no-entry-reminder')).toBe(true);
+    });
+
+    it('keeps unreadable ordinary reminders through no-entry changes and replaces them on the next add', async () => {
+        const service = await load();
+        const previous = await service.addNotification({ ...ordinary, weekdays: [1, 7] });
+        const corrupt = '{"id":"broken"}';
+        await AsyncStorage.setItem('notificationsList', corrupt);
+
+        await service.saveNoEntryReminderSettings(choice);
+        expect(await AsyncStorage.getItem('notificationsList')).toBe(corrupt);
+        expect(previous.scheduledIds).toHaveLength(2);
+        for (const id of previous.scheduledIds!) expect(requests.has(id)).toBe(true);
+
+        const saved = await service.addNotification({ ...ordinary, hour: 20 });
+        expect(await service.getAllNotifications()).toEqual({ kind: 'ok', notifications: [saved] });
+        const scheduled = [...requests.values()];
+        expect(scheduled.filter((request) => request.content.data?.type === 'mood-reminder'))
+            .toEqual([expect.objectContaining({ identifier: saved.scheduledId })]);
+        expect(scheduled.filter((request) => request.content.data?.type === 'no-entry-reminder')).toHaveLength(14);
     });
 
     it('does not let ordinary cleanup cancel unchanged conditional requests', async () => {
@@ -214,7 +233,6 @@ describe('conditional notification service integration', () => {
         const reset = resetDeveloperAppData(async () => { enteredPin(); await pinWait; });
         await pinEntered;
         expect(requests.size).toBe(0);
-        expect(await service.scheduleTestNotification()).toBe(false);
         await expect(service.addNotification(ordinary)).rejects.toThrow('reset is in progress');
         await expect(service.saveNoEntryReminderSettings(choice)).rejects.toThrow('reset is in progress');
         await expect(service.saveAllNotifications([])).rejects.toThrow('reset is in progress');
@@ -225,7 +243,7 @@ describe('conditional notification service integration', () => {
         expect(moods.invalidate).toHaveBeenCalledOnce();
         expect(requests.size).toBe(0);
         expect(await AsyncStorage.getItem('noEntryReminderSettings')).toBeNull();
-        expect(await service.scheduleTestNotification()).toBe(true);
+        expect((await service.addNotification(ordinary)).scheduleStatus).toBe('scheduled');
     });
 
     it('excludes queued writers when reset starts and releases exclusion after reset failure', async () => {
@@ -236,7 +254,7 @@ describe('conditional notification service integration', () => {
         await expect(reset).rejects.toThrow('Reset failed');
         await queuedRejected;
         expect(requests.size).toBe(0);
-        expect(await service.scheduleTestNotification()).toBe(true);
+        expect((await service.addNotification(ordinary)).scheduleStatus).toBe('scheduled');
     });
 
 });

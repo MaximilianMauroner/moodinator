@@ -46,6 +46,8 @@ function runMaestro(serial, flowPath, {
   timeoutMs = DEFAULT_MAESTRO_TIMEOUT_MS,
   command = "maestro",
   spawnImpl = spawn,
+  stdoutStream = process.stdout,
+  stderrStream = process.stderr,
 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawnImpl(command, ["--device", serial, "test", flowPath], {
@@ -56,11 +58,11 @@ function runMaestro(serial, flowPath, {
     const stderr = [];
     child.stdout?.on("data", (chunk) => {
       stdout.push(Buffer.from(chunk));
-      process.stdout.write(chunk);
+      stdoutStream.write(chunk);
     });
     child.stderr?.on("data", (chunk) => {
       stderr.push(Buffer.from(chunk));
-      process.stderr.write(chunk);
+      stderrStream.write(chunk);
     });
     const maestroError = (message) => {
       const error = new Error(message);

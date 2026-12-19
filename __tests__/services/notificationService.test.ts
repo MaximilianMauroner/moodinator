@@ -17,7 +17,6 @@ const notificationMocks = vi.hoisted(() => ({
   SchedulableTriggerInputTypes: {
     DAILY: "daily",
     WEEKLY: "weekly",
-    TIME_INTERVAL: "timeInterval",
   },
   AndroidImportance: {
     MAX: "max",
@@ -128,11 +127,65 @@ describe("notificationService scheduling persistence", () => {
         expect(await service.getAllNotifications()).toEqual({ kind: "unreadable" });
       });
 
+      const draft = { title: "Morning", body: "Check in", hour: 8, minute: 0, enabled: true };
+
+      it.each([
+        { enabled: true, permission: "granted", status: "scheduled" },
+        { enabled: false, permission: "granted", status: "disabled" },
+        { enabled: true, permission: "denied", status: "permission-denied" },
+      ])("replaces the list only on save and removes orphan requests ($status)", async ({ enabled, permission, status }) => {
+        const service = await loadService();
+        notificationMocks.getPermissionsAsync.mockResolvedValue({ status: permission });
+        notificationMocks.requestPermissionsAsync.mockResolvedValue({ status: permission });
+        notificationMocks.getAllScheduledNotificationsAsync.mockResolvedValue([
+          { identifier: "custom", content: { data: { type: "mood-reminder" } } },
+          { identifier: "legacy", content: { title: "How are you feeling?" } },
+          { identifier: "conditional", content: { data: { type: "no-entry-reminder" } } },
+          { identifier: "other", content: {} },
+        ]);
+
+        const saved = await service.addNotification({ ...draft, enabled });
+
+        expect(saved).toMatchObject({ ...draft, enabled, scheduleStatus: status });
+        expect(notificationMocks.cancelScheduledNotificationAsync.mock.calls).toEqual([["custom"], ["legacy"]]);
+        expect(notificationMocks.cancelAllScheduledNotificationsAsync).not.toHaveBeenCalled();
+        expect(notificationMocks.scheduleNotificationAsync).toHaveBeenCalledTimes(status === "scheduled" ? 1 : 0);
+        expect(await service.getAllNotifications()).toEqual({ kind: "ok", notifications: [saved] });
+      });
+
+      it("does not start replacement for an invalid draft", async () => {
+        const service = await loadService();
+        await expect(service.addNotification({ ...draft, weekdays: [] })).rejects.toThrow();
+        await expectNothingChanged();
+      });
+
+      it("keeps the list for retry if native cleanup fails", async () => {
+        const service = await loadService();
+        notificationMocks.cancelScheduledNotificationAsync.mockRejectedValueOnce(new Error("Cannot cancel"));
+
+        await expect(service.addNotification(draft)).rejects.toThrow("Cannot cancel");
+
+        expect(await AsyncStorage.getItem("notificationsList")).toBe(corrupt);
+        expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+        const saved = await service.addNotification(draft);
+        expect(await storedNotifications()).toEqual([saved]);
+      });
+
+      it("does not schedule an orphan when the replacement cannot be stored", async () => {
+        const service = await loadService();
+        vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error("Storage full"));
+
+        await expect(service.addNotification(draft)).rejects.toThrow("Storage full");
+
+        expect(await AsyncStorage.getItem("notificationsList")).toBe(corrupt);
+        expect(notificationMocks.scheduleNotificationAsync).not.toHaveBeenCalled();
+      });
+
       it.each([
         ["saveAllNotifications", (service: Service) => service.saveAllNotifications([reminder("new")])],
         ["saveNotificationSettings", (service: Service) => service.saveNotificationSettings(true, 8, 0)],
         ["getNotificationSettings", (service: Service) => service.getNotificationSettings()],
-        ["addNotification", (service: Service) => service.addNotification({ title: "New", body: "Check in", hour: 8, minute: 0, enabled: true })],
+        ["edit", (service: Service) => service.updateNotification("a", { title: "Edited" })],
         ["updateNotification", (service: Service) => service.updateNotification("a", { enabled: false })],
         ["deleteNotification", (service: Service) => service.deleteNotification("a")],
         ["cancelMoodReminder", (service: Service) => service.cancelMoodReminder()],
