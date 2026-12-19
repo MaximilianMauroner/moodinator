@@ -24,8 +24,8 @@ export async function resetDeveloperAppData(clearPin: () => Promise<void>): Prom
         throw new Error(ordinary.message ?? "Reminder cleanup failed. Retry the reset.");
       }
     }
-    // Also remove test notifications. This must confirm native cleanup before
-    // erasing the persisted settings/identifiers needed to retry cancellation.
+    // Confirm all native requests are gone before erasing the settings and IDs
+    // needed to retry cancellation.
     await notificationService.cancelAllScheduledNotifications();
 
     await clearPin();

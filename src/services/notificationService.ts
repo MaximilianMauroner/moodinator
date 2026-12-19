@@ -1011,29 +1011,6 @@ export function cancelAllScheduledNotifications(): Promise<void> {
     });
 }
 
-export function scheduleTestNotification(): Promise<boolean> {
-    if (notificationResetInProgress) return Promise.resolve(false);
-    return enqueueMutation(async () => {
-        if (notificationResetInProgress) return false;
-        const access = await getNotificationAccess('request');
-        if (!access.ok) {
-            return false;
-        }
-        try {
-            await access.notifications.scheduleNotificationAsync({
-                content: { title: 'Test Notification', body: 'This is a test notification!' },
-                trigger: {
-                    type: access.notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-                    seconds: 2,
-                },
-            });
-            return true;
-        } catch {
-            return false;
-        }
-    });
-}
-
 export const notificationService = {
     withNotificationReset,
     getNoEntryReminderSettings,
@@ -1051,6 +1028,5 @@ export const notificationService = {
     getNotificationSettings,
     saveAllNotifications,
     saveNotificationSettings,
-    scheduleTestNotification,
     updateNotification,
 };

@@ -17,7 +17,6 @@ const notificationMocks = vi.hoisted(() => ({
   SchedulableTriggerInputTypes: {
     DAILY: "daily",
     WEEKLY: "weekly",
-    TIME_INTERVAL: "timeInterval",
   },
   AndroidImportance: {
     MAX: "max",

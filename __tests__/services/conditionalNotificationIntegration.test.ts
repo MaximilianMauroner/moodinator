@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     scheduleNotificationAsync: vi.fn(),
     getLastNotificationResponseAsync: vi.fn(),
     cancelAllScheduledNotificationsAsync: vi.fn(),
-    SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date', TIME_INTERVAL: 'timeInterval' },
+    SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date' },
     IosAuthorizationStatus: { AUTHORIZED: 2, PROVISIONAL: 3, EPHEMERAL: 4 },
 }));
 const moods = vi.hoisted(() => ({ getInRange: vi.fn(), clearAll: vi.fn(), invalidate: vi.fn() }));
@@ -214,7 +214,6 @@ describe('conditional notification service integration', () => {
         const reset = resetDeveloperAppData(async () => { enteredPin(); await pinWait; });
         await pinEntered;
         expect(requests.size).toBe(0);
-        expect(await service.scheduleTestNotification()).toBe(false);
         await expect(service.addNotification(ordinary)).rejects.toThrow('reset is in progress');
         await expect(service.saveNoEntryReminderSettings(choice)).rejects.toThrow('reset is in progress');
         await expect(service.saveAllNotifications([])).rejects.toThrow('reset is in progress');
@@ -225,7 +224,7 @@ describe('conditional notification service integration', () => {
         expect(moods.invalidate).toHaveBeenCalledOnce();
         expect(requests.size).toBe(0);
         expect(await AsyncStorage.getItem('noEntryReminderSettings')).toBeNull();
-        expect(await service.scheduleTestNotification()).toBe(true);
+        expect((await service.addNotification(ordinary)).scheduleStatus).toBe('scheduled');
     });
 
     it('excludes queued writers when reset starts and releases exclusion after reset failure', async () => {
@@ -236,7 +235,7 @@ describe('conditional notification service integration', () => {
         await expect(reset).rejects.toThrow('Reset failed');
         await queuedRejected;
         expect(requests.size).toBe(0);
-        expect(await service.scheduleTestNotification()).toBe(true);
+        expect((await service.addNotification(ordinary)).scheduleStatus).toBe('scheduled');
     });
 
 });
