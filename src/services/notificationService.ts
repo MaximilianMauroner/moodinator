@@ -555,7 +555,7 @@ async function rescheduleAllNotificationsUnlocked(
     notifications: NotificationConfig[],
     accessMode: NotificationAccessMode,
     prepared?: {
-        access: Extract<NotificationAccessResult, { ok: true }>;
+        access?: Extract<NotificationAccessResult, { ok: true }>;
         scheduledIds: readonly string[];
     },
     cleanupFailureNotifications: NotificationConfig[] = notifications
@@ -565,9 +565,9 @@ async function rescheduleAllNotificationsUnlocked(
         return cloneNotification(notification);
     });
     const enabledNotifications = nextNotifications.filter((notification) => notification.enabled);
-    let Notifications: NotificationsModule | null = prepared?.access.notifications ?? null;
+    let Notifications: NotificationsModule | null = prepared?.access?.notifications ?? null;
 
-    if (enabledNotifications.length > 0 && !prepared) {
+    if (enabledNotifications.length > 0 && !prepared?.access) {
         const access = await getNotificationAccess(accessMode);
         if (!access.ok) {
             const unscheduled = cleanupFailureNotifications.map((notification) =>
@@ -802,17 +802,29 @@ export function addNotification(
 ): Promise<NotificationConfig> {
     return enqueueReminderMutation(async () => {
         validateReminder(notification);
-        const notifications = await requireNotificationsUnlocked();
+        const stored = await getAllNotificationsUnlocked();
+        const notifications = stored.kind === 'ok' ? stored.notifications : [];
         const desiredNotifications = materializeDesiredNotifications(notifications);
         const newNotification: NotificationConfig = {
             ...notification,
             id: `notification-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
         };
         const nextNotifications = [...desiredNotifications, newNotification];
+        if (stored.kind === 'unreadable') {
+            // We cannot retain IDs for retry. Clear orphan requests before replacing
+            // the list, even if permission to schedule the new reminder is denied.
+            const native = await getNotificationsModule();
+            if (!native) throw new Error('Existing reminders could not be cleared.');
+            await cancelAllMoodRemindersUnlocked(native);
+            // Persist first so an interrupted save cannot create another orphan.
+            await persistNotifications([
+                applyUnscheduledState(newNotification, 'failed', 'Reminder needs to be scheduled.'),
+            ]);
+        }
         const result = await rescheduleAllNotificationsUnlocked(
             nextNotifications,
             newNotification.enabled ? 'request' : 'check-only',
-            undefined,
+            stored.kind === 'unreadable' ? { scheduledIds: [] } : undefined,
             buildCleanupFailureNotifications(notifications, nextNotifications)
         );
         return result.notifications.find((item) => item.id === newNotification.id)

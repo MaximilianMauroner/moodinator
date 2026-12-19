@@ -69,6 +69,25 @@ describe('conditional notification service integration', () => {
         expect([...requests.values()].every((request) => request.content.data?.type === 'no-entry-reminder')).toBe(true);
     });
 
+    it('keeps unreadable ordinary reminders through no-entry changes and replaces them on the next add', async () => {
+        const service = await load();
+        const previous = await service.addNotification({ ...ordinary, weekdays: [1, 7] });
+        const corrupt = '{"id":"broken"}';
+        await AsyncStorage.setItem('notificationsList', corrupt);
+
+        await service.saveNoEntryReminderSettings(choice);
+        expect(await AsyncStorage.getItem('notificationsList')).toBe(corrupt);
+        expect(previous.scheduledIds).toHaveLength(2);
+        for (const id of previous.scheduledIds!) expect(requests.has(id)).toBe(true);
+
+        const saved = await service.addNotification({ ...ordinary, hour: 20 });
+        expect(await service.getAllNotifications()).toEqual({ kind: 'ok', notifications: [saved] });
+        const scheduled = [...requests.values()];
+        expect(scheduled.filter((request) => request.content.data?.type === 'mood-reminder'))
+            .toEqual([expect.objectContaining({ identifier: saved.scheduledId })]);
+        expect(scheduled.filter((request) => request.content.data?.type === 'no-entry-reminder')).toHaveLength(14);
+    });
+
     it('does not let ordinary cleanup cancel unchanged conditional requests', async () => {
         const service = await load();
         await service.saveNoEntryReminderSettings(choice);

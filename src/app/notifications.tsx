@@ -205,8 +205,22 @@ function NotificationsScreenContent() {
           contentContainerStyle={{ paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
         >
-          {/* Add New Button */}
-          {!unreadable && <Link href="/notifications/new" asChild>
+          {unreadable && (
+            <View className="rounded-3xl p-5 mb-4 items-center" style={{ backgroundColor: get("surface") }}>
+              <Text
+                accessibilityRole="alert"
+                className="text-lg font-semibold text-center mb-2"
+                style={{ color: get("text") }}
+              >
+                Reminders unavailable
+              </Text>
+              <Text className="text-sm text-center leading-5" style={{ color: get("textMuted") }}>
+                Your saved reminders could not be read. Saving a new reminder will replace the entire list.
+              </Text>
+            </View>
+          )}
+
+          <Link href="/notifications/new" asChild>
             <Pressable
               onPress={() => haptics.tap()}
               className="rounded-2xl py-4 px-5 mb-5 flex-row items-center justify-center"
@@ -231,25 +245,12 @@ function NotificationsScreenContent() {
                 Add New Reminder
               </Text>
             </Pressable>
-          </Link>}
+          </Link>
 
           <NoEntryReminderSettings />
 
           {/* Notifications List */}
-          {unreadable ? (
-            <View className="rounded-3xl p-8 items-center" style={{ backgroundColor: get("surface") }}>
-              <Text
-                accessibilityRole="alert"
-                className="text-lg font-semibold text-center mb-2"
-                style={{ color: get("text") }}
-              >
-                Reminders unavailable
-              </Text>
-              <Text className="text-sm text-center leading-5" style={{ color: get("textMuted") }}>
-                Your saved reminders could not be read. Moodinator left them and their scheduled notifications unchanged.
-              </Text>
-            </View>
-          ) : notifications.length === 0 ? (
+          {!unreadable && notifications.length === 0 && (
             <View
               className="rounded-3xl p-8 items-center"
               style={{
@@ -280,7 +281,8 @@ function NotificationsScreenContent() {
                 Add a repeating reminder above, then review its time and days before saving.
               </Text>
             </View>
-          ) : (
+          )}
+          {notifications.length > 0 && (
             <View className="gap-3">
               {notifications.map((notification) => {
                 const scheduleWarning = getReminderScheduleWarning(notification);
