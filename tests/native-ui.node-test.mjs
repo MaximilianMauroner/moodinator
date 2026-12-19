@@ -57,7 +57,6 @@ const {
   waitForRestorationEvidence,
 } = require("../scripts/native-qa-runner.js");
 const {
-  dumpUiHierarchy,
   findNodes,
   findNodeByContentDescription,
   findNodeByTestId,
@@ -170,59 +169,9 @@ test("native export recovery deadlines reject a read that finishes at or after e
   assert.equal(recoveryReadTimeout(180_000, 180_000, 240_000), null);
 });
 
-test("reads the Android hierarchy from a device-local dump file", () => {
-  const directory = mkdtempSync(join(tmpdir(), "moodinator-fake-adb-"));
-  const adb = join(directory, "adb.mjs");
-  const calls = join(directory, "calls.jsonl");
-  writeFileSync(adb, `#!/usr/bin/env node
-import { appendFileSync } from "node:fs";
-const args = process.argv.slice(2);
-const path = args.at(-1);
-appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + "\\n");
-if (args.includes("uiautomator") && /^\\/data\\/local\\/tmp\\/moodinator-ui-hierarchy-[0-9a-f-]{36}\\.xml$/.test(path)) process.exit(0);
-if (args.includes("cat")) {
-  process.stdout.write(${JSON.stringify(hierarchy)});
-  process.exit(0);
-}
-if (args.includes("rm")) process.exit(0);
-process.exit(1);
-`);
-  chmodSync(adb, 0o755);
-
-  try {
-    assert.equal(parseUiHierarchy(dumpUiHierarchy("emulator-5554", {
-      adbPath: adb,
-      timeoutMs: 1000,
-    })).length, 4);
-    const [dump, read, cleanup] = readFileSync(calls, "utf8").trim().split("\n").map(JSON.parse);
-    assert.equal(dump.at(-1), read.at(-1));
-    assert.equal(read.at(-1), cleanup.at(-1));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test("a dump that creates no fresh hierarchy fails closed", () => {
-  const directory = mkdtempSync(join(tmpdir(), "moodinator-empty-dump-adb-"));
-  const adb = join(directory, "adb.mjs");
-  writeFileSync(adb, `#!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args.includes("uiautomator") || args.includes("rm")) process.exit(0);
-process.exit(1);
-`);
-  chmodSync(adb, 0o755);
-
-  try {
-    assert.throws(() => dumpUiHierarchy("emulator-5554", {
-      adbPath: adb,
-      timeoutMs: 1000,
-    }), /exec-out cat/);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-test("dump and read share one hierarchy timeout budget", () => {
+// Model each ADB command taking 300 ms without starting a subprocess or
+// charging host scheduling delays to the hierarchy deadline.
+function simulatedHierarchyAdb({ readStatus = 0 } = {}) {
   let now = 1000;
   const calls = [];
   const module = { exports: {} };
@@ -233,20 +182,42 @@ test("dump and read share one hierarchy timeout budget", () => {
     require(specifier) {
       if (specifier !== "node:child_process") return require(specifier);
       return {
-        spawnSync(_adb, args, { timeout }) {
-          calls.push({ args, timeout });
-          if (args.includes("rm")) return { status: 0, stdout: "" };
+        spawnSync(adb, args, { timeout }) {
+          calls.push({ adb, args: [...args], timeout });
           now += Math.min(300, timeout);
           if (timeout < 300) return { error: new Error("spawnSync adb ETIMEDOUT") };
-          return { status: 0, stdout: args.includes("cat") ? hierarchy : "" };
+          if (args.includes("cat")) return { status: readStatus, stdout: readStatus ? "" : hierarchy };
+          return { status: 0, stdout: "" };
         },
       };
     },
   }, { filename: "native-ui.js" });
+  return { calls, dumpUiHierarchy: module.exports.dumpUiHierarchy };
+}
 
-  assert.throws(() => module.exports.dumpUiHierarchy("emulator-5554", {
-    timeoutMs: 500,
-  }), /ETIMEDOUT/);
+test("reads the Android hierarchy from a device-local dump file", () => {
+  const { calls, dumpUiHierarchy } = simulatedHierarchyAdb();
+  const xml = dumpUiHierarchy("emulator-5554", { adbPath: "fake-adb", timeoutMs: 1000 });
+  assert.equal(parseUiHierarchy(xml).length, 4);
+  const path = calls[0].args.at(-1);
+  assert.match(path, /^\/data\/local\/tmp\/moodinator-ui-hierarchy-[0-9a-f-]{36}\.xml$/);
+  const target = ["-s", "emulator-5554"];
+  assert.deepEqual(calls, [
+    { adb: "fake-adb", args: [...target, "shell", "uiautomator", "dump", "--compressed", path], timeout: 1000 },
+    { adb: "fake-adb", args: [...target, "exec-out", "cat", path], timeout: 700 },
+    { adb: "fake-adb", args: [...target, "shell", "rm", "-f", path], timeout: 400 },
+  ]);
+});
+
+test("a dump that creates no fresh hierarchy fails closed", () => {
+  const { calls, dumpUiHierarchy } = simulatedHierarchyAdb({ readStatus: 1 });
+  assert.throws(() => dumpUiHierarchy("emulator-5554", { timeoutMs: 1000 }), /exec-out cat .* exited 1/);
+  assert.deepEqual(calls.map(({ args }) => args[3]), ["uiautomator", "cat", "rm"]);
+});
+
+test("dump and read share one hierarchy timeout budget", () => {
+  const { calls, dumpUiHierarchy } = simulatedHierarchyAdb();
+  assert.throws(() => dumpUiHierarchy("emulator-5554", { timeoutMs: 500 }), /ETIMEDOUT/);
   assert.equal(calls.length, 2);
   assert.ok(calls[0].args.includes("uiautomator"));
   assert.ok(calls[1].args.includes("cat"));
@@ -634,7 +605,8 @@ test("exact restoration retries transient hierarchy failures", async (t) => {
   assert.equal(attempts, 2);
 });
 
-test("Delete and Undo evidence comes from one hierarchy snapshot with the exact row gone", async () => {
+test("Delete and Undo evidence comes from one hierarchy snapshot with the exact row gone", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   const identity = {
     timestamp: 123,
     note: "QA exact",
@@ -648,15 +620,22 @@ test("Delete and Undo evidence comes from one hierarchy snapshot with the exact 
     parseUiHierarchy(exactEntryHierarchy({ visible: false, hiddenDuplicate: true }).replace("</hierarchy>", `${undo}</hierarchy>`)),
     parseUiHierarchy(`<hierarchy>${undo}</hierarchy>`),
   ];
-  let inspections = 0;
+  const budgets = [];
 
-  const undoNode = await waitForDeletedEntryWithUndo("emulator-5554", identity, {
+  const observation = waitForDeletedEntryWithUndo("emulator-5554", identity, {
     timeoutMs: 100,
     pollIntervalMs: 0,
-    readHierarchyImpl: () => snapshots[Math.min(inspections++, snapshots.length - 1)],
+    readHierarchyImpl: (_serial, { timeoutMs }) => {
+      budgets.push(timeoutMs);
+      return snapshots[budgets.length - 1];
+    },
   });
 
-  assert.equal(inspections, 3);
+  t.mock.timers.tick(40);
+  await Promise.resolve();
+  t.mock.timers.tick(40);
+  const undoNode = await observation;
+  assert.deepEqual(budgets, [100, 60, 20]);
   assert.equal(undoNode.text, "Undo");
 });
 
@@ -722,10 +701,11 @@ test("exact restoration bounds every hierarchy dump by its cap and remaining dea
   assert.deepEqual(observedTimeouts, [20, 5]);
 });
 
-test("entry identity capture retries with its own bounded hierarchy budget", async () => {
+test("entry identity capture retries with its own bounded hierarchy budget", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   let attempts = 0;
   const observedOptions = [];
-  const identity = await waitForEntryIdentity("emulator-5554", {
+  const capture = waitForEntryIdentity("emulator-5554", {
     note: "QA exact",
     mood: 6,
   }, {
@@ -740,6 +720,8 @@ test("entry identity capture retries with its own bounded hierarchy budget", asy
     },
   });
 
+  t.mock.timers.tick(500);
+  const identity = await capture;
   assert.equal(attempts, 2);
   assert.equal(identity.timestamp, 123);
   assert.deepEqual(observedOptions.map(({ timeoutMs }) => timeoutMs), [2500, 2500]);
@@ -1307,79 +1289,69 @@ test("canonical ADB connectivity failures block native evidence", () => {
   assert.equal(evidenceStatus({ routeError: stderrError }), "blocked");
 });
 
-test("Maestro failures tee and retain stdout and stderr for availability classification", async () => {
+// Keep the test runner's own reporting streams out of the captured diagnostics.
+function startFakeMaestro(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const child = new EventEmitter();
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
-  child.kill = () => {};
-  const stdoutWrite = process.stdout.write;
-  const stderrWrite = process.stderr.write;
-  let teeStdout = "";
-  let teeStderr = "";
-  process.stdout.write = (chunk) => { teeStdout += String(chunk); return true; };
-  process.stderr.write = (chunk) => { teeStderr += String(chunk); return true; };
-  try {
-    const result = runMaestro("emulator-5554", "flow.yaml", {
-      timeoutMs: 1000,
-      spawnImpl: () => {
-        queueMicrotask(() => {
-          child.stdout.emit("data", Buffer.from("Maestro output\n"));
-          child.stderr.emit("data", Buffer.from("error: device unauthorized\n"));
-          child.emit("exit", 1, null);
-          child.emit("close", 1, null);
-        });
-        return child;
-      },
-    });
-    await assert.rejects(result, (error) => {
-      assert.equal(error.stdout.toString(), "Maestro output\n");
-      assert.equal(error.stderr.toString(), "error: device unauthorized\n");
-      assert.equal(isToolUnavailable(error), true);
-      return true;
-    });
-    assert.equal(teeStdout, "Maestro output\n");
-    assert.equal(teeStderr, "error: device unauthorized\n");
-  } finally {
-    process.stdout.write = stdoutWrite;
-    process.stderr.write = stderrWrite;
-  }
+  child.kill = t.mock.fn();
+  const tee = { stdout: "", stderr: "" };
+  const result = runMaestro("emulator-5554", "flow.yaml", {
+    timeoutMs: 1000,
+    spawnImpl: () => child,
+    stdoutStream: { write: (chunk) => { tee.stdout += String(chunk); } },
+    stderrStream: { write: (chunk) => { tee.stderr += String(chunk); } },
+  });
+  return { child, result, tee };
+}
+
+test("Maestro failures tee and retain stdout and stderr for availability classification", async (t) => {
+  const { child, result, tee } = startFakeMaestro(t);
+  child.stdout.emit("data", Buffer.from("Maestro output\n"));
+  child.stderr.emit("data", Buffer.from("error: device unauthorized\n"));
+  child.emit("exit", 1, null);
+  child.emit("close", 1, null);
+  await assert.rejects(result, (error) => {
+    assert.equal(error.stdout.toString(), "Maestro output\n");
+    assert.equal(error.stderr.toString(), "error: device unauthorized\n");
+    assert.equal(isToolUnavailable(error), true);
+    return true;
+  });
+  assert.equal(tee.stdout, "Maestro output\n");
+  assert.equal(tee.stderr, "error: device unauthorized\n");
 });
 
-test("Maestro retains output emitted after exit and settles only after stdio close", async () => {
-  const child = new EventEmitter();
-  child.stdout = new EventEmitter();
-  child.stderr = new EventEmitter();
-  child.kill = () => {};
-  const stdoutWrite = process.stdout.write;
-  const stderrWrite = process.stderr.write;
-  process.stdout.write = () => true;
-  process.stderr.write = () => true;
-  try {
-    let settled = false;
-    const result = runMaestro("emulator-5554", "flow.yaml", {
-      timeoutMs: 1000,
-      spawnImpl: () => child,
-    }).then(
-      () => { settled = true; },
-      (error) => { settled = true; throw error; },
-    );
+test("Maestro retains output emitted after exit and settles only after stdio close", async (t) => {
+  const { child, result } = startFakeMaestro(t);
+  let settled = false;
+  const completion = result.finally(() => { settled = true; });
 
-    child.stdout.emit("data", Buffer.from("before exit\n"));
-    child.emit("exit", 1, null);
-    await Promise.resolve();
-    assert.equal(settled, false);
-    child.stderr.emit("data", Buffer.from("late diagnostic\n"));
-    child.emit("close", 1, null);
+  child.stdout.emit("data", Buffer.from("before exit\n"));
+  child.emit("exit", 1, null);
+  await Promise.resolve();
+  assert.equal(settled, false);
+  child.stderr.emit("data", Buffer.from("late diagnostic\n"));
+  child.emit("close", 1, null);
 
-    await assert.rejects(result, (error) => {
-      assert.equal(error.stdout.toString(), "before exit\n");
-      assert.equal(error.stderr.toString(), "late diagnostic\n");
-      return true;
-    });
-  } finally {
-    process.stdout.write = stdoutWrite;
-    process.stderr.write = stderrWrite;
-  }
+  await assert.rejects(completion, (error) => {
+    assert.equal(error.stdout.toString(), "before exit\n");
+    assert.equal(error.stderr.toString(), "late diagnostic\n");
+    return true;
+  });
+});
+
+test("Maestro enforces its timeout until stdio closes", async (t) => {
+  const { child, result } = startFakeMaestro(t);
+  child.emit("exit", 0, null);
+  t.mock.timers.tick(999);
+  assert.equal(child.kill.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  assert.deepEqual(child.kill.mock.calls.map(({ arguments: args }) => args), [["SIGTERM"]]);
+  child.emit("close", 0, null);
+  await assert.rejects(result, /exceeded its 1000ms timeout/);
+  t.mock.timers.tick(2000);
+  assert.equal(child.kill.mock.callCount(), 1);
 });
 
 test("matrix and timezone Maestro launches use the diagnostic-retaining wrapper", () => {
