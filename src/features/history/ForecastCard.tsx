@@ -3,10 +3,10 @@ import { Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useThemeColors } from "@/constants/colors";
-import { getInterpretedMoodRating, getMoodRatingLabel } from "@/constants/moodScaleInterpretation";
+import { getInterpretedMoodRating } from "@/constants/moodScaleInterpretation";
 import { getMoodWeatherColor, getMoodWeatherIcon } from "@/constants/moodWeather";
 import { typography } from "@/constants/typography";
-import type { ForecastDay } from "./forecast";
+import { forecastDayLabel, type ForecastDay } from "./forecast";
 
 type ForecastCardProps = {
   days: ForecastDay[];
@@ -18,15 +18,6 @@ type ForecastCardProps = {
 function dayName(day: ForecastDay, index: number): string {
   if (index === 0) return "Today";
   return day.date.toLocaleDateString([], { weekday: "short" });
-}
-
-function dayLabel(day: ForecastDay): string {
-  const date = day.date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-  if (day.lightest === null || day.heaviest === null || day.average === null) {
-    return `${date}, no entries`;
-  }
-  const count = `${day.entries.length} ${day.entries.length === 1 ? "entry" : "entries"}`;
-  return `${date}, ${count}, from ${getMoodRatingLabel(day.lightest)} ${day.lightest} to ${getMoodRatingLabel(day.heaviest)} ${day.heaviest}, average ${getMoodRatingLabel(day.average)}`;
 }
 
 export function ForecastCard({ days, ready, onSelectDay }: ForecastCardProps) {
@@ -52,7 +43,7 @@ export function ForecastCard({ days, ready, onSelectDay }: ForecastCardProps) {
               className="w-1/4 items-center py-1 active:opacity-70"
               style={{ minWidth: 48, minHeight: 48, borderTopWidth: 1, borderTopColor: get("borderSubtle") }}
               accessibilityRole="button"
-              accessibilityLabel={dayLabel(day)}
+              accessibilityLabel={forecastDayLabel(day)}
               accessibilityHint="Opens the entries of this day"
               testID={`forecast-day-${day.dayKey}`}
             >

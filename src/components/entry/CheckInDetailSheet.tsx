@@ -46,7 +46,7 @@ export function CheckInDetailSheet({
   const { get } = useThemeColors();
   const insets = useSafeAreaInsets();
   const isFeelings = sheet === "feelings";
-  const title = sheet === "mood" ? "Adjust mood" : isFeelings ? "All feelings" : "Note";
+  const title = sheet === "mood" ? "All moods" : isFeelings ? "All feelings" : "Note";
   const isNote = sheet === "note";
   const hasNote = draft.note.trim().length > 0;
   const close = () => {

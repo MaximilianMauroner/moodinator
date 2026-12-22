@@ -15,6 +15,7 @@ import {
   MoodEntryFormValues,
 } from "@/components/MoodEntryModal";
 import { CalmCheckIn } from "@/components/entry/CalmCheckIn";
+import { checkInMode } from "@/components/entry/checkInMode";
 import { CheckInDock } from "@/components/entry/CheckInDock";
 import { WeatherMoodGrid } from "@/components/entry/WeatherMoodGrid";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -24,8 +25,9 @@ import { DetailedMoodButtonSelector, EarlierToday, HomeHeader, TodayNow } from "
 import { getThemedColor, useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 
-import { useRecentMoodEntries } from "@/features/history/useRecentMoodEntries";
-import { buildForecastDays } from "@/features/history/forecast";
+import { DayEntries } from "@/features/week/DayEntries";
+import { useWeekLandscape } from "@/features/week/useWeekLandscape";
+import { WeekLandscape } from "@/features/week/WeekLandscape";
 import { useMoodsStore } from "@/shared/state/moodsStore";
 import { useEntrySettings } from "@/hooks/useEntrySettings";
 import { useMoodQuery } from "@/hooks/useMoodQuery";
@@ -80,20 +82,18 @@ function HomeScreenContent() {
   const removeMood = useMoodsStore((state) => state.remove);
   const updateMoodTimestamp = useMoodsStore((state) => state.updateTimestamp);
 
-  const today = useRecentMoodEntries(1);
+  const landscape = useWeekLandscape();
+  const { today, reload: reloadDays } = landscape;
   // Newest first.
-  const todayEntries = useMemo(
-    () => buildForecastDays(today.entries, today.asOf, 1)[0]!.entries.slice().reverse(),
-    [today.entries, today.asOf]
-  );
+  const todayEntries = useMemo(() => [...today.entries].reverse(), [today.entries]);
   const [latest, ...earlier] = todayEntries;
   const lastEntry = useMoodQuery(moodQueries.recent(1)).data?.data[0];
 
   const scrollRef = useRef<ScrollView>(null);
   const refreshToday = useCallback(async () => {
-    today.reload();
+    reloadDays();
     await refreshMoods();
-  }, [refreshMoods, today]);
+  }, [refreshMoods, reloadDays]);
   const { refreshing, onRefresh: handlePullToRefresh } = usePullToRefresh(refreshToday);
 
   const entrySettings = useEntrySettings();
@@ -133,9 +133,8 @@ function HomeScreenContent() {
   }, [createMood, scrollToTop]);
 
   const quickFields = entrySettings.quickEntryFieldConfig;
-  // The ring check-in needs energy; Detailed mode keeps the labelled buttons.
-  const checkInDock = quickFields.energy && !entrySettings.showDetailedLabels;
-  const calm = checkInDock && !entrySettings.quickEntryPrefs.useRings;
+  const mode = checkInMode(entrySettings);
+  const calm = mode === "calm";
   const offersDetailAfterKeep =
     quickFields.emotions || quickFields.context || quickFields.energy || quickFields.notes;
 
@@ -191,27 +190,30 @@ function HomeScreenContent() {
   );
   const todaySummary = (
     <>
-      {today.error && !latest ? (
+      {landscape.error && !latest ? (
         <EmptyState
           icon="warning-outline"
           tone="coral"
           title="Today's entries could not load"
           description="Your local mood history is still on this device. Try loading it again."
           actionLabel="Try Again"
-          onAction={today.reload}
+          onAction={reloadDays}
         />
+      ) : calm ? (
+        <DayEntries day={landscape.selected} isToday={landscape.selected === today}
+          onOpen={modals.openDateModal} onShowToday={landscape.showToday} />
       ) : (
-        <TodayNow compact={calm} latest={latest} loaded={today.loaded} onOpen={modals.openDateModal} />
+        <TodayNow latest={latest} loaded={landscape.loaded} onOpen={modals.openDateModal} />
       )}
-      <EarlierToday entries={earlier} onOpen={modals.openDateModal} onShowAll={showHistory} />
-      {today.error && latest ? (
+      {!calm && <EarlierToday entries={earlier} onOpen={modals.openDateModal} onShowAll={showHistory} />}
+      {landscape.error && latest ? (
         <EmptyState
           icon="warning-outline"
           tone="coral"
           title="Today's entries could not refresh"
-          description={today.error}
+          description={landscape.error}
           actionLabel="Try again"
-          onAction={today.reload}
+          onAction={reloadDays}
         />
       ) : null}
     </>
@@ -228,6 +230,8 @@ function HomeScreenContent() {
                 scrollRef={scrollRef}
                 refreshControl={refreshControl}
                 header={<HomeHeader />}
+                landscape={(mood, shownMood) => <WeekLandscape state={landscape} draftMood={mood} shownMood={shownMood} />}
+                onStart={landscape.showToday}
                 bottomPadding={dockBottomPadding}
                 fieldConfig={quickFields}
                 emotionOptions={entrySettings.emotionOptions}
@@ -257,7 +261,7 @@ function HomeScreenContent() {
                     // The Detailed list always fills its cap, so a lower cap leaves room for today's entries.
                     // The check-in steps need the room for the feelings map; the screen above still scrolls.
                     maxHeight:
-                      keyboardOverlap > 0 ? "100%" : entrySettings.showDetailedLabels ? "50%" : checkInDock ? "85%" : "65%",
+                      keyboardOverlap > 0 ? "100%" : entrySettings.showDetailedLabels ? "50%" : mode === "rings" ? "85%" : "65%",
                     flexShrink: 1,
                     backgroundColor: get("surface"),
                     borderTopLeftRadius: 24,
@@ -268,7 +272,7 @@ function HomeScreenContent() {
                     paddingBottom: dockBottomPadding,
                   }}
                 >
-                  {checkInDock ? (
+                  {mode === "rings" ? (
                     <CheckInDock
                       fieldConfig={quickFields}
                       emotionOptions={entrySettings.emotionOptions}

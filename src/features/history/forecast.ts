@@ -1,5 +1,5 @@
 import type { MoodEntry } from "@db/types";
-import { getInterpretedMoodRating } from "@/constants/moodScaleInterpretation";
+import { getInterpretedMoodRating, getMoodRatingLabel } from "@/constants/moodScaleInterpretation";
 import { getEntryLocalDayKey } from "@/lib/entryTimezone";
 
 export type ForecastDay = {
@@ -45,4 +45,14 @@ export function buildForecastDays(entries: MoodEntry[], today: Date, days = 7): 
       average: ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : null,
     };
   });
+}
+
+/** Spoken summary of a day: its date, entry count, range and average. */
+export function forecastDayLabel(day: ForecastDay): string {
+  const date = day.date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  if (day.lightest === null || day.heaviest === null || day.average === null) {
+    return `${date}, no entries`;
+  }
+  const count = `${day.entries.length} ${day.entries.length === 1 ? "entry" : "entries"}`;
+  return `${date}, ${count}, from ${getMoodRatingLabel(day.lightest)} ${day.lightest} to ${getMoodRatingLabel(day.heaviest)} ${day.heaviest}, average ${getMoodRatingLabel(day.average)}`;
 }
