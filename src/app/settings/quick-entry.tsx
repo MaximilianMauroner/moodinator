@@ -57,14 +57,14 @@ export default function QuickEntrySettingsScreen() {
           <Text className="text-xs text-paper-700 dark:text-sand-400">
             {quickEntryPrefs.useRings
               ? "With Energy on and Detailed Labels off, set the rings and continue through your enabled fields. Tap Keep to save."
-              : "Pick a weather symbol or use Adjust mood for all 11 levels. Add details shows enabled context and notes. Tap Save check-in when ready."} In tile modes, tap to open enabled fields or long-press for detailed entry. With all fields off, a tap saves immediately.
+              : "Tap one of the 11 mood levels, or slide along them. Add details shows enabled context and notes. Tap Save check-in when ready."} In tile modes, tap to open enabled fields or long-press for detailed entry. With all fields off, a tap saves immediately.
           </Text>
         </View>
 
         <SettingsSection title="Check-in style">
           <ToggleRow
             title="Use rings and feelings map"
-            description="Switch from weather shortcuts to the step-by-step check-in when Energy is on and Detailed Labels is off."
+            description="Switch from the mood levels to the step-by-step check-in when Energy is on and Detailed Labels is off."
             value={quickEntryPrefs.useRings === true}
             onChange={(v) => handleToggle("useRings", v)}
             icon="radio-button-on-outline"

@@ -1080,10 +1080,11 @@ test("visual matrix retains each screen before the next navigation", () => {
   const openToday = source.indexOf("Today tab, log your mood");
   const todayCapture = source.indexOf('capture("today")', openToday);
   const openHistory = source.indexOf("History tab, view past days and months", todayCapture);
-  const forecastReady = source.indexOf('testId: "forecast-ready"', openHistory);
-  const historyCapture = source.indexOf('capture("history")', forecastReady);
-  assert.ok(openToday >= 0 && todayCapture > openToday && openHistory > todayCapture);
-  assert.ok(forecastReady > openHistory && historyCapture > forecastReady);
+  const landscapeReady = source.indexOf('testId: "week-landscape-ready"', openToday);
+  const historyReady = source.indexOf('testId: "history-count"', openHistory);
+  const historyCapture = source.indexOf('capture("history")', historyReady);
+  assert.ok(openToday >= 0 && landscapeReady > openToday && todayCapture > landscapeReady && openHistory > todayCapture);
+  assert.ok(historyReady > openHistory && historyCapture > historyReady);
   const monthView = source.indexOf('contentDescription: "Month view"', openHistory);
   const openInsights = source.indexOf("Insights tab, view mood patterns and summaries", monthView);
   assert.ok(openHistory >= 0 && monthView > openHistory && openInsights > monthView);
@@ -1236,8 +1237,7 @@ test("stress settles imported History before performance reset", () => {
   assert.match(source, /text: `\$\{expectedCount\} total`/);
   const settleStart = source.indexOf("async function settleImportedHistory");
   const count = source.indexOf('testId: "history-count"', settleStart);
-  const forecast = source.indexOf('testId: "forecast-ready"', count);
-  assert.ok(settleStart >= 0 && count > settleStart && forecast > count);
+  assert.ok(settleStart >= 0 && count > settleStart);
 });
 
 test("delete timing starts before the synchronous ADB tap", () => {

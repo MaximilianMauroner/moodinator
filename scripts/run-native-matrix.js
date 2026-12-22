@@ -212,8 +212,10 @@ async function captureMatrixScreens(serial, outputDirectory, stateName, fixtureC
   };
   // verifyFabricatedFixture leaves History selected; return to Today first.
   await waitForNodeAndTap(serial, { contentDescription: "Today tab, log your mood" });
-  await waitForNode(serial, { text: "Mood" }, { timeoutMs: 15000 });
-  await waitForNode(serial, { contentDescription: "Mood Rating 8 of 10, Rough (Overwhelmed). Lower numbers are better." });
+  await waitForNode(serial, { text: "How is it now?" }, { timeoutMs: 15000 });
+  // The landscape loads its own range; wait until its weeks are drawn.
+  await waitForNode(serial, { testId: "week-landscape-ready" }, { timeoutMs: 15000 });
+  await waitForNode(serial, { contentDescription: "Mood Rating 8 of 10, Overwhelmed. Lower numbers are better." });
   capture("today");
   await waitForNodeAndTap(serial, { contentDescription: "Mood Rating 6 of 10, Low. Lower numbers are better." });
   await waitForNode(serial, { text: "Feelings" });
@@ -231,8 +233,6 @@ async function captureMatrixScreens(serial, outputDirectory, stateName, fixtureC
   await waitForNodeAndTap(serial, { contentDescription: "Clear" });
   await waitForNodeAndTap(serial, { contentDescription: "History tab, view past days and months" });
   await waitForNode(serial, { testId: "history-count" }, { timeoutMs: 15000 });
-  // The forecast reads its own range; wait until it has loaded.
-  await waitForNode(serial, { testId: "forecast-ready" }, { timeoutMs: 15000 });
   capture("history");
   await waitForNodeAndTap(serial, { contentDescription: "Month view" });
   await waitForNode(serial, { contentDescription: "Calendar legend: a dot marks a day with multiple entries." }, { timeoutMs: 15000 });

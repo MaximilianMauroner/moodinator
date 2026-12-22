@@ -54,9 +54,12 @@ vi.mock("@/components/ui/TabSceneTransition", () => ({ TabSceneTransition: "Scen
 vi.mock("@/components/home", () => ({
   DetailedMoodButtonSelector: "DetailedPicker", HomeHeader: "HomeHeader", TodayNow: "TodayNow", EarlierToday: "EarlierToday",
 }));
-vi.mock("@/features/history/useRecentMoodEntries", () => ({
-  useRecentMoodEntries: () => ({ entries: [], asOf: new Date(2026, 9, 4), loaded: true, error: null, reload: vi.fn() }),
-}));
+vi.mock("@/features/week/useWeekLandscape", () => {
+  const today = { dayKey: "2026-10-04", date: new Date(2026, 9, 4), entries: [], lightest: null, heaviest: null, average: null };
+  return { useWeekLandscape: () => ({ today, selected: today, loaded: true, error: null, reload: vi.fn(), showToday: vi.fn() }) };
+});
+vi.mock("@/features/week/WeekLandscape", () => ({ WeekLandscape: "WeekLandscape" }));
+vi.mock("@/features/week/DayEntries", () => ({ DayEntries: "DayEntries" }));
 vi.mock("@/shared/state/moodsStore", () => ({
   useMoodsStore: <T,>(select: (state: typeof mocks.store) => T) => select(mocks.store),
 }));

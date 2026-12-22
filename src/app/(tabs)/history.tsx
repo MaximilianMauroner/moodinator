@@ -21,6 +21,7 @@ import { TabSceneTransition } from "@/components/ui/TabSceneTransition";
 import { getThemedColor, useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { ActiveFilterChips } from "@/features/history/ActiveFilterChips";
+import { checkInMode } from "@/components/entry/checkInMode";
 import { ForecastCard } from "@/features/history/ForecastCard";
 import { HistoryFilterSheet } from "@/features/history/HistoryFilterSheet";
 import { useHistoryForecast } from "@/features/history/useHistoryForecast";
@@ -62,6 +63,8 @@ function HistoryScreenContent() {
   const { recent, days: forecastDays, selectedDay, selectDay, closeDay } = useHistoryForecast(FORECAST_DAYS);
 
   const entrySettings = useEntrySettings();
+  // Today already shows these days as its landscape.
+  const weekOnToday = checkInMode(entrySettings) === "calm";
   const modals = useMoodModals();
   const itemActions = useMoodItemActions({ setEditingEntry: modals.setEditingEntry });
 
@@ -122,7 +125,7 @@ function HistoryScreenContent() {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[typography.titleMd, { color: get("text"), fontSize: 24, lineHeight: 28 }]}>History</Text>
           <Text style={[typography.bodySm, { color: get("textSubtle"), marginTop: 2 }]}>
-            {view === "days" ? "Lightest to heaviest, each day" : "Each day shows its average weather"}
+            {view === "days" ? (weekOnToday ? "Every check-in, newest first" : "Lightest to heaviest, each day") : "Each day shows its average weather"}
           </Text>
         </View>
         <SettingsGearButton />
@@ -137,7 +140,7 @@ function HistoryScreenContent() {
       />
       {view === "days" ? (
         <>
-          {recent.error ? (
+          {weekOnToday ? null : recent.error ? (
             <EmptyState icon="warning-outline" tone="coral" title="The last 7 days could not load" description={recent.error} actionLabel="Try Again" onAction={recent.reload} />
           ) : (
             <ForecastCard days={forecastDays} ready={recent.loaded} onSelectDay={selectDay} />

@@ -21,6 +21,7 @@ vi.mock("react-native", () => ({
   TextInput: "TextInput",
   ScrollView: "ScrollView",
   Keyboard: { dismiss: vi.fn() },
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   BackHandler: {
     addEventListener: (_event: string, back: () => boolean) => {
       mocks.back = back;
@@ -36,12 +37,13 @@ vi.mock("react-native-gesture-handler", () => ({
       runOnJS() { return this; },
       activeOffsetX() { return this; },
       failOffsetY() { return this; },
-      onUpdate(update: (event: { x: number }) => void) { return { update }; },
+      onUpdate(update: unknown) { return Object.assign(this, { update }); },
+      onEnd(end: unknown) { return Object.assign(this, { end }); },
+      onFinalize(finalize: unknown) { return Object.assign(this, { finalize }); },
     }),
   },
 }));
 vi.mock("@/components/entry/CheckInContextChips", () => ({ CheckInContextChips: "ContextLines" }));
-vi.mock("react-native-svg", () => ({ default: "Svg", Circle: "Circle", Path: "Path" }));
 vi.mock("expo-router", () => ({ useFocusEffect: React.useEffect }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tick: mocks.tick } }));
 vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
@@ -52,6 +54,7 @@ vi.mock("react-native-reanimated", () => ({
   withTiming: (value: number) => value,
   withSpring: (value: number) => value,
   FadeIn: { duration: () => undefined },
+  FadeInDown: { duration: () => undefined },
   FadeOut: { duration: () => undefined },
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
@@ -71,6 +74,8 @@ let renderer: ReactTestRenderer;
 const onKeep =
   vi.fn<(values: MoodEntryFormValues, onKept: () => void) => Promise<void>>();
 const fields = { emotions: true, context: true, energy: true, notes: true };
+const onStart = vi.fn();
+const landscape = vi.fn((_mood: number | null, _shownMood: number | null) => null);
 const custom: Emotion = {
   name: "My feeling",
   category: "neutral",
@@ -83,6 +88,8 @@ const renderDock = (fieldConfig: MoodEntryFieldConfig = fields) => (
     contextWithOptions={["Family"]} contextDoingOptions={["Reading"]}
     contextOptions={["Home", "Work", "My place"]}
     onKeep={onKeep}
+    onStart={onStart}
+    landscape={landscape}
   />
 );
 const buttons = () =>
@@ -101,10 +108,12 @@ const press = async (label: string) => {
 const pressTestId = async (testID: string) => {
   await act(async () => byTestId(testID).props.onPress());
 };
+const gestureAround = (testID: string) =>
+  renderer.root.findAll((node) => node.type === "GestureDetector")
+    .find((node) => node.findAll((child) => child.props.testID === testID).length > 0)!.props.gesture;
 const host = (type: string) =>
   renderer.root.findAll((node) => node.type === type)[0]!;
 const chooseMood = async (mood: number) => {
-  if (!moodButton(mood)) await press("Adjust mood");
   await act(async () => moodButton(mood).props.onPress());
 };
 
@@ -120,51 +129,95 @@ afterEach(async () => {
   await act(async () => renderer.unmount());
 });
 
-it("changes the sky with the mood and restores the question on clear and save", async () => {
-  const heading = () => renderer.root.findAllByProps({ accessibilityRole: "header" })[0]!.props.children;
-  const question = "How are you\nfeeling?";
-  expect(heading()).toBe(question);
-  for (const [level, title] of [
-    [1, "Sunny\nskies"], [2, "Partly\nsunny"], [4, "Cloudy\nskies"],
-    [6, "Steady\nrain"], [8, "Stormy\nskies"],
-  ] as const) {
-    await chooseMood(level);
-    expect(heading()).toBe(title);
-  }
-  await press("Clear");
-  expect(heading()).toBe(question);
+it("gives the landscape the mood being filled in and starts once per check-in", async () => {
+  expect(landscape).toHaveBeenLastCalledWith(null, null);
+  await chooseMood(1);
+  expect(landscape).toHaveBeenLastCalledWith(1, 1);
   await chooseMood(7);
-  expect(heading()).toBe("Steady\nrain");
+  expect(landscape).toHaveBeenLastCalledWith(7, 7);
+  expect(onStart).toHaveBeenCalledTimes(1);
+  await press("Clear");
+  expect(landscape).toHaveBeenLastCalledWith(null, null);
+  await chooseMood(9);
+  expect(onStart).toHaveBeenCalledTimes(2);
   await press("Save check-in");
-  expect(heading()).toBe(question);
+  expect(landscape).toHaveBeenLastCalledWith(null, null);
 });
 
-it("offers five weather shortcuts and saves a mood alone without a second step", async () => {
-  expect(button("Save check-in").props.disabled).toBe(true);
-  expect(buttons().filter((node) => node.props.accessibilityLabel?.startsWith("Mood Rating"))).toHaveLength(5);
-  for (const mood of [1, 2, 4, 6, 8]) expect(moodButton(mood)).toBeDefined();
+it("asks only for the mood until one is chosen", async () => {
+  const optional = ["All feelings", "Tired", "Add details", "Clear", "Save check-in"];
+  for (const label of optional) expect(button(label)).toBeUndefined();
+  expect(byTestId("energy-level-1")).toBeUndefined();
+  await chooseMood(4);
+  for (const label of optional) expect(button(label)).toBeDefined();
+  expect(byTestId("energy-level-1")).toBeDefined();
+  await press("Clear");
+  for (const label of optional) expect(button(label)).toBeUndefined();
+});
+
+it("offers all eleven levels and saves a mood alone without a second step", async () => {
+  expect(buttons().filter((node) => node.props.accessibilityLabel?.startsWith("Mood Rating"))).toHaveLength(11);
   await chooseMood(4);
   expect(moodButton(4).props.accessibilityState.selected).toBe(true);
-  expect(moodButton(8).props.accessibilityLabel).toContain("Rough (Overwhelmed)");
+  expect(moodButton(8).props.accessibilityLabel).toContain("Overwhelmed");
   expect(host("ContextLines")).toBeUndefined();
   expect(byTestId("check-in-note-trigger")).toBeUndefined();
   await press("Save check-in");
   expect(onKeep.mock.calls[0]![0]).toEqual({
     mood: 4, energy: null, emotions: [], contextTags: [], note: "", basedOnEntryId: null,
   });
-  expect(button("Save check-in").props.disabled).toBe(true);
+  expect(button("Save check-in")).toBeUndefined();
 });
 
-it.each([0, 3, 5, 7, 9, 10])("saves exact mood %i from the full scale", async (level) => {
-  await press("Adjust mood");
-  for (let mood = 0; mood <= 10; mood++) expect(moodButton(mood)).toBeDefined();
+it.each(Array.from({ length: 11 }, (_, level) => level))("saves exact mood %i with one tap", async (level) => {
   await chooseMood(level);
-  expect(host("PrivateModal")).toBeUndefined();
   await press("Save check-in");
   expect(onKeep.mock.calls[0]![0].mood).toBe(level);
 });
 
-it("allows energy and feelings before mood and saves details only on Save", async () => {
+it("shows the mood under a sliding finger and chooses it on release", async () => {
+  const strip = byTestId("check-in-mood-strip");
+  await act(async () => strip.props.onLayout({ nativeEvent: { layout: { width: 346 } } }));
+  const slide = (x: number) => act(async () => gestureAround("check-in-mood-strip").update({ x }));
+  const lift = (finished: boolean) => act(async () => {
+    const gesture = gestureAround("check-in-mood-strip");
+    gesture.end({}, finished);
+    gesture.finalize();
+  });
+
+  await slide(-20);
+  expect(landscape).toHaveBeenLastCalledWith(null, 0);
+  await slide(346 / 2);
+  await slide(346 / 2 + 1);
+  expect(landscape).toHaveBeenLastCalledWith(null, 5);
+  expect(mocks.tick).toHaveBeenCalledTimes(2);
+  // Nothing moves or unfolds while the finger is down.
+  expect(onStart).not.toHaveBeenCalled();
+  expect(button("Save check-in")).toBeUndefined();
+  await lift(false);
+  expect(landscape).toHaveBeenLastCalledWith(null, null);
+
+  await slide(400);
+  await lift(true);
+  expect(landscape).toHaveBeenLastCalledWith(10, 10);
+  expect(onStart).toHaveBeenCalledTimes(1);
+  await press("Save check-in");
+  expect(onKeep.mock.calls[0]![0].mood).toBe(10);
+});
+
+it("also offers the levels by name in a sheet", async () => {
+  await press("All moods");
+  const sheetLevel = host("PrivateModal").findAll((node) =>
+    node.type === "Pressable" && node.props.accessibilityLabel?.startsWith("Mood Rating 7 of 10,"))[0]!;
+  await act(async () => sheetLevel.props.onPress());
+  expect(host("PrivateModal")).toBeUndefined();
+  await press("Save check-in");
+  expect(onKeep.mock.calls[0]![0].mood).toBe(7);
+});
+
+it("keeps details through a mood change and saves them only on Save", async () => {
+  await chooseMood(4);
+  mocks.tick.mockClear();
   await press("Tired");
   await press("Anxious");
   expect(mocks.tick).toHaveBeenCalledTimes(2);
@@ -180,7 +233,6 @@ it("allows energy and feelings before mood and saves details only on Save", asyn
     onChange("with", "Family");
     onChange("doing", "Reading");
   });
-  expect(button("Save check-in").props.disabled).toBe(true);
   await chooseMood(6);
   // Note lives behind its own dedicated optional trigger and sheet.
   await press("Add a note (optional)");
@@ -203,7 +255,7 @@ it("allows energy and feelings before mood and saves details only on Save", asyn
     note: "Rest tonight",
     basedOnEntryId: null,
   });
-  expect(button("Save check-in").props.disabled).toBe(true);
+  expect(button("Save check-in")).toBeUndefined();
 });
 
 it("lets users set, toggle, and clear energy inline without any note UI when notes are off", async () => {
@@ -271,7 +323,7 @@ it("limits feelings to three, supports replacement, and clears without saving", 
   expect(button("Anxious").props.disabled).toBe(false);
   await press("Anxious");
   await press("Clear");
-  expect(button("Save check-in").props.disabled).toBe(true);
+  expect(button("Save check-in")).toBeUndefined();
   expect(onKeep).not.toHaveBeenCalled();
 });
 
@@ -294,7 +346,7 @@ it("preserves an unsaved draft after a failed save and prevents duplicate saves"
   expect(button("Save check-in").props.disabled).toBe(false);
   await press("Save check-in");
   expect(onKeep).toHaveBeenCalledTimes(2);
-  expect(button("Save check-in").props.disabled).toBe(true);
+  expect(button("Save check-in")).toBeUndefined();
 });
 
 it("allows clearing a draft note in the note sheet and respects settings that change during a draft", async () => {
@@ -344,12 +396,12 @@ it("allows clearing a draft note in the note sheet and respects settings that ch
 });
 
 it("maps horizontal drags to the same energy levels as taps and clamps at both ends", async () => {
+  await chooseMood(2);
   byTestId("check-in-energy-track").props.onLayout({ nativeEvent: { layout: { width: 330 } } });
   for (const [x, level] of [[-5, 0], [165, 5], [165, 5], [355, 10]]) {
-    await act(async () => host("GestureDetector").props.gesture.update({ x }));
+    await act(async () => gestureAround("check-in-energy-track").update({ x }));
     expect(byTestId(`energy-level-${level}`).props.accessibilityState.selected).toBe(true);
   }
-  await chooseMood(2);
   await press("Save check-in");
   expect(onKeep.mock.calls[0]![0]).toMatchObject({ mood: 2, energy: 10 });
 });
