@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   entries: [] as MoodEntry[],
   days: [] as { timestamp: number; utcOffsetMinutes: number | null }[] | undefined,
   requested: [] as number[],
-  loaded: true,
+  loaded: true, screenReader: false,
   scrollTo: vi.fn(),
 }));
 const TODAY = new Date(2026, 11, 17, 18);
@@ -41,6 +41,7 @@ vi.mock("expo-router", () => ({ useFocusEffect: React.useEffect }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "light" }));
 vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
+vi.mock("@/hooks/useScreenReaderEnabled", () => ({ useScreenReaderEnabled: () => mocks.screenReader }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tick: vi.fn() } }));
 vi.mock("@/services/moodQueries", () => ({ moodQueries: { summary: () => ({}) } }));
 vi.mock("@/hooks/useMoodQuery", () => ({
@@ -103,6 +104,7 @@ beforeEach(() => {
   mocks.days = mocks.entries;
   mocks.requested = [];
   mocks.loaded = true;
+  mocks.screenReader = false;
 });
 afterEach(async () => { await act(async () => renderer.unmount()); });
 
@@ -170,6 +172,25 @@ it("loads older weeks before they are reached and keeps the current ones on scre
   expect(selectedDay()).toBe("week-day-2026-12-01");
   expect(heading()).toBe("Sunny\nskies");
   mocks.entries = held;
+});
+
+it("stays on this week when a check-in starts while a swipe is still gliding", async () => {
+  await render();
+  await act(async () => renderer.update(<Today mood={4} />));
+  await swipeTo(1);
+  mocks.scrollTo.mockClear();
+  await act(async () => renderer.update(<Today />));
+  expect(text()).toContain("This week");
+  expect(selectedDay()).toBe("week-day-2026-12-17");
+  expect(mocks.scrollTo).toHaveBeenLastCalledWith({ x: 2 * WIDTH, animated: false });
+});
+
+it("leaves paging to the arrows while a screen reader is on", async () => {
+  mocks.screenReader = true;
+  await render();
+  expect(pager().props.scrollEnabled).toBe(false);
+  await act(async () => byLabel("Earlier week").props.onPress());
+  expect(text()).toContain("Last week");
 });
 
 it("shows the mood being filled in and takes the week out of reach", async () => {

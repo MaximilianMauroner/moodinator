@@ -1,10 +1,9 @@
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
-  FadeIn,
-  FadeOut,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -133,27 +132,25 @@ function Bolt({ active }: { active: boolean }) {
   );
 }
 
-/** The weather behind the hills. A change of weather crossfades. Decorative. */
-export function LandscapeSky({ sky, active, moving }: {
-  sky: Sky;
-  /** Idle movement: on only while Today is in front. */
-  active: boolean;
-  /** False under reduced motion. */
-  moving: boolean;
+/** One weather. It fades from wherever it is, so a quick change never flashes. */
+function SkyLayer({ sky, shown, active, moving, onGone }: {
+  sky: Sky; shown: boolean; active: boolean; moving: boolean; onGone: (sky: Sky) => void;
 }) {
   const { get, isDark } = useThemeColors();
   const quiet = sky === "question" || sky === "none";
   const wet = sky === "rain" || sky === "storm";
   const sun = quiet ? get(isDark ? "primary" : "surface") : "#F2C975";
   const cloud = isDark ? "#91A7B3" : "#6F8996";
+  const opacity = useSharedValue(moving ? 0 : 1);
+  useEffect(() => {
+    opacity.value = withTiming(shown ? 1 : 0, { duration: moving ? motion.duration.slow : 0 }, (finished) => {
+      "worklet";
+      if (finished && !shown) runOnJS(onGone)(sky);
+    });
+  }, [moving, onGone, opacity, shown, sky]);
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
-    <Animated.View
-      key={sky}
-      entering={moving ? FadeIn.duration(motion.duration.slow) : undefined}
-      exiting={moving ? FadeOut.duration(motion.duration.slow) : undefined}
-      pointerEvents="none"
-      style={StyleSheet.absoluteFill}
-    >
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
       {!quiet && sky !== "cloudy" && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: wet ? cloud : sun, opacity: sky === "storm" ? 0.3 : 0.14 }]} />
       )}
@@ -171,6 +168,23 @@ export function LandscapeSky({ sky, active, moving }: {
       {sky === "storm" && <Bolt active={active} />}
     </Animated.View>
   );
+}
+
+/** The weather behind the hills. A change of weather crossfades. Decorative. */
+export function LandscapeSky({ sky, active, moving }: {
+  sky: Sky;
+  /** Idle movement: on only while Today is in front. */
+  active: boolean;
+  /** False under reduced motion. */
+  moving: boolean;
+}) {
+  // The current weather and any that are still fading away.
+  const [layers, setLayers] = useState<Sky[]>([sky]);
+  if (!layers.includes(sky)) setLayers([...layers, sky]);
+  const remove = useCallback((gone: Sky) => setLayers((all) => all.filter((layer) => layer !== gone)), []);
+  return layers.filter((layer) => moving || layer === sky).map((layer) => (
+    <SkyLayer key={layer} sky={layer} shown={layer === sky} active={active} moving={moving} onGone={remove} />
+  ));
 }
 
 const styles = StyleSheet.create({

@@ -4,8 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import Animated, {
   Easing,
-  FadeIn,
-  FadeOut,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
@@ -19,6 +17,7 @@ import { motion } from "@/constants/motion";
 import { typography } from "@/constants/typography";
 import type { ForecastDay } from "@/features/history/forecast";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useScreenReaderEnabled } from "@/hooks/useScreenReaderEnabled";
 import { haptics } from "@/lib/haptics";
 import { DRAFT_LIFT, farHillPaths, LANDSCAPE, ridgeHeights } from "./landscapeGeometry";
 import { LandscapeSky } from "./LandscapeSky";
@@ -51,6 +50,31 @@ function WeekArrow({ icon, label, disabled, onPress }: {
   );
 }
 
+/** The words of the sky. The old ones leave before the new ones arrive, however fast the sky changes. */
+function SkyHeading({ sky, moving }: { sky: Sky; moving: boolean }) {
+  const { get } = useThemeColors();
+  const [settled, setSettled] = useState(sky);
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    if (!moving || sky === settled) {
+      opacity.value = moving ? withTiming(1, { duration: motion.duration.normal }) : 1;
+      if (sky !== settled) setSettled(sky);
+      return;
+    }
+    opacity.value = withTiming(0, { duration: motion.duration.fast });
+    const timer = setTimeout(() => setSettled(sky), motion.duration.fast);
+    return () => clearTimeout(timer);
+  }, [moving, opacity, settled, sky]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  return (
+    <Animated.View style={[styles.heading, style]}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[typography.titleMd, { color: get("text") }]}>
+        {SKY_HEADINGS[moving ? settled : sky]}
+      </Text>
+    </Animated.View>
+  );
+}
+
 type Props = {
   state: WeekLandscapeState;
   /** The mood being filled in. The week folds away and the sky shows this mood. */
@@ -68,6 +92,7 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
   const { get, isDark } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const moving = !reducedMotion;
+  const screenReader = useScreenReaderEnabled();
   const drafting = draftMood !== null;
   const [width, setWidth] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -99,12 +124,19 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
     scrollRef.current?.scrollTo({ x: offsetOf(week), animated: moving && distance === 1 });
   }, [moving, offsetOf, week]);
 
+  // A swipe still gliding when a check-in starts must not leave its week behind the form.
+  const wasDrafting = useRef(drafting);
+  useEffect(() => {
+    if (wasDrafting.current && !drafting) scrollRef.current?.scrollTo({ x: offsetOf(scrolledWeek.current), animated: false });
+    wasDrafting.current = drafting;
+  }, [drafting, offsetOf]);
+
   const thisWeekX = offsetOf(0);
   const onScroll = useAnimatedScrollHandler((event) => {
     travelled.value = thisWeekX - event.contentOffset.x;
   }, [thisWeekX]);
   const settle = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!width) return;
+    if (!width || drafting) return;
     const page = nativeEvent.contentOffset.x / width;
     // A drag that ends between pages still has momentum; that end reports the page.
     if (Math.abs(page - Math.round(page)) > 0.02) return;
@@ -139,7 +171,17 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
   // Oldest first, so the ridge can look one day past each edge of a page.
   const ridge = useMemo(() => ridgeHeights([...days].reverse().map((day) => day.average)), [days]);
   // Two weeks each way, so a quick second swipe or tap never flies past an empty page.
-  const pages = [week + 2, week + 1, week, week - 1, week - 2].filter((page) => page >= 0 && page < weekCount);
+  // Kept between renders, so sliding over the mood levels does not redraw the weeks.
+  const pages = useMemo(() => [week + 2, week + 1, week, week - 1, week - 2]
+    .filter((page) => page >= 0 && page < weekCount)
+    .map((page) => {
+      const end = days.length - page * 7;
+      return {
+        page,
+        days: daysOfWeek(days, page),
+        heights: Array.from({ length: 9 }, (_, i) => ridge[Math.max(0, Math.min(ridge.length - 1, end - 8 + i))]!),
+      };
+    }), [days, ridge, week, weekCount]);
   const shownDays = daysOfWeek(days, week);
 
   return (
@@ -162,14 +204,7 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
           </Animated.View>
         )}
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Animated.View key={sky} style={styles.heading}
-            // The old heading leaves first, so the two never overlap.
-            entering={moving ? FadeIn.duration(motion.duration.normal).delay(motion.duration.fast) : undefined}
-            exiting={moving ? FadeOut.duration(motion.duration.fast) : undefined}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[typography.titleMd, { color: get("text") }]}>
-              {SKY_HEADINGS[sky]}
-            </Text>
-          </Animated.View>
+          <SkyHeading sky={sky} moving={moving} />
         </View>
         {!ready && width > 0 && (
           // The same ground without signs, so nothing jumps when the entries arrive.
@@ -181,7 +216,8 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
             ref={scrollRef}
             horizontal
             pagingEnabled
-            scrollEnabled={!drafting && weekCount > 1}
+            // A screen reader scrolls without reporting the new week; the arrows do that job.
+            scrollEnabled={!drafting && !screenReader && weekCount > 1}
             showsHorizontalScrollIndicator={false}
             overScrollMode="never"
             scrollEventThrottle={16}
@@ -196,19 +232,16 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
             style={StyleSheet.absoluteFill}
             contentContainerStyle={{ width: width * weekCount, height: LANDSCAPE.height }}
           >
-            {pages.map((page) => {
-              const end = days.length - page * 7;
-              const heights = Array.from({ length: 9 }, (_, i) =>
-                ridge[Math.max(0, Math.min(ridge.length - 1, end - 8 + i))]!);
-              return (
-                <View key={page} style={[styles.layer, { left: offsetOf(page), width, height: LANDSCAPE.height }]}
-                  accessibilityElementsHidden={page !== week}
-                  importantForAccessibility={page === week ? "auto" : "no-hide-descendants"}>
-                  <WeekPage days={daysOfWeek(days, page)} heights={heights} width={width} todayKey={today.dayKey}
-                    selectedKey={page === week ? selected.dayKey : null} draft={draft} moving={moving} onSelect={select} />
-                </View>
-              );
-            })}
+            {pages.map((shown) => (
+              <View key={shown.page} style={[styles.layer, { left: offsetOf(shown.page), width, height: LANDSCAPE.height }]}
+                accessibilityElementsHidden={shown.page !== week}
+                importantForAccessibility={shown.page === week ? "auto" : "no-hide-descendants"}>
+                {/* Only the week in view animates; repainting hidden hills costs frames. */}
+                <WeekPage days={shown.days} heights={shown.heights} width={width} todayKey={today.dayKey}
+                  selectedKey={shown.page === week ? selected.dayKey : null} draft={draft}
+                  moving={moving && shown.page === week} onSelect={select} />
+              </View>
+            ))}
           </Animated.ScrollView>
         )}
       </Animated.View>
