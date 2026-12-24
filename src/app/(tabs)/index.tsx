@@ -15,6 +15,7 @@ import {
   MoodEntryFormValues,
 } from "@/components/MoodEntryModal";
 import { CalmCheckIn } from "@/components/entry/CalmCheckIn";
+import { FEELING_HISTORY_LIMIT } from "@/components/entry/feelingSuggestions";
 import { checkInMode } from "@/components/entry/checkInMode";
 import { CheckInDock } from "@/components/entry/CheckInDock";
 import { WeatherMoodGrid } from "@/components/entry/WeatherMoodGrid";
@@ -87,7 +88,8 @@ function HomeScreenContent() {
   // Newest first.
   const todayEntries = useMemo(() => [...today.entries].reverse(), [today.entries]);
   const [latest, ...earlier] = todayEntries;
-  const lastEntry = useMoodQuery(moodQueries.recent(1)).data?.data[0];
+  const recentEntries = useMoodQuery(moodQueries.recent(FEELING_HISTORY_LIMIT)).data?.data;
+  const lastEntry = recentEntries?.[0];
 
   const scrollRef = useRef<ScrollView>(null);
   const refreshToday = useCallback(async () => {
@@ -232,6 +234,7 @@ function HomeScreenContent() {
                 header={<HomeHeader />}
                 landscape={(mood, shownMood) => <WeekLandscape state={landscape} draftMood={mood} shownMood={shownMood} />}
                 onStart={landscape.showToday}
+                history={recentEntries}
                 bottomPadding={dockBottomPadding}
                 fieldConfig={quickFields}
                 emotionOptions={entrySettings.emotionOptions}

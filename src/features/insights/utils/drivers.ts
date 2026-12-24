@@ -30,8 +30,8 @@ interface LabelGroup {
 export function drivers(entries: MoodEntry[]): Driver[] {
   const groups = new Map<string, LabelGroup>();
   const overall = emptyGroup();
-  // With and Doing are single answers that older entries never recorded, so
-  // their "without" side is other answers to the same question, not every entry.
+  // Older entries never recorded With and Doing, so their "without" side is
+  // entries that answered the same question, not every entry.
   const answered = { with: emptyGroup(), doing: emptyGroup() };
   for (const entry of entries) {
     const value = getInterpretedMoodRating(entry);
@@ -39,13 +39,10 @@ export function drivers(entries: MoodEntry[]): Driver[] {
     const labels: { name: string; kind: Driver["kind"] }[] = [
       ...new Set(entry.contextTags),
     ].map((name) => ({ name, kind: "context" as const }));
-    if (entry.contextWith) {
-      labels.push({ name: entry.contextWith, kind: "with" });
-      addToGroup(answered.with, value);
-    }
-    if (entry.contextDoing) {
-      labels.push({ name: entry.contextDoing, kind: "doing" });
-      addToGroup(answered.doing, value);
+    for (const [kind, names] of [["with", entry.contextWith], ["doing", entry.contextDoing]] as const) {
+      if (names.length === 0) continue;
+      labels.push(...[...new Set(names)].map((name) => ({ name, kind })));
+      addToGroup(answered[kind], value);
     }
     labels.push(
       ...[...new Set(entry.emotions.map((emotion) => emotion.name))].map(

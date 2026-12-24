@@ -221,10 +221,6 @@ async function captureMatrixScreens(serial, outputDirectory, stateName, fixtureC
   await waitForNode(serial, { text: "Feelings" });
   capture("today-feelings");
   await waitForNodeAndTap(serial, { contentDescription: "Tired" });
-  await waitForNodeAndTap(serial, { contentDescription: "All feelings" });
-  await waitForNode(serial, { text: "All feelings" });
-  capture("today-all-feelings");
-  await waitForNodeAndTap(serial, { contentDescription: "Done with feelings" });
   await waitForNode(serial, { testId: "check-in-keep" });
   capture("today-draft");
   await waitForNodeAndTap(serial, { testId: "energy-level-1" });

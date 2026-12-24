@@ -163,8 +163,8 @@ export function toMoodEntry(row: MoodRow): MoodEntry {
     timestamp: readStoredTimestamp(row.timestamp),
     emotions: deserializeEmotions(row.emotions),
     contextTags: deserializeArray(row.context_tags),
-    contextWith: sanitizeContextChoice(row.context_with),
-    contextDoing: sanitizeContextChoice(row.context_doing),
+    contextWith: deserializeContextChoices(row.context_with),
+    contextDoing: deserializeContextChoices(row.context_doing),
     energy:
       row.energy === null || row.energy === undefined
         ? null
@@ -180,8 +180,8 @@ export function normalizeInput(entry: MoodEntryInput) {
     note: entry.note ?? null,
     emotions: entry.emotions ? entry.emotions.slice(0, 50) : [],
     contextTags: entry.contextTags ? entry.contextTags.slice(0, 50) : [],
-    contextWith: sanitizeContextChoice(entry.contextWith),
-    contextDoing: sanitizeContextChoice(entry.contextDoing),
+    contextWith: sanitizeContextChoices(entry.contextWith),
+    contextDoing: sanitizeContextChoices(entry.contextDoing),
     energy:
       entry.energy === null || entry.energy === undefined
         ? null
@@ -196,15 +196,44 @@ export function normalizeInput(entry: MoodEntryInput) {
 }
 
 /**
- * A With or Doing answer is one label. Blank or non-text values mean the
- * question was not answered, which old rows and old exports also read as.
+ * With and Doing hold any number of labels. A lone string is one answer, as
+ * exports from before several were allowed have it. Blank or non-text values
+ * mean the question was not answered.
  */
-export function sanitizeContextChoice(value: unknown): string | null {
-  if (typeof value !== "string") {
-    return null;
+export function sanitizeContextChoices(value: unknown): string[] {
+  const labels = (Array.isArray(value) ? value : [value])
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return [...new Set(labels)].slice(0, 50);
+}
+
+/**
+ * The With and Doing columns predate several answers and hold one plain label.
+ * One answer is still written that way; more are a JSON list. A lone label
+ * that starts like a list is written as a list, so it reads back unchanged.
+ */
+export function serializeContextChoices(value: unknown): string | null {
+  const labels = sanitizeContextChoices(value);
+  if (labels.length === 0) return null;
+  return labels.length === 1 && !labels[0]!.startsWith("[") ? labels[0]! : JSON.stringify(labels);
+}
+
+function deserializeContextChoices(value: unknown): string[] {
+  if (typeof value === "string" && value.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed)) return sanitizeContextChoices(parsed);
+    } catch {
+      // A label saved before lists existed can start with a bracket.
+    }
   }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return sanitizeContextChoices(value);
+}
+
+/** One answer exports as plain text, which earlier app versions can import. */
+export function exportContextChoices(labels: string[]): string | string[] | null {
+  return labels.length > 1 ? labels : labels[0] ?? null;
 }
 
 export function sanitizeImportedArray(value: unknown): string[] {

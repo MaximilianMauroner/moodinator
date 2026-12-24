@@ -194,8 +194,8 @@ it("shows the rings before any touch, starts at the first ring change, and saves
       { name: "Anxious", category: "negative" },
     ],
     contextTags: ["My place"],
-    contextWith: "Partner",
-    contextDoing: "Resting",
+    contextWith: ["Partner"],
+    contextDoing: ["Resting"],
     energy: 1,
     note: "Rest tonight",
     basedOnEntryId: null,
@@ -259,8 +259,8 @@ it("keeps custom feelings, energy, and context through Back, Change mood and And
     mood: 8,
     emotions: [custom],
     contextTags: ["Home"],
-    contextWith: "Alone",
-    contextDoing: null,
+    contextWith: ["Alone"],
+    contextDoing: [],
     energy: 6,
   });
 });
@@ -352,8 +352,8 @@ it("allows clearing a draft note in the note sheet and respects settings that ch
     energy: null,
     emotions: [],
     contextTags: [],
-    contextWith: null,
-    contextDoing: null,
+    contextWith: [],
+    contextDoing: [],
     note: "",
     basedOnEntryId: null,
   });

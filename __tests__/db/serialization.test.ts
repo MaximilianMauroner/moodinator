@@ -5,6 +5,7 @@
 
 import {
   serializeArray,
+  serializeContextChoices,
   serializeEmotions,
   readStoredTimestamp,
   sanitizeTimestamp,
@@ -160,8 +161,8 @@ describe("toMoodEntry", () => {
       timestamp: 1705320000000,
       emotions: [{ name: "Happy", category: "positive" }],
       contextTags: ["work"],
-      contextWith: null,
-      contextDoing: null,
+      contextWith: [],
+      contextDoing: [],
       energy: 8,
       moodScale: {
         version: 1,
@@ -595,5 +596,22 @@ describe("sanitizeImportedMoodScale", () => {
       max: 10,
       lowerIsBetter: true,
     });
+  });
+});
+
+describe("With and Doing answers", () => {
+  const row = (context_doing: string | null) => toMoodEntry({
+    id: 1, mood: 4, note: null, timestamp: 1705320000000, emotions: "[]", context_tags: "[]",
+    context_with: null, context_doing, energy: null, mood_scale_json: null, based_on_entry_id: null,
+  }).contextDoing;
+
+  it("reads rows from before several answers were allowed", () => {
+    expect(row(null)).toEqual([]);
+    expect(row("Resting")).toEqual(["Resting"]);
+    expect(row("[draft] writing")).toEqual(["[draft] writing"]);
+  });
+
+  it.each([[[]], [["Resting"]], [["Eating", "Screens"]], [["[draft]"]], [['["a"]']]])("stores %j without loss", (labels) => {
+    expect(row(serializeContextChoices(labels))).toEqual(labels);
   });
 });

@@ -656,7 +656,7 @@ describe("last-entry prefill", () => {
     id: 41, mood: 0, timestamp: 300, utcOffsetMinutes: 0,
     note: "  prior note \u0000 and café  ",
     emotions: [{ name: "Custom calm", category: "positive", icon: null }],
-    contextTags: ["Custom place"], contextWith: "Partner", contextDoing: "Cooking",
+    contextTags: ["Custom place"], contextWith: ["Partner"], contextDoing: ["Cooking"],
     energy: 0,
     moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true },
     basedOnEntryId: null,
@@ -772,7 +772,7 @@ describe("last-entry prefill", () => {
     await pressLabel("Done");
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
-      mood: 5, emotions: [], contextTags: [], contextWith: null, contextDoing: null,
+      mood: 5, emotions: [], contextTags: [], contextWith: [], contextDoing: [],
       energy: null, note: "fresh note", basedOnEntryId,
     });
   });

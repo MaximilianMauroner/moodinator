@@ -53,21 +53,30 @@ describe("shared insights analysis", () => {
   it("does not count unanswered With and Doing as other answers", () => {
     const data = [...five(2, ["Friends"]), ...five(8)];
     data.slice(5).forEach((e) => {
-      e.contextWith = "Friends";
-      e.contextDoing = "Resting";
+      e.contextWith = ["Friends"];
+      e.contextDoing = ["Resting"];
     });
     expect(drivers(data).map((d) => d.id)).toEqual(["context:Friends"]);
   });
   it("compares With answers only against other With answers", () => {
     const data = [...five(2), ...five(8), ...five(4)];
-    data.slice(5, 10).forEach((e) => (e.contextWith = "Friends"));
-    data.slice(10).forEach((e) => (e.contextWith = "Alone"));
+    data.slice(5, 10).forEach((e) => (e.contextWith = ["Friends"]));
+    data.slice(10).forEach((e) => (e.contextWith = ["Alone"]));
     expect(drivers(data).find((d) => d.id === "with:Friends")).toMatchObject({
       withCount: 5,
       withMean: 8,
       withoutCount: 5,
       withoutMean: 4,
     });
+  });
+  it("counts an entry with several Doing answers under each of them", () => {
+    const data = [...five(2), ...five(8)];
+    data.slice(0, 5).forEach((e) => (e.contextDoing = ["Eating", "Screens", "Eating"]));
+    data.slice(5).forEach((e) => (e.contextDoing = ["Working"]));
+    const found = drivers(data);
+    expect(found.map((d) => [d.id, d.withCount, d.withoutCount])).toEqual([
+      ["doing:Eating", 5, 5], ["doing:Screens", 5, 5], ["doing:Working", 5, 5],
+    ]);
   });
   it("returns null gaps and aggregates all intra-day entries", () => {
     const series = dailySeries(

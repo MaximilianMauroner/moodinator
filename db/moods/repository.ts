@@ -7,7 +7,7 @@ import { runInTransaction } from "../writeQueue";
 import { resolveDateRange, type MoodDateRange } from "./range";
 import {
   normalizeInput,
-  sanitizeContextChoice,
+  serializeContextChoices,
   sanitizeUtcOffset,
   serializeArray,
   serializeEmotions,
@@ -37,8 +37,8 @@ export type MoodRowValues = {
   utcOffsetMinutes: number | null;
   emotions: Emotion[];
   contextTags: string[];
-  contextWith: string | null;
-  contextDoing: string | null;
+  contextWith: string[];
+  contextDoing: string[];
   energy: number | null;
   moodScale: MoodScaleSnapshot;
   basedOnEntryId: number | null;
@@ -59,8 +59,8 @@ export async function insertMoodRow(
     values.timestamp,
     serializeEmotions(values.emotions),
     serializeArray(values.contextTags),
-    values.contextWith,
-    values.contextDoing,
+    serializeContextChoices(values.contextWith),
+    serializeContextChoices(values.contextDoing),
     values.energy,
     serializeMoodScale(values.moodScale),
     values.utcOffsetMinutes,
@@ -186,11 +186,11 @@ export async function updateMoodEntry(
   }
   if (updates.contextWith !== undefined) {
     fields.push("context_with = ?");
-    params.push(sanitizeContextChoice(updates.contextWith));
+    params.push(serializeContextChoices(updates.contextWith));
   }
   if (updates.contextDoing !== undefined) {
     fields.push("context_doing = ?");
-    params.push(sanitizeContextChoice(updates.contextDoing));
+    params.push(serializeContextChoices(updates.contextDoing));
   }
   if (updates.energy !== undefined) {
     fields.push("energy = ?");

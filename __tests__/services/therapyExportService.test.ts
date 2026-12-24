@@ -4,6 +4,11 @@ import { buildTherapyExportCsv } from "../../src/services/therapyExportService";
 import { createMockMoodEntry } from "../db/mockClient";
 
 describe("therapyExportService", () => {
+  it("lists several With and Doing answers in their own cells", () => {
+    const entry = createMockMoodEntry({ contextTags: ["Home"], contextWith: [], contextDoing: ["Eating", "Screens"] });
+    expect(buildTherapyExportCsv([entry], ["context"])).toBe("Context Tags,With,Doing\nHome,,Eating; Screens");
+  });
+
   describe("recorded timestamps", () => {
     const originalTimezone = process.env.TZ;
 

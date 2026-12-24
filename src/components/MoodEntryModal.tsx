@@ -157,8 +157,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     const [mood, setMood] = useState(initialMood);
     const [emotions, setEmotions] = useState<Emotion[]>([]);
     const [contextTags, setContextTags] = useState<string[]>([]);
-    const [contextWith, setContextWith] = useState<string | null>(null);
-    const [contextDoing, setContextDoing] = useState<string | null>(null);
+    const [contextWith, setContextWith] = useState<string[]>([]);
+    const [contextDoing, setContextDoing] = useState<string[]>([]);
     const [energy, setEnergy] = useState<number | null>(null);
     const [note, setNote] = useState("");
     const [basedOnEntryId, setBasedOnEntryId] = useState<number | null>(null);
@@ -314,8 +314,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
             setMood(draft.mood);
             setEmotions(draft.emotions);
             setContextTags(draft.contextTags);
-            setContextWith(draft.contextWith ?? null);
-            setContextDoing(draft.contextDoing ?? null);
+            setContextWith(draft.contextWith ?? []);
+            setContextDoing(draft.contextDoing ?? []);
             setEnergy(draft.energy);
             setNote(draft.note);
             setBasedOnEntryId(draft.basedOnEntryId);
@@ -479,8 +479,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         setMood(getInterpretedMoodRating(entry));
         setEmotions(entry.emotions);
         setContextTags(entry.contextTags);
-        setContextWith(entry.contextWith ?? null);
-        setContextDoing(entry.contextDoing ?? null);
+        setContextWith(entry.contextWith ?? []);
+        setContextDoing(entry.contextDoing ?? []);
         setEnergy(entry.energy);
         setNote(entry.note ?? "");
         setBasedOnEntryId(entry.id);
