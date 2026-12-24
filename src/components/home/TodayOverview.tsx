@@ -123,7 +123,7 @@ export function EntryRow({ entry, last = false, onOpen }: {
           <Text className="shrink-0 max-w-[50%]" style={{ color: get("textSubtle"), fontSize: 13 }}>{time}</Text>
         </View>
         {detail ? (
-          <Text numberOfLines={1} style={{ color: get("textSubtle"), fontSize: 13, marginTop: 1 }}>
+          <Text numberOfLines={2} style={{ color: get("textSubtle"), fontSize: 13, marginTop: 1 }}>
             {detail}
           </Text>
         ) : null}
