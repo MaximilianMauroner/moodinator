@@ -9,10 +9,10 @@ import { CheckInChip } from "./CheckInChip";
 
 type Props = {
   options: Record<ContextLine, readonly string[]>;
-  /** One tag per line, or null when the line is not set. */
-  values: Record<ContextLine, string | null>;
-  /** A null value clears the line: tap its chosen chip again. */
-  onChange: (line: ContextLine, value: string | null) => void;
+  /** The chosen tags of each line. */
+  values: Record<ContextLine, readonly string[]>;
+  /** A tag was chosen, or a chosen one tapped again. */
+  onChange: (line: ContextLine, tag: string, selected: boolean) => void;
   /**
    * Saves a new option for a line and resolves to the stored tag, which may be
    * an existing one with other casing. Without it, lines offer no Add chip.
@@ -25,7 +25,7 @@ const PLACEHOLDERS: Record<ContextLine, string> = { at: "e.g. Gym", with: "e.g. 
 const NOUNS: Record<ContextLine, string> = { at: "place", with: "person", doing: "activity" };
 export const MAX_CONTEXT_OPTION_LENGTH = 30;
 
-/** Context in Today's check-in: one row of chips per line, one choice each. */
+/** Context in Today's check-in: one row of chips per line, any number of choices. */
 export function CheckInContextChips({ options, values, onChange, onAdd }: Props) {
   const { get } = useThemeColors();
   const [adding, setAdding] = useState<ContextLine | null>(null);
@@ -50,15 +50,15 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
     }
     if (value == null) return;
     haptics.tick();
-    onChange(line, value);
+    onChange(line, value, true);
   };
 
   return (
     <View style={{ gap: 12, paddingBottom: 12 }}>
       {CONTEXT_LINES.map((line) => {
-        const value = values[line];
-        // A saved tag that settings no longer offer still shows, first.
-        const words = value != null && !options[line].includes(value) ? [value, ...options[line]] : options[line];
+        const chosen = values[line];
+        // Saved tags that settings no longer offer still show, first.
+        const words = [...chosen.filter((tag) => !options[line].includes(tag)), ...options[line]];
         if (words.length === 0 && !onAdd) return null;
         return (
           <View key={line} testID={`context-chips-${line}`} style={{ gap: 6 }}>
@@ -67,10 +67,10 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
             </Text>
             <View className="flex-row flex-wrap gap-1.5">
               {words.map((word) => (
-                <CheckInChip tile fit key={word} label={word} selected={word === value}
+                <CheckInChip tile fit key={word} label={word} selected={chosen.includes(word)}
                   onPress={() => {
                     haptics.tick();
-                    onChange(line, word === value ? null : word);
+                    onChange(line, word, !chosen.includes(word));
                   }} />
               ))}
               {onAdd && (adding === line ? (

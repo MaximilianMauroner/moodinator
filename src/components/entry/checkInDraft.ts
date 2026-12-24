@@ -124,12 +124,12 @@ export function visibleCheckInStage(
 }
 
 /**
- * The check-in asks one place, one person and one activity. The place is the
+ * The sentence asks one place, one person and one activity. The place is the
  * entry's single context tag; With and Doing have their own fields.
  */
 export function contextLineValue(draft: CheckInDraft, line: ContextLine): string | null {
   if (line === "at") return draft.contextTags[0] ?? null;
-  return (line === "with" ? draft.contextWith : draft.contextDoing) ?? null;
+  return (line === "with" ? draft.contextWith : draft.contextDoing)?.[0] ?? null;
 }
 
 function withContextLine(
@@ -137,6 +137,7 @@ function withContextLine(
   line: ContextLine,
   value: string | null,
 ): CheckInDraft {
-  if (line === "at") return { ...draft, contextTags: value === null ? [] : [value] };
-  return line === "with" ? { ...draft, contextWith: value } : { ...draft, contextDoing: value };
+  const tags = value === null ? [] : [value];
+  if (line === "at") return { ...draft, contextTags: tags };
+  return line === "with" ? { ...draft, contextWith: tags } : { ...draft, contextDoing: tags };
 }

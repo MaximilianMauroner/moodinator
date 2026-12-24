@@ -14,11 +14,8 @@ import { PrivateModal } from "@/components/ui/PrivateModal";
 import { colors, useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
-import type { Emotion } from "@db/types";
 import { WeatherMoodGrid } from "./WeatherMoodGrid";
-import { EmotionPicker } from "./EmotionPicker";
 import {
-  MAX_CHECK_IN_FEELINGS,
   type CheckInAction,
   type CheckInDraft,
   type CheckInSheet,
@@ -32,7 +29,6 @@ type Props = {
   draft: CheckInDraft;
   sheet: CheckInSheet;
   fieldConfig: MoodEntryFieldConfig;
-  emotionOptions: Emotion[];
   dispatch: React.Dispatch<CheckInAction>;
 };
 
@@ -40,13 +36,11 @@ export function CheckInDetailSheet({
   draft,
   sheet,
   fieldConfig,
-  emotionOptions,
   dispatch,
 }: Props) {
   const { get } = useThemeColors();
   const insets = useSafeAreaInsets();
-  const isFeelings = sheet === "feelings";
-  const title = sheet === "mood" ? "All moods" : isFeelings ? "All feelings" : "Note";
+  const title = sheet === "mood" ? "All moods" : "Note";
   const isNote = sheet === "note";
   const hasNote = draft.note.trim().length > 0;
   const close = () => {
@@ -125,16 +119,6 @@ export function CheckInDetailSheet({
               <WeatherMoodGrid
                 selected={draft.mood ?? undefined}
                 onPress={(mood) => dispatch({ type: "mood", mood })}
-              />
-            )}
-            {isFeelings && fieldConfig.emotions && (
-              <EmotionPicker
-                options={emotionOptions}
-                selected={draft.emotions}
-                maxSelections={MAX_CHECK_IN_FEELINGS}
-                onChange={(emotions) =>
-                  dispatch({ type: "emotions", emotions })
-                }
               />
             )}
             {isNote && fieldConfig.notes && (

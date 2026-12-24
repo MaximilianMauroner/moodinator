@@ -98,9 +98,9 @@ describe("With and Doing columns", () => {
     const after = await fixture.getAllAsync("SELECT * FROM moods ORDER BY id;");
     expect(after).toEqual(before.map((row) => ({ ...row, context_with: null, context_doing: null })));
     expect((await getAllMoods()).map(({ contextWith, contextDoing }) => [contextWith, contextDoing]))
-      .toEqual([[null, null], [null, null]]);
+      .toEqual([[[], []], [[], []]]);
 
-    await insertMoodEntry({ mood: 4, timestamp: 1705320002000, contextWith: "Family", contextDoing: "Eating" });
-    expect((await getAllMoods())[0]).toMatchObject({ contextWith: "Family", contextDoing: "Eating" });
+    await insertMoodEntry({ mood: 4, timestamp: 1705320002000, contextWith: ["Family"], contextDoing: ["Eating", "Screens"] });
+    expect((await getAllMoods())[0]).toMatchObject({ contextWith: ["Family"], contextDoing: ["Eating", "Screens"] });
   });
 });

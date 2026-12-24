@@ -100,8 +100,8 @@ function resolveFieldColumns(entry: MoodEntry, field: TherapyExportField): CsvCo
     case "context":
       return [
         { header: "Context Tags", value: entry.contextTags.join("; ") },
-        { header: "With", value: entry.contextWith },
-        { header: "Doing", value: entry.contextDoing },
+        { header: "With", value: entry.contextWith.join("; ") },
+        { header: "Doing", value: entry.contextDoing.join("; ") },
       ];
     case "energy":
       return [{ header: "Energy Level", value: entry.energy ?? "" }];

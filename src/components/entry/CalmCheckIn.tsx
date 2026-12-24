@@ -11,12 +11,12 @@ import { Reveal } from "@/components/ui/Reveal";
 import { motion } from "@/constants/motion";
 import { typography } from "@/constants/typography";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { haptics } from "@/lib/haptics";
 import { buildMoodEntrySubmitValues, type MoodEntryFieldConfig, type MoodEntryFormValues } from "./moodEntryDraft";
-import { checkInReducer, EMPTY_CHECK_IN, MAX_CHECK_IN_FEELINGS, visibleCheckInFeelings } from "./calmCheckInDraft";
+import { checkInReducer, EMPTY_CHECK_IN } from "./calmCheckInDraft";
+import type { FeelingHistoryEntry } from "./feelingSuggestions";
 import { CheckInContextChips } from "./CheckInContextChips";
 import type { ContextLine } from "../../../domain/contextPhrases";
-import { CheckInChip } from "./CheckInChip";
+import { CheckInFeelings } from "./CheckInFeelings";
 import { CheckInDetailSheet } from "./CheckInDetailSheet";
 import { CheckInMoodStrip } from "./CheckInMoodStrip";
 import { CheckInEnergy } from "./CheckInEnergy";
@@ -24,6 +24,8 @@ import { CheckInEnergy } from "./CheckInEnergy";
 type Props = {
   fieldConfig: MoodEntryFieldConfig;
   emotionOptions: Emotion[];
+  /** Earlier entries, which put the feelings this person uses at this mood first. */
+  history?: readonly FeelingHistoryEntry[];
   contextOptions: string[];
   contextWithOptions: string[];
   contextDoingOptions: string[];
@@ -45,7 +47,7 @@ type Props = {
 };
 
 export function CalmCheckIn({
-  fieldConfig, emotionOptions, contextOptions, contextWithOptions, contextDoingOptions, onKeep, onAddContext,
+  fieldConfig, emotionOptions, history, contextOptions, contextWithOptions, contextDoingOptions, onKeep, onAddContext,
   header, landscape, onStart, children, scrollRef, refreshControl, bottomPadding = 12,
 }: Props) {
   const { get } = useThemeColors();
@@ -53,14 +55,12 @@ export function CalmCheckIn({
   const { mood, energy, emotions, contextTags, note } = draft;
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const activeSheet = (sheet === "note" && !fieldConfig.notes) ||
-    (sheet === "feelings" && !fieldConfig.emotions) ? null : sheet;
+  const activeSheet = sheet === "note" && !fieldConfig.notes ? null : sheet;
   // The mood comes first; everything else about a check-in follows from it.
   const drafting = mood !== null;
   const [slidMood, setSlidMood] = useState<number | null>(null);
   const shownMood = slidMood ?? mood;
   const reducedMotion = useReducedMotion();
-  const feelings = visibleCheckInFeelings(emotionOptions, emotions);
   const link = [typography.bodySm, { color: get("primary"), fontWeight: "600" as const }];
   const heading = [typography.bodyMd, { color: get("text"), fontWeight: "600" as const }];
 
@@ -117,26 +117,9 @@ export function CalmCheckIn({
               {fieldConfig.energy && (
                 <CheckInEnergy value={energy} onChange={(energy) => dispatch({ type: "energy", energy })} />
               )}
-              {fieldConfig.emotions && (
-                <>
-                  <CheckInSection title="Feelings" action="All feelings"
-                    onPress={() => dispatch({ type: "sheet", sheet: "feelings" })} />
-                  <View className="flex-row flex-wrap gap-1.5">
-                    {feelings.map((emotion) => {
-                      const selected = emotions.some((other) => other.name === emotion.name);
-                      return (
-                        <CheckInChip tile key={emotion.name} label={emotion.name} selected={selected}
-                          disabled={!selected && emotions.length >= MAX_CHECK_IN_FEELINGS}
-                          onPress={() => {
-                            haptics.tick();
-                            dispatch({ type: "emotions", emotions: selected
-                              ? emotions.filter((other) => other.name !== emotion.name)
-                              : [...emotions, emotion] });
-                          }} />
-                      );
-                    })}
-                  </View>
-                </>
+              {fieldConfig.emotions && mood !== null && (
+                <CheckInFeelings options={emotionOptions} selected={emotions} mood={mood} energy={energy} history={history}
+                  onChange={(emotions) => dispatch({ type: "emotions", emotions })} />
               )}
               {(fieldConfig.context || fieldConfig.notes) && (
                 <Pressable accessibilityRole="button" accessibilityLabel={details ? "Hide details" : "Add details"}
@@ -149,8 +132,8 @@ export function CalmCheckIn({
               {details && fieldConfig.context && (
                 <CheckInContextChips
                   options={{ at: contextOptions, with: contextWithOptions, doing: contextDoingOptions }}
-                  values={{ at: contextTags[0] ?? null, with: draft.contextWith ?? null, doing: draft.contextDoing ?? null }}
-                  onChange={(line, value) => dispatch({ type: "context", line, value })}
+                  values={{ at: contextTags, with: draft.contextWith ?? [], doing: draft.contextDoing ?? [] }}
+                  onChange={(line, tag, selected) => dispatch({ type: "context", line, tag, selected })}
                   onAdd={onAddContext}
                 />
               )}
@@ -189,7 +172,6 @@ export function CalmCheckIn({
         </Animated.View>}
       </View>
       {activeSheet && <CheckInDetailSheet draft={draft} sheet={activeSheet} fieldConfig={fieldConfig}
-        emotionOptions={emotionOptions}
         dispatch={(action) => action.type === "mood" ? chooseMood(action.mood) : dispatch(action)} />}
     </>
   );

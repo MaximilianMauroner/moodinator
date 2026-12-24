@@ -110,9 +110,9 @@ export function CheckInMoodStrip({ value, onSlide, onChange }: Props) {
             })}
           </View>
           <View className="flex-row" style={styles.line}>
-            {MOOD_LEVELS.map((level) => (
+            {MOOD_LEVELS.map((level, index) => (
               <View key={level} className="flex-1 items-center justify-center">
-                <View style={[styles.track, level === 0 && styles.trackStart, level === MOOD_LEVELS.length - 1 && styles.trackEnd,
+                <View style={[styles.track, index === 0 && styles.trackStart, index === MOOD_LEVELS.length - 1 && styles.trackEnd,
                   { backgroundColor: getMoodWeatherColor(level, isDark) }]} />
                 <View style={[styles.dot, { backgroundColor: semanticToneColors[zoneOf(level).tone][isDark ? "dark" : "light"].fg }]} />
               </View>

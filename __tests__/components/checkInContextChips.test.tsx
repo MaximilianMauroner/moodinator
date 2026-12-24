@@ -16,7 +16,7 @@ let renderer: ReactTestRenderer;
 afterEach(() => act(() => renderer.unmount()));
 
 async function render(
-  values = { at: null, with: null, doing: null } as Record<"at" | "with" | "doing", string | null>,
+  values = { at: [], with: [], doing: [] } as Record<"at" | "with" | "doing", string[]>,
   onAdd?: (line: "at" | "with" | "doing", name: string) => Promise<string | null>,
 ) {
   const onChange = vi.fn();
@@ -28,21 +28,22 @@ async function render(
   return { onChange, chip };
 }
 
-it("picks one chip per line and clears it on a second tap", async () => {
-  const { onChange, chip } = await render({ at: "Home", with: null, doing: null });
+it("picks any number of chips per line and removes one on a second tap", async () => {
+  const { onChange, chip } = await render({ at: ["Home"], with: [], doing: [] });
   expect(chip("Home").props.accessibilityState.selected).toBe(true);
   expect(chip("Work").props.accessibilityState.selected).toBe(false);
   await act(async () => chip("Work").props.onPress());
-  expect(onChange).toHaveBeenLastCalledWith("at", "Work");
+  expect(onChange).toHaveBeenLastCalledWith("at", "Work", true);
   await act(async () => chip("Home").props.onPress());
-  expect(onChange).toHaveBeenLastCalledWith("at", null);
+  expect(onChange).toHaveBeenLastCalledWith("at", "Home", false);
   await act(async () => chip("Partner").props.onPress());
-  expect(onChange).toHaveBeenLastCalledWith("with", "Partner");
+  expect(onChange).toHaveBeenLastCalledWith("with", "Partner", true);
 });
 
 it("keeps a saved tag that settings no longer offer and hides empty lines", async () => {
-  const { chip } = await render({ at: "Library", with: null, doing: null });
+  const { chip } = await render({ at: ["Library", "Home"], with: [], doing: [] });
   expect(chip("Library").props.accessibilityState.selected).toBe(true);
+  expect(chip("Home").props.accessibilityState.selected).toBe(true);
   expect(renderer.root.findAll((node) => node.props.testID === "context-chips-doing")).toHaveLength(0);
 });
 
@@ -54,14 +55,14 @@ it("adds a new option to a line and selects the stored tag", async () => {
   await act(async () => byId("context-add-input-with").props.onChangeText("  Kids "));
   await act(async () => byId("context-add-input-with").props.onSubmitEditing());
   expect(onAdd).toHaveBeenLastCalledWith("with", "Kids");
-  expect(onChange).toHaveBeenLastCalledWith("with", "Kids");
+  expect(onChange).toHaveBeenLastCalledWith("with", "Kids", true);
   expect(renderer.root.findAll((node) => node.props.testID === "context-add-input-with")).toHaveLength(0);
 
   // An existing tag in other casing selects the stored one.
   await act(async () => byId("context-add-at").props.onPress());
   await act(async () => byId("context-add-input-at").props.onChangeText("home"));
   await act(async () => byId("context-add-input-at").props.onSubmitEditing());
-  expect(onChange).toHaveBeenLastCalledWith("at", "Home");
+  expect(onChange).toHaveBeenLastCalledWith("at", "Home", true);
 
   // Blank input or leaving the field adds nothing.
   onAdd.mockClear();

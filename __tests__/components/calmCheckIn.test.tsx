@@ -66,9 +66,6 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("@/components/ui/PrivateModal", () => ({
   PrivateModal: "PrivateModal",
 }));
-vi.mock("@/components/entry/EmotionPicker", () => ({
-  EmotionPicker: "EmotionPicker",
-}));
 
 let renderer: ReactTestRenderer;
 const onKeep =
@@ -145,7 +142,7 @@ it("gives the landscape the mood being filled in and starts once per check-in", 
 });
 
 it("asks only for the mood until one is chosen", async () => {
-  const optional = ["All feelings", "Tired", "Add details", "Clear", "Save check-in"];
+  const optional = ["Sad", "Tired", "Add details", "Clear", "Save check-in"];
   for (const label of optional) expect(button(label)).toBeUndefined();
   expect(byTestId("energy-level-1")).toBeUndefined();
   await chooseMood(4);
@@ -186,7 +183,7 @@ it("shows the mood under a sliding finger and chooses it on release", async () =
   });
 
   await slide(-20);
-  expect(landscape).toHaveBeenLastCalledWith(null, 0);
+  expect(landscape).toHaveBeenLastCalledWith(null, 10);
   await slide(346 / 2);
   await slide(346 / 2 + 1);
   expect(landscape).toHaveBeenLastCalledWith(null, 5);
@@ -197,12 +194,12 @@ it("shows the mood under a sliding finger and chooses it on release", async () =
   await lift(false);
   expect(landscape).toHaveBeenLastCalledWith(null, null);
 
-  await slide(400);
+  await slide(400); // Past the right end, which is the best mood.
   await lift(true);
-  expect(landscape).toHaveBeenLastCalledWith(10, 10);
+  expect(landscape).toHaveBeenLastCalledWith(0, 0);
   expect(onStart).toHaveBeenCalledTimes(1);
   await press("Save check-in");
-  expect(onKeep.mock.calls[0]![0].mood).toBe(10);
+  expect(onKeep.mock.calls[0]![0].mood).toBe(0);
 });
 
 it("also offers the levels by name in a sheet", async () => {
@@ -222,16 +219,18 @@ it("keeps details through a mood change and saves them only on Save", async () =
   await press("Anxious");
   expect(mocks.tick).toHaveBeenCalledTimes(2);
   await press("Add details");
-  expect(host("ContextLines").props.values).toEqual({ at: null, with: null, doing: null });
+  expect(host("ContextLines").props.values).toEqual({ at: [], with: [], doing: [] });
   // Energy is directly selectable inline with no modal open.
   expect(renderer.root.findAll((node) => node.type === "PrivateModal")).toHaveLength(0);
   await pressTestId("energy-level-1");
   expect(byTestId("energy-level-1").props.accessibilityState.selected).toBe(true);
   await act(async () => {
     const { onChange } = host("ContextLines").props;
-    onChange("at", "My place");
-    onChange("with", "Family");
-    onChange("doing", "Reading");
+    onChange("at", "My place", true);
+    onChange("with", "Family", true);
+    // Several things at once, in the order they were chosen.
+    for (const tag of ["Eating", "Reading", "Screens"]) onChange("doing", tag, true);
+    onChange("doing", "Eating", false);
   });
   await chooseMood(6);
   // Note lives behind its own dedicated optional trigger and sheet.
@@ -250,7 +249,7 @@ it("keeps details through a mood change and saves them only on Save", async () =
       { name: "Tired", category: "neutral" },
       { name: "Anxious", category: "negative" },
     ],
-    contextTags: ["My place"], contextWith: "Family", contextDoing: "Reading",
+    contextTags: ["My place"], contextWith: ["Family"], contextDoing: ["Reading", "Screens"],
     energy: 1,
     note: "Rest tonight",
     basedOnEntryId: null,
@@ -285,14 +284,11 @@ it("lets users set, toggle, and clear energy inline without any note UI when not
 
 it("keeps custom feelings, inline energy, and context when folding details, changing mood and using Android back", async () => {
   await chooseMood(2);
-  await press("All feelings");
-  expect(host("EmotionPicker").props.options).toContainEqual(custom);
-  await act(async () => host("EmotionPicker").props.onChange([custom]));
-  await act(async () => host("PrivateModal").props.onRequestClose());
+  await press("My feeling");
   expect(button("My feeling").props.accessibilityState.selected).toBe(true);
   await pressTestId("energy-level-6");
   await press("Add details");
-  await act(async () => host("ContextLines").props.onChange("at", "Home"));
+  await act(async () => host("ContextLines").props.onChange("at", "Home", true));
   await press("Hide details");
   expect(button("My feeling").props.accessibilityState.selected).toBe(true);
   expect(byTestId("energy-level-6").props.accessibilityState.selected).toBe(true);
@@ -300,7 +296,7 @@ it("keeps custom feelings, inline energy, and context when folding details, chan
   await chooseMood(8);
   expect(button("My feeling").props.accessibilityState.selected).toBe(true);
   expect(byTestId("energy-level-6").props.accessibilityState.selected).toBe(true);
-  expect(host("ContextLines").props.values.at).toBe("Home");
+  expect(host("ContextLines").props.values.at).toEqual(["Home"]);
   await act(async () => {
     expect(mocks.back!()).toBe(true);
   });
@@ -317,9 +313,9 @@ it("keeps custom feelings, inline energy, and context when folding details, chan
 
 it("limits feelings to three, supports replacement, and clears without saving", async () => {
   await chooseMood(4);
-  for (const label of ["Happy", "Relaxed", "Tired"]) await press(label);
+  for (const label of ["Content", "Relaxed", "Tired"]) await press(label);
   expect(button("Anxious").props.disabled).toBe(true);
-  await press("Happy");
+  await press("Content");
   expect(button("Anxious").props.disabled).toBe(false);
   await press("Anxious");
   await press("Clear");
@@ -353,7 +349,7 @@ it("allows clearing a draft note in the note sheet and respects settings that ch
   await chooseMood(6);
   await press("Tired");
   await press("Add details");
-  await act(async () => host("ContextLines").props.onChange("at", "Home"));
+  await act(async () => host("ContextLines").props.onChange("at", "Home", true));
   await pressTestId("energy-level-3");
   await press("Add a note (optional)");
   await act(async () => host("TextInput").props.onChangeText("Draft note"));
@@ -380,7 +376,7 @@ it("allows clearing a draft note in the note sheet and respects settings that ch
     energy: null,
     emotions: [],
     contextTags: [],
-    contextWith: null, contextDoing: null,
+    contextWith: [], contextDoing: [],
     note: "",
     basedOnEntryId: null,
   });
@@ -404,4 +400,21 @@ it("maps horizontal drags to the same energy levels as taps and clamps at both e
   }
   await press("Save check-in");
   expect(onKeep.mock.calls[0]![0]).toMatchObject({ mood: 2, energy: 10 });
+});
+
+it("shows every feeling without another tap, likely ones first", async () => {
+  const shown = () => buttons().map((node) => String(node.props.testID ?? ""))
+    .filter((id) => id.startsWith("feeling-")).map((id) => id.slice("feeling-".length));
+  await chooseMood(1);
+  expect(shown().sort()).toEqual([...DEFAULT_EMOTIONS, custom].map((emotion) => emotion.name).sort());
+  expect(host("PrivateModal")).toBeUndefined();
+  expect(shown().slice(0, 9)).toContain("Happy");
+  await press("Happy");
+  await chooseMood(8);
+  expect(shown().slice(0, 9)).toEqual(expect.arrayContaining(["Sad", "Lonely"]));
+  expect(shown().slice(0, 9)).not.toContain("Happy");
+  expect(button("Happy").props.accessibilityState.selected).toBe(true);
+  await pressTestId("energy-level-9");
+  expect(shown().slice(0, 9)).toContain("Overwhelmed");
+  expect(shown().slice(0, 9)).not.toContain("Lonely");
 });

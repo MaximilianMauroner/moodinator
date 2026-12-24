@@ -20,17 +20,15 @@ name: Isolated Android entry lifecycle
 - assertVisible: "How is it now?"
 - tapOn: "All moods"
 - tapOn: "Mood Rating 5 of 10, Neutral. Lower numbers are better."
-- tapOn: "All feelings"
-- scrollUntilVisible:
-    element:
-      id: "emotion-option-Happy"
-    direction: DOWN
-- tapOn:
-    id: "emotion-option-Happy"
-- tapOn: "Done with feelings"
-- assertVisible: "Save check-in"
 - tapOn:
     id: "energy-level-5"
+- scrollUntilVisible:
+    element:
+      id: "feeling-Happy"
+    direction: DOWN
+- tapOn:
+    id: "feeling-Happy"
+- assertVisible: "Save check-in"
 - scrollUntilVisible:
     element:
       text: "Add details"

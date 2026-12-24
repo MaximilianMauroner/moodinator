@@ -32,10 +32,10 @@ export type MoodEntry = {
     utcOffsetMinutes?: number | null;
     emotions: Emotion[];
     contextTags: string[];
-    /** Who the user was with; null when unanswered or on legacy entries. */
-    contextWith: string | null;
-    /** What the user was doing; null when unanswered or on legacy entries. */
-    contextDoing: string | null;
+    /** Who the user was with; empty when unanswered or on legacy entries. */
+    contextWith: string[];
+    /** What the user was doing; empty when unanswered or on legacy entries. */
+    contextDoing: string[];
     energy: number | null;
     moodScale: MoodScaleSnapshot;
     basedOnEntryId: number | null; // Reference to copied entry
@@ -58,8 +58,8 @@ export type MoodEntryInput = {
     utcOffsetMinutes?: number | null;
     emotions?: Emotion[];
     contextTags?: string[];
-    contextWith?: string | null;
-    contextDoing?: string | null;
+    contextWith?: string[];
+    contextDoing?: string[];
     energy?: number | null;
     moodScale?: MoodScaleSnapshot;
     basedOnEntryId?: number | null;

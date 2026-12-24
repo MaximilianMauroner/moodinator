@@ -2,7 +2,7 @@ import type { ContextLine } from "../../../domain/contextPhrases";
 import type { Emotion } from "@db/types";
 import { createMoodOnlyEntryValues, type MoodEntryFormValues } from "./moodEntryDraft";
 
-export type CheckInSheet = "feelings" | "note" | "mood" | null;
+export type CheckInSheet = "note" | "mood" | null;
 export type CheckInDraft = Omit<MoodEntryFormValues, "mood"> & { mood: number | null };
 export type CheckInState = {
   draft: CheckInDraft;
@@ -14,7 +14,8 @@ export type CheckInAction =
   | { type: "details" }
   | { type: "sheet"; sheet: CheckInSheet }
   | { type: "emotions"; emotions: Emotion[] }
-  | { type: "context"; line: ContextLine; value: string | null }
+  /** Adds or removes one tag; a line can hold several. */
+  | { type: "context"; line: ContextLine; tag: string; selected: boolean }
   | { type: "energy"; energy: number | null }
   | { type: "note"; note: string }
   | { type: "clear" };
@@ -25,6 +26,8 @@ export const EMPTY_CHECK_IN: CheckInState = {
   details: false,
   sheet: null,
 };
+
+const CONTEXT_FIELDS = { at: "contextTags", with: "contextWith", doing: "contextDoing" } as const;
 
 export function checkInReducer(
   state: CheckInState,
@@ -52,43 +55,17 @@ export function checkInReducer(
             .slice(0, MAX_CHECK_IN_FEELINGS),
         },
       };
-    case "context":
+    case "context": {
+      const field = CONTEXT_FIELDS[action.line];
+      const others = (state.draft[field] ?? []).filter((tag) => tag !== action.tag);
       return {
         ...state,
-        draft: {
-          ...state.draft,
-          ...(action.line === "at"
-            ? { contextTags: action.value === null ? [] : [action.value] }
-            : action.line === "with"
-              ? { contextWith: action.value }
-              : { contextDoing: action.value }),
-        },
+        draft: { ...state.draft, [field]: action.selected ? [...others, action.tag] : others },
       };
+    }
     case "energy":
       return { ...state, draft: { ...state.draft, energy: action.energy } };
     case "note":
       return { ...state, draft: { ...state.draft, note: action.note } };
   }
-}
-
-export function visibleCheckInFeelings(
-  options: readonly Emotion[],
-  selected: readonly Emotion[],
-): Emotion[] {
-  const quickNames = [
-    "Happy",
-    "Relaxed",
-    "Tired",
-    "Anxious",
-    "Sad",
-    "Stressed",
-  ];
-  const quick = options.filter((emotion) => quickNames.includes(emotion.name));
-  const visible = quick.length ? quick : options.slice(0, 6);
-  return [
-    ...visible,
-    ...selected.filter(
-      (emotion) => !visible.some((other) => other.name === emotion.name),
-    ),
-  ];
 }

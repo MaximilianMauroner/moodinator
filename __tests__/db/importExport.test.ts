@@ -506,20 +506,26 @@ describe("Import/Export", () => {
     it("keeps With and Doing through save, edit, export and import", async () => {
       const { insertMoodEntry, updateMoodEntry, getAllMoods } = await import("../../db/moods/repository");
       const saved = await insertMoodEntry({
-        mood: 3, timestamp: 1705320000000, contextWith: "  Partner ", contextDoing: "Resting",
+        mood: 3, timestamp: 1705320000000, contextWith: ["  Partner "], contextDoing: ["Resting"],
       });
       const other = await insertMoodEntry({
-        mood: 6, timestamp: 1705320001000, contextWith: "Friends", contextDoing: "Eating",
+        mood: 6, timestamp: 1705320001000, contextWith: ["Friends"], contextDoing: ["Eating", "Screens", "Eating"],
       });
-      expect(saved).toMatchObject({ contextWith: "Partner", contextDoing: "Resting" });
+      expect(saved).toMatchObject({ contextWith: ["Partner"], contextDoing: ["Resting"] });
+      expect(other.contextDoing).toEqual(["Eating", "Screens"]);
 
-      // Undefined leaves an answer alone; null clears it.
+      // Undefined leaves an answer alone; an empty list clears it.
       await updateMoodEntry(saved.id, { note: "edited" });
-      await updateMoodEntry(other.id, { contextWith: null, contextDoing: "Chores" });
+      await updateMoodEntry(other.id, { contextWith: [], contextDoing: ["Chores", "Screens"] });
       const stored = await getAllMoods();
       expect(stored.map(({ contextWith, contextDoing }) => [contextWith, contextDoing])).toEqual([
-        [null, "Chores"],
+        [[], ["Chores", "Screens"]],
+        [["Partner"], ["Resting"]],
+      ]);
+      // One answer keeps the plain text older versions read.
+      expect(mockDb.__getMoods().map((row) => [row.context_with, row.context_doing])).toEqual([
         ["Partner", "Resting"],
+        [null, '["Chores","Screens"]'],
       ]);
 
       const exported = await exportMoods();
