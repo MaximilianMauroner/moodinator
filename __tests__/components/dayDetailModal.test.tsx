@@ -1,6 +1,7 @@
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
+import type { MoodEntry } from "@db/types";
 
 vi.mock("react-native", () => ({
   View: "View", Text: "Text", Modal: "Modal", Pressable: "Pressable", ScrollView: "ScrollView",
@@ -31,4 +32,23 @@ it("distinguishes archived days with the same weekday, month and day in differen
   expect(headings[0]).not.toBe(headings[1]);
   expect(headings[0]).toContain("2020");
   expect(headings[1]).toContain("2026");
+});
+
+it("lists where, with whom and doing what for a saved entry", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const entry: MoodEntry = {
+    id: 1, mood: 3, timestamp: Date.UTC(2026, 9, 4, 12), utcOffsetMinutes: 0, note: null, emotions: [], energy: null,
+    contextTags: [], contextWith: ["Partner"], contextDoing: ["Chores", "Screens"],
+    moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true }, basedOnEntryId: null,
+  };
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(<DayDetailModal visible date={new Date(2026, 9, 4)} entries={[entry]} onClose={vi.fn()} />);
+  });
+  try {
+    const texts = renderer.root.findAll((node) => node.type === "Text").map((node) => [node.props.children].flat().join(""));
+    expect(texts).toEqual(expect.arrayContaining(["#Partner", "#Chores", "#Screens"]));
+  } finally {
+    await act(async () => renderer.unmount());
+  }
 });

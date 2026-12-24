@@ -7,6 +7,7 @@ import { useThemeColors, colors, getThemedColor } from "@/constants/colors";
 import { getMoodRatingDisplay } from "@/constants/moodScaleInterpretation";
 import { haptics } from "@/lib/haptics";
 import { getEntryLocalTimeLabel } from "@/lib/entryTimezone";
+import { getEntryContext } from "@/lib/entryContext";
 import { getMoodWeatherColor, getMoodWeatherIcon } from "@/constants/moodWeather";
 import { typography } from "@/constants/typography";
 import type { MoodEntry, MoodScaleSnapshot } from "@db/types";
@@ -146,6 +147,7 @@ export function DayDetailModal({
               <View className="gap-3">
                 {entries.map((entry) => {
                   const moodData = getMoodData(entry.mood, entry.moodScale);
+                  const context = getEntryContext(entry);
                   return (
                     <Pressable
                       key={entry.id}
@@ -198,7 +200,7 @@ export function DayDetailModal({
                           )}
 
                           {/* Emotions & Context */}
-                          {(entry.emotions.length > 0 || (entry.contextTags?.length ?? 0) > 0) && (
+                          {(entry.emotions.length > 0 || context.length > 0) && (
                             <View className="flex-row flex-wrap gap-1.5">
                               {entry.emotions.map((emotion) => {
                                 const catColors = getCategoryColors(emotion.category);
@@ -217,7 +219,7 @@ export function DayDetailModal({
                                   </View>
                                 );
                               })}
-                              {entry.contextTags?.map((ctx) => {
+                              {context.map((ctx) => {
                                 const ctxColors = getCategoryColors("neutral");
                                 return (
                                   <View

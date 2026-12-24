@@ -16,6 +16,7 @@ import {
   getTimestampFromEntryLocalDateParts,
   type EntryLocalDateParts,
 } from "@/lib/entryTimezone";
+import { getEntryContext } from "@/lib/entryContext";
 
 interface Props {
   visible: boolean;
@@ -259,7 +260,8 @@ export const DateTimePickerModal: React.FC<Props> = ({
     wallClockParts && (!originalParts || !sameWallClock(wallClockParts, originalParts)),
   );
   const canSave = hasChanged && !saving && !saveConsumed;
-  const hasDetails = Boolean(mood.note) || sortedEmotions.length > 0 || (mood.contextTags?.length ?? 0) > 0;
+  const context = getEntryContext(mood);
+  const hasDetails = Boolean(mood.note) || sortedEmotions.length > 0 || context.length > 0;
 
   return (
     <SafeAreaView>
@@ -423,7 +425,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
               )}
 
               {/* Context Tags */}
-              {(mood.contextTags?.length ?? 0) > 0 && (
+              {context.length > 0 && (
                 <View className="mt-4">
                   <View className="flex-row items-center mb-2">
                     <Ionicons
@@ -439,7 +441,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
                     </Text>
                   </View>
                   <View className="flex-row flex-wrap gap-2">
-                    {mood.contextTags?.map((ctx) => {
+                    {context.map((ctx) => {
                       const ctxColors = getCategoryColors("neutral");
                       return (
                         <View
