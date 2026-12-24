@@ -262,9 +262,9 @@
       "versionCode": 71,
       "sha": "baf70ecae3fbc6a6e248a23e8ee7546406fa5efc",
       "day": "2026-12-24",
-      "status": "running",
+      "status": "failed",
       "id": "7b47bbc1-d867-4847-96d3-64500558a08e"
     }
   },
-  "active": "7b47bbc1-d867-4847-96d3-64500558a08e"
+  "active": null
 }
