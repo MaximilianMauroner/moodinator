@@ -71,3 +71,13 @@ test("a restored entry cannot inherit a recycled row's collapsed delete animatio
   await act(async () => { gestures.end?.({ translationX: -100 }); renderer.update(render({ ...entry, id: 2 })); });
   expect(frame().props.style[1].opacity).toBe(0);
 });
+
+test("a history card shows with whom and doing what next to where", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const entry: MoodEntry = { id: 1, mood: 2, timestamp: 1000, note: null, emotions: [], energy: null,
+    contextTags: ["Home"], contextWith: ["Partner"], contextDoing: ["Chores"],
+    moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true }, basedOnEntryId: null };
+  await act(async () => { renderer = create(<DisplayMoodItem mood={entry} onSwipeableWillOpen={() => {}} swipeThreshold={100} />); });
+  const texts = renderer.root.findAll((node) => String(node.type) === "Text").map((node) => node.props.children);
+  expect(texts).toEqual(expect.arrayContaining(["#Home", "#Partner", "#Chores"]));
+});

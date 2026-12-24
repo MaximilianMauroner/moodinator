@@ -27,6 +27,7 @@ import { getMoodItemLabel, getMoodItemHint } from "@/constants/accessibility";
 import { motion, springs } from "@/constants/motion";
 import { haptics } from "@/lib/haptics";
 import { getEntryLocalDateLabel, getEntryLocalTimeLabel } from "@/lib/entryTimezone";
+import { getEntryContext } from "@/lib/entryContext";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 
 interface Props {
@@ -152,6 +153,7 @@ function MoodEntryCard(
         ? [...mood.emotions].sort((a, b) => a.name.localeCompare(b.name))
         : [];
     }, [mood.emotions]);
+    const context = useMemo(() => getEntryContext(mood), [mood]);
     const allCompactTags = useMemo(
       () => [
         ...sortedEmotions.map((emotion) => ({
@@ -159,13 +161,13 @@ function MoodEntryCard(
           label: emotion.name,
           colorSet: getCategoryColors(emotion.category),
         })),
-        ...(mood.contextTags?.map((ctx) => ({
-          key: `${mood.id}-${ctx}`,
+        ...context.map((ctx) => ({
+          key: `${mood.id}-#${ctx}`,
           label: `#${ctx}`,
           colorSet: getCategoryColors("neutral"),
-        })) ?? []),
+        })),
       ],
-      [getCategoryColors, mood.contextTags, mood.id, sortedEmotions]
+      [context, getCategoryColors, mood.id, sortedEmotions]
     );
 
     const formattedDate = getEntryLocalDateLabel(mood);
@@ -546,7 +548,7 @@ function MoodEntryCard(
                       variant="minimal"
                     />
 
-                    {(sortedEmotions.length > 0 || (mood.contextTags?.length ?? 0) > 0) && (
+                    {(sortedEmotions.length > 0 || context.length > 0) && (
                       <View className="flex-row flex-wrap gap-1.5">
                         {sortedEmotions.map((emotion) => {
                           const catColors = getCategoryColors(emotion.category);
@@ -560,12 +562,12 @@ function MoodEntryCard(
                             />
                           );
                         })}
-                        {mood.contextTags?.map((ctx) => {
+                        {context.map((ctx) => {
                           const ctxColors = getCategoryColors("neutral");
 
                           return (
                             <MoodTag
-                              key={`${mood.id}-${ctx}`}
+                              key={`${mood.id}-#${ctx}`}
                               label={`#${ctx}`}
                               backgroundColor={ctxColors.bg}
                               textColor={ctxColors.text}

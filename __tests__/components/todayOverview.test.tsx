@@ -80,12 +80,12 @@ describe("EarlierToday", () => {
 describe("TodayNow", () => {
   it("shows the newest entry with its detail and opens it", async () => {
     const onOpen = vi.fn();
-    const latest = entry(4, 2, { emotions: [{ name: "Grateful", category: "positive" }], contextTags: ["Outside"], note: "Sun after the rain." });
+    const latest = entry(4, 2, { emotions: [{ name: "Grateful", category: "positive" }], contextTags: ["Outside"], contextWith: ["Friends"], contextDoing: ["Exercise", "Outside"], note: "Sun after the rain." });
     await act(async () => {
       renderer = create(<TodayNow latest={latest} loaded onOpen={onOpen} />);
     });
 
-    expect(texts()).toEqual(expect.arrayContaining(["Grateful · #Outside", "Sun after the rain."]));
+    expect(texts()).toEqual(expect.arrayContaining(["Grateful · #Outside #Friends #Exercise", "Sun after the rain."]));
     await act(async () => renderer.root.findByProps({ accessibilityHint: "Opens this entry's details" }).props.onPress());
     expect(onOpen).toHaveBeenCalledWith(latest);
   });

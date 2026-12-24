@@ -8,6 +8,7 @@ import { getMoodRatingDisplay } from "@/constants/moodScaleInterpretation";
 import { getMoodWeatherColor, getMoodWeatherIcon } from "@/constants/moodWeather";
 import { typography } from "@/constants/typography";
 import { getEntryLocalTimeLabel } from "@/lib/entryTimezone";
+import { getEntryContext } from "@/lib/entryContext";
 
 /** Earlier entries shown on Today; the rest are one tap away in History. */
 export const EARLIER_TODAY_LIMIT = 2;
@@ -25,7 +26,7 @@ function getGreeting(date: Date): string {
 function getEntryDetail(entry: MoodEntry): string {
   return [
     entry.emotions.map((emotion) => emotion.name).join(", "),
-    entry.contextTags.map((tag) => `#${tag}`).join(" "),
+    getEntryContext(entry).map((tag) => `#${tag}`).join(" "),
   ].filter(Boolean).join(" · ");
 }
 
