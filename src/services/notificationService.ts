@@ -78,10 +78,9 @@ const noEntryReminderScheduler = createNoEntryReminderScheduler({
     storage: AsyncStorage,
     getAccess: getNotificationAccess,
     getModule: getNotificationsModule,
-    getEntryTimestamps: async (start, end) => {
+    getEntries: async (start, end) => {
         const { moodService } = await import('./moodService');
-        const entries = await moodService.getInRange({ startDate: start.getTime(), endDate: end.getTime() - 1 });
-        return entries.map((entry) => entry.timestamp);
+        return moodService.getInRange({ startDate: start.getTime(), endDate: end.getTime() - 1 });
     },
     now: () => new Date(),
     getTimeZone: getCurrentTimeZone,
