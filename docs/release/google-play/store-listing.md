@@ -44,11 +44,12 @@ fabricated data only.
   problem report only when the person taps **Send**. It holds the text they
   write, an optional reply email, and the app, build and system versions, and
   goes to the developer's reports inbox over HTTPS. Declare the optional email
-  address and the report text as collected for app functionality, and offer
-  deletion by email as the privacy policy describes. Pick the matching Play
-  data types in Play Console.
+  address and the report text as collected for app functionality and for
+  analytics, because Google Play counts diagnosing and fixing bugs as analytics.
+  Offer deletion by email as the privacy policy describes. Pick the matching
+  Play data types in Play Console.
   Mood data is not collected: there is no developer-operated server for it, no
-  account, analytics, advertising, or remote sync, and Android Auto Backup is
+  account, usage tracking, advertising, or remote sync, and Android Auto Backup is
   disabled. Exports, shares, document providers, and external links are
   user-initiated. Revalidate this answer against every final signed candidate
   and revise it if dependencies or data flows change.
@@ -88,7 +89,7 @@ LOCAL-FIRST BY DESIGN
 - Moodinator does not use advertising or analytics
 - Core mood tracking works offline
 - Export, share, and back up data only through destinations you select
-- Problem reports are optional and sent only when you tap Send; they never include mood entries
+- Problem reports are optional and sent only when you tap Send; Moodinator never attaches your mood entries
 
 Mood data is stored in a local database that Moodinator encrypts on your
 device. App settings are not part of that database. JSON exports, backups, and
