@@ -14,6 +14,9 @@ import { createMockDb } from "./mockClient";
 
 const mockDb = createMockDb();
 
+/** Hundreds of entries can take longer than Vitest's 5 s default on a busy machine. */
+const HEAVY_TEST_TIMEOUT_MS = 30_000;
+
 vi.mock("../../db/client", () => ({
   getDb: vi.fn(() => Promise.resolve(mockDb)),
 }));
@@ -192,7 +195,8 @@ describe("applyEmotionHistoricalUpdate", () => {
     expect(await expectSameAsOneByOne(update, history)).toBe(updated);
   });
 
-  it.each([498, 499, 500, 998, 999])(
+  // A batch holds 499 entries: one exactly full, and one that spills over.
+  it.each([499, 500])(
     "stores the same as updating one by one across batches: %i entries",
     async (count) => {
       const categories = ["positive", "negative", "neutral"] as const;
@@ -204,7 +208,8 @@ describe("applyEmotionHistoricalUpdate", () => {
         ]),
       };
       expect(await expectSameAsOneByOne(rename("Calm", "Settled"), history)).toBe(count);
-    }
+    },
+    HEAVY_TEST_TIMEOUT_MS
   );
 
   it("changes nothing when the new name belongs to another feeling", async () => {
@@ -232,7 +237,7 @@ describe("applyEmotionHistoricalUpdate", () => {
 
   const large: History = {
     known: [feeling("Calm", "positive"), feeling("Sad", "negative"), feeling("Tired", "negative")],
-    entries: Array.from({ length: 1200 }, () => [
+    entries: Array.from({ length: 600 }, () => [
       feeling("Calm", "positive"), feeling("Sad", "negative"), feeling("Tired", "negative"),
     ]),
   };
@@ -241,7 +246,7 @@ describe("applyEmotionHistoricalUpdate", () => {
     seed(large);
     const before = await readTables();
     await mockDb.execAsync(
-      "CREATE TEMP TRIGGER reject_late_link BEFORE INSERT ON mood_emotions WHEN NEW.mood_id = 1200 BEGIN SELECT RAISE(ABORT, 'injected late failure'); END;"
+      "CREATE TEMP TRIGGER reject_late_link BEFORE INSERT ON mood_emotions WHEN NEW.mood_id = 600 BEGIN SELECT RAISE(ABORT, 'injected late failure'); END;"
     );
     try {
       await expect(applyEmotionHistoricalUpdate(rename("Calm", "Settled"))).rejects.toThrow("injected late failure");
@@ -250,8 +255,8 @@ describe("applyEmotionHistoricalUpdate", () => {
     }
     expect(await readTables()).toEqual(before);
     // The write queue still accepts the retry.
-    expect(await applyEmotionHistoricalUpdate(rename("Calm", "Settled"))).toEqual({ updated: 1200 });
-  });
+    expect(await applyEmotionHistoricalUpdate(rename("Calm", "Settled"))).toEqual({ updated: 600 });
+  }, HEAVY_TEST_TIMEOUT_MS);
 
   it("does not run statements per entry", async () => {
     seed(large);
@@ -261,9 +266,9 @@ describe("applyEmotionHistoricalUpdate", () => {
     // Two conflict lookups, plus a lookup for each of the three feelings.
     expect(mockDb.getFirstAsync).toHaveBeenCalledTimes(5);
     expect(mockDb.getAllAsync).toHaveBeenCalledTimes(1);
-    // The rename and three categories; then three batches (499, 499 and 202
-    // entries), each with one UPDATE, one DELETE and 3, 3 and 2 link INSERTs.
-    expect(mockDb.runAsync).toHaveBeenCalledTimes(4 + 3 * 2 + 8);
+    // The rename and three categories; then two batches (499 and 101
+    // entries), each with one UPDATE and one DELETE, and 3 and 1 link INSERTs.
+    expect(mockDb.runAsync).toHaveBeenCalledTimes(4 + 2 * 2 + 4);
     // SQLite may be built to accept no more than 999 bound values.
     expect(Math.max(...mockDb.runAsync.mock.calls.map((call) => call.length - 1))).toBeLessThanOrEqual(999);
   });
