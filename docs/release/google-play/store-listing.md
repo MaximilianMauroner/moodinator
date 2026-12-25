@@ -86,10 +86,10 @@ LOCAL-FIRST BY DESIGN
 
 - No Moodinator account
 - No developer-operated server for your mood data
-- Moodinator does not use advertising or analytics
+- No advertising or usage tracking
 - Core mood tracking works offline
 - Export, share, and back up data only through destinations you select
-- Problem reports are optional and sent only when you tap Send; Moodinator never attaches your mood entries
+- Problem reports are optional and sent only when you tap Send. They contain the text you type, your reply email if you add one, and app and system versions
 
 Mood data is stored in a local database that Moodinator encrypts on your
 device. App settings are not part of that database. JSON exports, backups, and
