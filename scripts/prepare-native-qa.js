@@ -48,8 +48,9 @@ if (require.main === module) {
   console.log("In that directory: pnpm install --frozen-lockfile");
   console.log("Then: MOODINATOR_VARIANT=qa MOODINATOR_QA_PREPARE_NATIVE=1 pnpm exec expo prebuild --platform android --clean");
   console.log("Then: pnpm run qa:seal-native");
-  console.log("Then: MOODINATOR_VARIANT=qa pnpm exec expo run:android --variant release --device");
-  console.log("Select a disposable emulator. The QA package has separate local storage.");
+  console.log("Then: QA_ABI=\"$(adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\\r')\"");
+  console.log("Then: ORG_GRADLE_PROJECT_reactNativeArchitectures=\"${QA_ABI:?start the emulator first}\" MOODINATOR_VARIANT=qa pnpm exec expo run:android --variant release --device");
+  console.log("Select a disposable emulator, and use its serial in the QA_ABI line. The QA package has separate local storage.");
 }
 
 module.exports = { prepareNativeQa };

@@ -2116,6 +2116,16 @@ test("README enters the prepared workspace before native QA installation", () =>
   );
 });
 
+test("documented native QA builds compile only the emulator's ABI", () => {
+  for (const file of ["README.md", "scripts/prepare-native-qa.js"]) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    const builds = source.split("\n").filter((line) => line.includes("expo run:android --variant release"));
+    assert.equal(builds.length, 1, file);
+    assert.match(builds[0], /ORG_GRADLE_PROJECT_reactNativeArchitectures=\\?"\$\{QA_ABI:\?/, file);
+    assert.match(source, /QA_ABI=\\?"\$\(adb -s \S+ shell getprop ro\.product\.cpu\.abi/, file);
+  }
+});
+
 test("timezone evidence requires accepted, distinct device states", () => {
   const rejected = requestRuntimeTimeZone("emulator-5554", "UTC", {
     runAdbImpl: () => { throw new Error("permission denied"); },

@@ -26,9 +26,13 @@ cd "$QA_WORKSPACE"
 pnpm install --frozen-lockfile
 MOODINATOR_VARIANT=qa MOODINATOR_QA_PREPARE_NATIVE=1 pnpm exec expo prebuild --platform android --clean
 pnpm run qa:seal-native
-MOODINATOR_VARIANT=qa pnpm exec expo run:android --variant release --device
+# Without QA_ABI, a release build compiles native code for all four ABIs. Use your emulator's serial.
+QA_ABI="$(adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
+ORG_GRADLE_PROJECT_reactNativeArchitectures="${QA_ABI:?start the emulator first}" MOODINATOR_VARIANT=qa pnpm exec expo run:android --variant release --device
 pnpm run qa:smoke emulator-5554 --out /tmp/moodinator-native-smoke-current
 ```
+
+`pnpm run qa:encryption` accepts only an APK built with `x86_64`.
 
 ## Legal & Contact
 
