@@ -1,13 +1,21 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
+
+function subscribe(listener: () => void) {
+  const subscription = AppState.addEventListener("change", listener);
+  return () => subscription.remove();
+}
+
+/**
+ * React Native updates `currentState` before it calls listeners. At launch it can
+ * be missing or "unknown", which counts as in front so the first screen can move.
+ */
+function isInFront() {
+  const state = AppState.currentState;
+  return state === "active" || state === "unknown" || state == null;
+}
 
 /** False while the app is in the background or behind a system sheet. */
 export function useAppForeground(): boolean {
-  // The state can still be unknown during launch; only a known background counts.
-  const [foreground, setForeground] = useState(() => AppState.currentState !== "background");
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
-    return () => subscription.remove();
-  }, []);
-  return foreground;
+  return useSyncExternalStore(subscribe, isInFront);
 }
