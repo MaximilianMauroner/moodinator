@@ -248,10 +248,14 @@ describe('no-entry reminder scheduler', () => {
         expect(await h.scheduler.reconcile()).toMatchObject({ status: 'failed', scheduledThroughDayKey: null, message: 'OS unavailable' });
     });
 
-    it('keeps unreadable settings and their native requests until the user saves a choice again', async () => {
+    it.each([
+        '{"enabled":true,',
+        '{"hour":21,"minute":0,"status":"scheduled"}',
+        '{"enabled":"true","hour":21,"minute":0,"status":"scheduled"}',
+        '{"enabled":true,"hour":99,"minute":0,"status":"scheduled"}',
+    ])('keeps unreadable settings %s and their native requests until the user saves a choice again', async (corrupt) => {
         const h = harness();
         await h.scheduler.save(enabled);
-        const corrupt = '{"enabled":true,';
         h.stored.set(NO_ENTRY_REMINDER_SETTINGS_KEY, corrupt);
         const scheduled = [...h.requests.keys()];
 
