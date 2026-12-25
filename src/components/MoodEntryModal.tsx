@@ -163,6 +163,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     const notesScrollTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
     const saveInFlightRef = useRef(false);
     const mountedRef = useRef(true);
+    const formVersionRef = useRef(0);
 
     // ── Form state
     const [mood, setMood] = useState(initialMood);
@@ -314,12 +315,14 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
 
     // ── Reset on open
     useEffect(() => {
+        mountedRef.current = true;
         return () => {
             mountedRef.current = false;
         };
     }, []);
 
     useEffect(() => {
+        formVersionRef.current += 1;
         if (visible) {
             const draft = initialDraft;
             setMood(draft.mood);
@@ -363,6 +366,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     const handleSave = useCallback(async () => {
         if (saveInFlightRef.current) return;
         saveInFlightRef.current = true;
+        formVersionRef.current += 1;
         setIsSaving(true);
 
         try {
@@ -854,6 +858,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                             )}
                             <NotesInput
                                 note={note}
+                                editable={!isSaving}
                                 onChangeText={handleNoteChange}
                                 placeholder={notesPlaceholder}
                                 placeholderTextColor={get("textMuted")}
@@ -998,6 +1003,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
             >
                 <View
                     testID="entry-sheet"
+                    // A change made while saving would not be in the saved entry.
+                    pointerEvents={isSaving ? "none" : "auto"}
                     className="rounded-t-3xl"
                     style={{
                         backgroundColor: get("background"),
@@ -1047,6 +1054,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                     )}
                                     <Pressable
                                         onPress={closeWithConfirmation}
+                                        disabled={isSaving}
                                         className="h-[48px] w-[48px] items-center justify-center rounded-full"
                                         accessibilityRole="button"
                                         accessibilityLabel={`Close ${title}`}
@@ -1073,7 +1081,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                                     Add detail if you like, then tap Done.
                                                 </Text>
                                                 <View className="items-start -ml-2">
-                                                    <SameAsYesterdayButton onCopy={handleCopyYesterday} excludeEntryId={currentEntryId} />
+                                                    <SameAsYesterdayButton onCopy={handleCopyYesterday} excludeEntryId={currentEntryId} formVersion={formVersionRef} />
                                                 </View>
                                             </View>
                                         </View>
@@ -1105,7 +1113,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                         </Animated.Text>
                                         {/* The text button's padding sits in the gutter so its text lines up with the margin. */}
                                         <View className="-mr-2">
-                                            <SameAsYesterdayButton onCopy={handleCopyYesterday} excludeEntryId={currentEntryId} />
+                                            <SameAsYesterdayButton onCopy={handleCopyYesterday} excludeEntryId={currentEntryId} formVersion={formVersionRef} />
                                         </View>
                                     </View>
                                     </>

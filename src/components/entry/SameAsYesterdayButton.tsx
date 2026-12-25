@@ -25,6 +25,11 @@ import type { MoodEntry, MoodScaleSnapshot } from "@db/types";
 interface SameAsYesterdayButtonProps {
   onCopy: (entry: MoodEntry) => void;
   excludeEntryId?: number;
+  /**
+   * Changes when the form opens, closes, or saves. An entry still loading then
+   * belongs to the earlier form and is dropped.
+   */
+  formVersion?: React.RefObject<number>;
 }
 
 // Get readable time ago string
@@ -53,6 +58,7 @@ const getTimeAgo = (timestamp: number | null): string => {
 export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
   onCopy,
   excludeEntryId,
+  formVersion,
 }) => {
   const { isDark, get } = useThemeColors();
   const linkColor = isDark ? get("primary") : colors.positive.textDark.light;
@@ -104,12 +110,14 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
       return;
     }
 
+    const version = formVersion?.current;
     setLoading(true);
     setNoEntry(false);
     setReadError(false);
 
     try {
       const lastEntry = await fetchLastEntry();
+      if (formVersion?.current !== version) return;
 
       if (lastEntry) {
         onCopy(lastEntry);
@@ -128,12 +136,17 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
   const handleLongPress = async () => {
     longPressTriggeredRef.current = true;
     haptics.tap();
+    const version = formVersion?.current;
     setLoading(true);
     setNoEntry(false);
     setReadError(false);
 
     try {
       const lastEntry = await fetchLastEntry();
+      if (formVersion?.current !== version) {
+        longPressTriggeredRef.current = false;
+        return;
+      }
 
       if (lastEntry) {
         setPreviewEntry(lastEntry);
