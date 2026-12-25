@@ -12,4 +12,6 @@ test("exactly the files that touch the TZ variable run in their own processes", 
     .filter((file) => timezoneVariable.test(readFileSync(file, "utf8")));
 
   expect(found.sort()).toEqual([...timezoneTestFiles].sort());
+  // Listing a shared helper would leave its callers in threads, so set the time zone in the test file itself.
+  expect(timezoneTestFiles.filter((file) => !/\.test\.tsx?$/.test(file))).toEqual([]);
 });
