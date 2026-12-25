@@ -2116,13 +2116,38 @@ test("README enters the prepared workspace before native QA installation", () =>
   );
 });
 
-test("documented native QA builds compile only the emulator's ABI", () => {
-  for (const file of ["README.md", "scripts/prepare-native-qa.js"]) {
-    const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-    const builds = source.split("\n").filter((line) => line.includes("expo run:android --variant release"));
-    assert.equal(builds.length, 1, file);
-    assert.match(builds[0], /ORG_GRADLE_PROJECT_reactNativeArchitectures=\\?"\$\{QA_ABI:\?/, file);
-    assert.match(source, /QA_ABI=\\?"\$\(adb -s \S+ shell getprop ro\.product\.cpu\.abi/, file);
+test("documented native QA steps build, install and smoke-test one emulator", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const steps = readme.match(/^QA_SERIAL=[\s\S]*?^pnpm run qa:smoke .*$/m)[0];
+  const printed = [...readFileSync(new URL("../scripts/prepare-native-qa.js", import.meta.url), "utf8")
+    .matchAll(/^ {2}console\.log\((".*")\);$/gm)].map(([, text]) => JSON.parse(text));
+  const commands = steps.split("\n").filter((line) => !line.startsWith("#"));
+  assert.deepEqual(printed.filter((line) => commands.includes(line)), commands.slice(0, -1));
+
+  // Two emulators and a phone are attached; as with real adb, a phone has no AVD name.
+  const run = (serial) => spawnSync("bash", ["-c", `
+    adb() {
+      case "$2 $3" in
+        "emulator-5554 emu") printf 'Pixel_A\r\nOK\r\n' ;;
+        "emulator-5554 shell") printf 'x86_64\r\n' ;;
+        "emulator-5556 emu") printf 'Pixel_B\r\nOK\r\n' ;;
+        "emulator-5556 shell") printf 'arm64-v8a\r\n' ;;
+        "phone shell") printf 'arm64-v8a\r\n' ;;
+        *) return 1 ;;
+      esac
+    }
+    pnpm() { echo "$ORG_GRADLE_PROJECT_reactNativeArchitectures|$*"; }
+    ${steps.replace("QA_SERIAL=emulator-5554", `QA_SERIAL=${serial}`)}`], { encoding: "utf8" });
+  for (const [serial, abi, avd] of [["emulator-5554", "x86_64", "Pixel_A"], ["emulator-5556", "arm64-v8a", "Pixel_B"]]) {
+    assert.deepEqual(run(serial).stdout.trim().split("\n"), [
+      `${abi}|exec expo run:android --variant release --device ${avd}`,
+      `|run qa:smoke ${serial} --out /tmp/moodinator-native-smoke-current`,
+    ]);
+  }
+  for (const serial of ["phone", "emulator-9999"]) {
+    const result = run(serial);
+    assert.notEqual(result.status, 0, serial);
+    assert.equal(result.stdout, "", serial);
   }
 });
 
