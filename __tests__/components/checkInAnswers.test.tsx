@@ -56,6 +56,8 @@ const byLabel = (label: string) => renderer.root.findAll((node) =>
   (node.type as unknown) === "Pressable" && String(node.props.accessibilityLabel).startsWith(label))[0]!;
 const press = (label: string) => act(async () => byLabel(label).props.onPress());
 const chooseMood = (level: number) => press(`Mood Rating ${level} of 10,`);
+const gestureAround = (testID: string) => renderer.root.findAll((node) => (node.type as unknown) === "GestureDetector")
+  .find((node) => node.findAll((child) => child.props.testID === testID).length > 0)!.props.gesture as Pan;
 const saved = (index: number) => onKeep.mock.calls[index]![0];
 
 beforeEach(async () => {
@@ -105,8 +107,7 @@ describe("a new person whose name is still being stored", () => {
 
 describe("letting go of the mood line", () => {
   // Eleven levels over 330 points: 6 lies between 120 and 150, 5 between 150 and 180.
-  const gesture = () => renderer.root.findAll((node) => (node.type as unknown) === "GestureDetector")
-    .find((node) => node.findAll((child) => child.props.testID === "check-in-mood-strip").length > 0)!.props.gesture as Pan;
+  const gesture = () => gestureAround("check-in-mood-strip");
   const slide = async (from: number, to: number, finished = true) => {
     await act(async () => byId("check-in-mood-strip").props.onLayout({ nativeEvent: { layout: { width: 330 } } }));
     await act(async () => gesture().update({ x: from }));
@@ -127,5 +128,26 @@ describe("letting go of the mood line", () => {
   it("chooses nothing when the slide is cancelled", async () => {
     await slide(149, 151, false);
     expect(byLabel("Save check-in")).toBeUndefined();
+  });
+});
+
+describe("letting go of the energy bars", () => {
+  const slide = async (from: number, to: number, finished = true) => {
+    await chooseMood(4);
+    byId("check-in-energy-track").props.onLayout({ nativeEvent: { layout: { width: 330 } } });
+    await act(async () => gestureAround("check-in-energy-track").update({ x: from }));
+    await act(async () => gestureAround("check-in-energy-track").end({ x: to }, finished));
+    await press("Save check-in");
+  };
+
+  it.each([[149, 151, 5], [151, 149, 4], [149, 340, 10], [151, Number.NaN, 5]])(
+    "after moving to %d and lifting at %d saves energy %d", async (from, to, energy) => {
+      await slide(from, to);
+      expect(saved(0).energy).toBe(energy);
+    });
+
+  it("keeps the last shown level when the slide is cancelled", async () => {
+    await slide(149, 151, false);
+    expect(saved(0).energy).toBe(4);
   });
 });

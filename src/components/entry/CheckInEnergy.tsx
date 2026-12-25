@@ -23,16 +23,22 @@ export function CheckInEnergy({ value, onChange }: Props) {
     onChange(level);
   };
 
+  const follow = (x: number) => {
+    if (!width.current || !Number.isFinite(x)) return;
+    const index = Math.floor((x / width.current) * levels.length);
+    const level = Math.max(0, Math.min(levels.length - 1, index));
+    if (level !== value) select(level);
+  };
+
   // Leave vertical movement to Today's scroll view. A drag never toggles a level off.
   const pan = Gesture.Pan()
     .runOnJS(true)
     .activeOffsetX([-6, 6])
     .failOffsetY([-10, 10])
-    .onUpdate(({ x }) => {
-      if (!width.current) return;
-      const index = Math.floor((x / width.current) * levels.length);
-      const level = Math.max(0, Math.min(levels.length - 1, index));
-      if (level !== value) select(level);
+    .onUpdate(({ x }) => follow(x))
+    // The finger can lift a little past the last move that was reported.
+    .onEnd(({ x }, finished) => {
+      if (finished) follow(x);
     });
 
   return (

@@ -323,6 +323,28 @@ it("ends the sweep when the tracked finger lifts", async () => {
   expect(lastLevels()!.mood).toBe(8);
 });
 
+it.each([
+  ["mood", 4, 3, { mood: 3, energy: 6 }],
+  ["mood", 4, 5, { mood: 5, energy: 6 }],
+  ["energy", 4, 5, { mood: 6, energy: 5 }],
+  ["energy", 4, 3, { mood: 6, energy: 3 }],
+] as const)("takes the %s level under the finger as it lifts, from %d to %d", async (ring, from, to, levels) => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at(ring, from));
+  await act(async () => mocks.up!({ changedTouches: [at(ring, to)], allTouches: [] }, manager));
+  expect(lastLevels()).toEqual(levels);
+  expect(manager.end).toHaveBeenCalledTimes(1);
+});
+
+it("stops at the gate when the finger lifts past it without a hold", async () => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at("mood", 7));
+  await act(async () => mocks.up!({ changedTouches: [at("mood", 10)], allTouches: [] }, manager));
+  await wait(GATE_HOLD_MS * 2);
+  expect(lastLevels()!.mood).toBe(8);
+  expect(moodKnob().x).toBeCloseTo(moodPoint(8).x);
+});
+
 it("takes a newly loaded value for the ring that is not being swept", async () => {
   function Loading() {
     const [levels, setLevels] = useState<RingLevels>({ mood: 5, energy: 5 });
