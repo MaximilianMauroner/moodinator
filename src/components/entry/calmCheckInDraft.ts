@@ -3,7 +3,8 @@ import type { Emotion } from "@db/types";
 import { createMoodOnlyEntryValues, type MoodEntryFormValues } from "./moodEntryDraft";
 
 export type CheckInSheet = "note" | "mood" | null;
-export type CheckInDraft = Omit<MoodEntryFormValues, "mood"> & { mood: number | null };
+/** The note is not here: it changes on every key, so it lives in a NoteDraft. */
+export type CheckInDraft = Omit<MoodEntryFormValues, "mood" | "note"> & { mood: number | null };
 export type CheckInState = {
   draft: CheckInDraft;
   sheet: CheckInSheet;
@@ -17,12 +18,12 @@ export type CheckInAction =
   /** Adds or removes one tag; a line can hold several. */
   | { type: "context"; line: ContextLine; tag: string; selected: boolean }
   | { type: "energy"; energy: number | null }
-  | { type: "note"; note: string }
   | { type: "clear" };
 
 export const MAX_CHECK_IN_FEELINGS = 3;
+const { note: _note, ...EMPTY_VALUES } = createMoodOnlyEntryValues(0);
 export const EMPTY_CHECK_IN: CheckInState = {
-  draft: { ...createMoodOnlyEntryValues(0), mood: null },
+  draft: { ...EMPTY_VALUES, mood: null },
   details: false,
   sheet: null,
 };
@@ -65,7 +66,5 @@ export function checkInReducer(
     }
     case "energy":
       return { ...state, draft: { ...state.draft, energy: action.energy } };
-    case "note":
-      return { ...state, draft: { ...state.draft, note: action.note } };
   }
 }

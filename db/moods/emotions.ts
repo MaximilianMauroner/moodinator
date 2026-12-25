@@ -204,6 +204,53 @@ export async function linkEmotionsToMood(
   }
 }
 
+/**
+ * getOrCreateEmotionId for a run of entries in one transaction. It skips the
+ * database when the feeling was already looked up and still has this category.
+ * Ids are remembered by exact spelling, so SQLite alone decides which names
+ * are the same feeling. Categories are remembered by id, so a later entry with
+ * another category still wins, whatever its spelling.
+ */
+export function createEmotionIdResolver(
+  db: SQLite.SQLiteDatabase
+): (emotion: Emotion) => Promise<number> {
+  const idByName = new Map<string, number>();
+  const categoryById = new Map<number, Emotion["category"]>();
+
+  return async (emotion) => {
+    const knownId = idByName.get(emotion.name);
+    if (knownId !== undefined && categoryById.get(knownId) === emotion.category) {
+      return knownId;
+    }
+
+    const id = await getOrCreateEmotionId(db, emotion);
+    idByName.set(emotion.name, id);
+    categoryById.set(id, emotion.category);
+    return id;
+  };
+}
+
+/** SQLite's historical limit on bound values per statement; newer builds allow more. */
+export const MAX_BOUND_VALUES = 999;
+
+export type MoodEmotionLink = [moodId: number, emotionId: number];
+
+/** Links feelings to moods that have no links yet. Repeated pairs are kept once. */
+export async function insertMoodEmotionLinks(
+  db: SQLite.SQLiteDatabase,
+  links: MoodEmotionLink[]
+): Promise<void> {
+  const linksPerInsert = Math.floor(MAX_BOUND_VALUES / 2);
+
+  for (let start = 0; start < links.length; start += linksPerInsert) {
+    const batch = links.slice(start, start + linksPerInsert);
+    await db.runAsync(
+      `INSERT OR IGNORE INTO mood_emotions (mood_id, emotion_id) VALUES ${batch.map(() => "(?, ?)").join(", ")};`,
+      ...batch.flat()
+    );
+  }
+}
+
 export async function migrateEmotionsToTable(
   database?: SQLite.SQLiteDatabase
 ): Promise<{ migrated: number }> {
@@ -404,6 +451,81 @@ function parseMoodRowEmotions(row: Pick<MoodRow, "emotions">): Emotion[] {
     .filter((emotion): emotion is Emotion => emotion !== null);
 }
 
+/** SQLite's historical limit on bound values per statement; newer builds allow more. */
+const REWRITE_BOUND_VALUES = 999;
+const REWRITE_ROWS_PER_BATCH = Math.floor(REWRITE_BOUND_VALUES / 2);
+/** Feeling names have no length limit, and SQLite copies every value a statement binds. */
+const REWRITE_CHARACTERS_PER_BATCH = 250_000;
+
+/**
+ * Collects rewritten entries and stores them in batches, with the same result
+ * as updating each mood row and calling linkEmotionsToMood for it in order.
+ * Must run inside a transaction, and the caller must flush at the end.
+ */
+function createEmotionRewriter(db: SQLite.SQLiteDatabase) {
+  // Ids are remembered by exact spelling, so SQLite alone decides which names
+  // are the same feeling. Categories are remembered by id, so the last entry's
+  // category still wins, whatever its spelling.
+  const idByName = new Map<string, number>();
+  const categoryById = new Map<number, Emotion["category"]>();
+
+  let moods: [id: number, emotions: string][] = [];
+  let links: [moodId: number, emotionId: number][] = [];
+  let characters = 0;
+
+  async function flush(): Promise<void> {
+    if (!moods.length) {
+      return;
+    }
+
+    await db.runAsync(
+      `WITH rewritten(id, emotions) AS (VALUES ${moods.map(() => "(?, ?)").join(", ")})
+       UPDATE moods SET emotions = rewritten.emotions FROM rewritten WHERE moods.id = rewritten.id;`,
+      ...moods.flat()
+    );
+    await db.runAsync(
+      `DELETE FROM mood_emotions WHERE mood_id IN (${moods.map(() => "?").join(", ")});`,
+      ...moods.map(([id]) => id)
+    );
+    for (let start = 0; start < links.length; start += REWRITE_ROWS_PER_BATCH) {
+      const batch = links.slice(start, start + REWRITE_ROWS_PER_BATCH);
+      await db.runAsync(
+        `INSERT OR IGNORE INTO mood_emotions (mood_id, emotion_id) VALUES ${batch.map(() => "(?, ?)").join(", ")};`,
+        ...batch.flat()
+      );
+    }
+
+    moods = [];
+    links = [];
+    characters = 0;
+  }
+
+  async function add(moodId: number, emotions: Emotion[]): Promise<void> {
+    const serialized = serializeEmotions(emotions);
+    if (characters + serialized.length > REWRITE_CHARACTERS_PER_BATCH) {
+      await flush();
+    }
+
+    for (const emotion of emotions) {
+      let emotionId = idByName.get(emotion.name);
+      if (emotionId === undefined || categoryById.get(emotionId) !== emotion.category) {
+        emotionId = await getOrCreateEmotionId(db, emotion);
+        idByName.set(emotion.name, emotionId);
+        categoryById.set(emotionId, emotion.category);
+      }
+      links.push([moodId, emotionId]);
+    }
+    moods.push([moodId, serialized]);
+    characters += serialized.length;
+
+    if (moods.length === REWRITE_ROWS_PER_BATCH) {
+      await flush();
+    }
+  }
+
+  return { add, flush };
+}
+
 /**
  * Renaming an emotion or changing its category rewrites the emotions column of
  * every mood row, so it reads the whole table and writes it back.
@@ -489,6 +611,7 @@ export async function applyEmotionHistoricalUpdate(
       }
     }
 
+    const rewriter = createEmotionRewriter(db);
     for (const row of rows) {
       const emotions = parseMoodRowEmotions(row);
       if (!emotions.length) {
@@ -526,14 +649,10 @@ export async function applyEmotionHistoricalUpdate(
         continue;
       }
 
-      await db.runAsync(
-        "UPDATE moods SET emotions = ? WHERE id = ?;",
-        serializeEmotions(rewritten),
-        row.id
-      );
-      await linkEmotionsToMood(db, row.id, rewritten);
+      await rewriter.add(row.id, rewritten);
       updated++;
     }
+    await rewriter.flush();
 
     return { updated };
   });

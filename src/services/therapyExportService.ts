@@ -36,7 +36,19 @@ function csvEscape(value: string | number | null | undefined) {
   return body;
 }
 
-function formatTimestamp(entry: MoodEntry) {
+// The date and time fields toLocaleString() shows when none are requested.
+// Intl.DateTimeFormat on its own would default to the date alone.
+const TIMESTAMP_FORMAT: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+  timeZone: "UTC",
+};
+
+function formatTimestamp(entry: MoodEntry, formatter: Intl.DateTimeFormat) {
   const parts = getEntryLocalDateParts(entry);
   if (!parts) {
     const date = new Date(entry.timestamp);
@@ -47,7 +59,8 @@ function formatTimestamp(entry: MoodEntry) {
   const date = new Date(0);
   date.setUTCFullYear(parts.year, parts.month, parts.day);
   date.setUTCHours(parts.hour, parts.minute, parts.second, parts.millisecond);
-  return date.toLocaleString(undefined, { timeZone: "UTC" });
+  // format() throws on an invalid date, which would lose the whole report.
+  return Number.isNaN(date.getTime()) ? String(date) : formatter.format(date);
 }
 
 type CsvColumn = {
@@ -71,10 +84,14 @@ const FIELD_HEADERS: Record<TherapyExportField, string[]> = {
   notes: ["Notes"],
 };
 
-function resolveFieldColumns(entry: MoodEntry, field: TherapyExportField): CsvColumn[] {
+function resolveFieldColumns(
+  entry: MoodEntry,
+  field: TherapyExportField,
+  timestampFormatter: Intl.DateTimeFormat
+): CsvColumn[] {
   switch (field) {
     case "timestamp":
-      return [{ header: "Timestamp", value: formatTimestamp(entry) }];
+      return [{ header: "Timestamp", value: formatTimestamp(entry, timestampFormatter) }];
     case "mood":
       return [
         { header: "Mood Rating", value: entry.mood },
@@ -116,9 +133,14 @@ export function buildTherapyExportCsv(
   rows: MoodEntry[],
   fields: TherapyExportField[]
 ) {
+  // Building a formatter costs far more than using one, so rows share it. It is
+  // built per report, not per app run, to follow a changed device locale.
+  const timestampFormatter = new Intl.DateTimeFormat(undefined, TIMESTAMP_FORMAT);
   const header = fields.flatMap((field) => FIELD_HEADERS[field] ?? []);
   const body = rows.map((entry) =>
-    fields.flatMap((field) => resolveFieldColumns(entry, field).map((column) => csvEscape(column.value)))
+    fields.flatMap((field) =>
+      resolveFieldColumns(entry, field, timestampFormatter).map((column) => csvEscape(column.value))
+    )
   );
 
   return [header, ...body].map((cells) => cells.join(",")).join("\n");

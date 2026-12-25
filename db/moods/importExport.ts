@@ -1,7 +1,7 @@
 import type * as SQLite from "expo-sqlite";
 import type { Emotion } from "../types";
 import { runInTransaction } from "../writeQueue";
-import { getMoodsWithinRange, insertMoodRow, type MoodRowValues } from "./repository";
+import { getMoodsWithinRange, insertMoodRow, insertMoodRows, type MoodRowValues } from "./repository";
 import type { MoodDateRange } from "./range";
 import {
   exportContextChoices,
@@ -165,16 +165,10 @@ export async function importMoods(jsonData: string): Promise<ImportResult> {
   const entries = normalizeReplacementImportData(jsonData);
 
   return runInTransaction(async (db) => {
-    const result: ImportResult = { imported: 0, skipped: 0, errors: [] };
-
     await clearImportedMoodData(db);
+    await insertMoodRows(db, entries);
 
-    for (const entry of entries) {
-      await insertMoodRow(db, entry);
-      result.imported++;
-    }
-
-    return result;
+    return { imported: entries.length, skipped: 0, errors: [] };
   }).catch((error: unknown) => {
     console.error("Error importing moods:", error);
     throw new Error(

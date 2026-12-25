@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildTherapyExportCsv } from "../../src/services/therapyExportService";
 import { createMockMoodEntry } from "../db/mockClient";
@@ -85,6 +85,99 @@ describe("therapyExportService", () => {
 
       expect(buildTherapyExportCsv([unreadable], ["timestamp"])).toContain(new Date(0).toLocaleString());
       expect(buildTherapyExportCsv([invalid], ["timestamp"])).toBe("Timestamp\n");
+    });
+  });
+
+  describe("shared timestamp formatter", () => {
+    const originalTimezone = process.env.TZ;
+    const RealDateTimeFormat = Intl.DateTimeFormat;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      if (originalTimezone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = originalTimezone;
+      }
+    });
+
+    /** Node fixes its default locale at startup, so stand in for the device's. */
+    const useDeviceLocale = (locale: string) =>
+      vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locales, options) {
+        return new RealDateTimeFormat(locales ?? locale, options);
+      } as typeof Intl.DateTimeFormat);
+
+    const csvCell = (text: string) => (/[",\n\r]/.test(text) ? `"${text}"` : text);
+
+    // Half-hourly around each zone's 2026 clock changes, plus noon and midnight.
+    const instants = [
+      "2026-03-29T01:00:00Z", "2026-10-25T01:00:00Z", // Europe/Vienna
+      "2026-03-08T07:00:00Z", "2026-11-01T06:00:00Z", // America/New_York
+      "2026-04-04T15:00:00Z", "2026-10-03T15:30:00Z", // Australia/Lord_Howe
+      "2026-01-01T00:00:00Z", "2026-07-01T12:00:00Z",
+    ].flatMap((edge) =>
+      [-60, -30, 0, 30, 60].map((minutes) => Date.parse(edge) + minutes * 60_000 + 5_007)
+    );
+
+    it.each(["en-US", "en-GB", "de-AT", "fr-CA", "ja-JP", "ko-KR", "hi-IN", "ar-EG", "fa-IR", "th-TH"])(
+      "writes the same text as toLocaleString in %s",
+      (locale) => {
+        useDeviceLocale(locale);
+        for (const timeZone of ["Europe/Vienna", "America/New_York", "Australia/Lord_Howe", "Asia/Kolkata"]) {
+          process.env.TZ = timeZone;
+          const rows = instants.flatMap((timestamp) =>
+            [null, 0, -120, 420, -330].map((utcOffsetMinutes) =>
+              createMockMoodEntry({ timestamp, utcOffsetMinutes })
+            )
+          );
+          const expected = rows.map(({ timestamp, utcOffsetMinutes }) =>
+            csvCell(
+              typeof utcOffsetMinutes === "number"
+                ? new Date(timestamp - utcOffsetMinutes * 60_000).toLocaleString(locale, { timeZone: "UTC" })
+                : new Date(timestamp).toLocaleString(locale, { timeZone })
+            )
+          );
+
+          expect(buildTherapyExportCsv(rows, ["timestamp"]).split("\n").slice(1)).toEqual(expected);
+        }
+      }
+    );
+
+    it("builds one formatter per report, however many rows it has", () => {
+      const constructed = useDeviceLocale("en-US");
+      const perCallFormat = vi.spyOn(Date.prototype, "toLocaleString");
+      const rows = Array.from({ length: 200 }, (_, index) =>
+        createMockMoodEntry({ timestamp: instants[0]! + index * 60_000, utcOffsetMinutes: index % 2 ? -120 : null })
+      );
+
+      buildTherapyExportCsv(rows, ["timestamp", "mood"]);
+
+      expect(constructed).toHaveBeenCalledTimes(1);
+      expect(perCallFormat).not.toHaveBeenCalled();
+    });
+
+    it("follows a device locale changed between two reports", () => {
+      const entry = createMockMoodEntry({ timestamp: Date.parse("2026-10-08T20:45:00Z"), utcOffsetMinutes: 0 });
+      const reports = ["en-US", "de-AT"].map((locale) => {
+        useDeviceLocale(locale);
+        const csv = buildTherapyExportCsv([entry], ["timestamp"]);
+        vi.restoreAllMocks();
+        return csv;
+      });
+
+      expect(reports[0]).toContain("10/8/2026");
+      expect(reports[1]).toContain("8.10.2026");
+    });
+
+    it("keeps the rest of the report when one local time is out of range", () => {
+      process.env.TZ = "Europe/Vienna";
+      const rows = [8.64e15, instants[0]!].map((timestamp) =>
+        createMockMoodEntry({ timestamp, utcOffsetMinutes: null })
+      );
+
+      const lines = buildTherapyExportCsv(rows, ["timestamp"]).split("\n");
+      expect(lines[1]).toBe("Invalid Date");
+      expect(lines[2]).toContain("2026");
     });
   });
 
