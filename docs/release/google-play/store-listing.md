@@ -40,15 +40,18 @@ fabricated data only.
 - Ads, Advertising ID, government, and financial features: None.
 - IARC: ESRB E10+ (Violent References), PEGI 3, and USK 6+. Bundled
   self-harm/crisis-support text was disclosed in the questionnaire.
-- Data Safety: No required data collection or sharing. This is based on no
-  developer-operated backend, account, analytics, advertising, or remote sync;
-  disabled Android Auto Backup; and user-initiated export, share, document
-  provider, and external-link flows. Revalidate this answer against every final
-  signed candidate and revise it if dependencies or data flows change.
-  Problem reports change this answer. A production build sends a report that
-  the person writes, an optional email, and the app and system versions to the
-  developer's reports inbox. Revise the Data Safety answer before that build is
-  released.
+- Data Safety: Optional data collection, no sharing. A production build sends a
+  problem report only when the person taps **Send**. It holds the text they
+  write, an optional reply email, and the app, build and system versions, and
+  goes to the developer's reports inbox over HTTPS. Declare the optional email
+  address and the report text as collected for app functionality, and offer
+  deletion by email as the privacy policy describes. Pick the matching Play
+  data types in Play Console.
+  Mood data is not collected: there is no developer-operated server for it, no
+  account, analytics, advertising, or remote sync, and Android Auto Backup is
+  disabled. Exports, shares, document providers, and external links are
+  user-initiated. Revalidate this answer against every final signed candidate
+  and revise it if dependencies or data flows change.
 
 ## Short description
 
@@ -85,9 +88,10 @@ LOCAL-FIRST BY DESIGN
 - Moodinator does not use advertising or analytics
 - Core mood tracking works offline
 - Export, share, and back up data only through destinations you select
+- Problem reports are optional and sent only when you tap Send; they never include mood entries
 
-Mood data is stored in the app's local Android database. Moodinator does not
-apply database-level encryption to that database. JSON exports, backups, and
+Mood data is stored in a local database that Moodinator encrypts on your
+device. App settings are not part of that database. JSON exports, backups, and
 CSV reports are plaintext, so protect files you save or share. User-selected
 destinations, including cloud-backed providers, apply their own practices.
 
@@ -147,7 +151,11 @@ owner's layout direction is not final copy, image, or production approval.
 - Keep “local-first” rather than “data never leaves your device”: exports,
   backups, clipboard actions, and external crisis links can move data or open
   another provider.
-- Do not claim Android database encryption or encrypted exports.
+- Claim encryption only for the mood database (SQLCipher). Do not claim
+  encrypted exports, backups, or settings, or that encryption protects an
+  unlocked device. Version code 44 predates this encryption, so do not publish
+  this text with it.
+- Do not claim that no data is collected: problem reports reach the developer.
 - Do not claim diagnosis, treatment, causal insights, monitoring, guaranteed
   backup execution, or emergency response.
 - Recheck the final text against the production AAB and the approved Data Safety
