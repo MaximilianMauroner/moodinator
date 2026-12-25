@@ -6,6 +6,8 @@ export type CheckInSheet = "note" | "mood" | null;
 /** The note is not here: it changes on every key, so it lives in a NoteDraft. */
 export type CheckInDraft = Omit<MoodEntryFormValues, "mood" | "note"> & { mood: number | null };
 export type CheckInState = {
+  /** Counts the check-ins started here, so a late answer cannot reach the next one. */
+  id: number;
   draft: CheckInDraft;
   sheet: CheckInSheet;
   details: boolean;
@@ -15,14 +17,15 @@ export type CheckInAction =
   | { type: "details" }
   | { type: "sheet"; sheet: CheckInSheet }
   | { type: "emotions"; emotions: Emotion[] }
-  /** Adds or removes one tag; a line can hold several. */
-  | { type: "context"; line: ContextLine; tag: string; selected: boolean }
+  /** Adds or removes one tag of check-in `id`; a line can hold several. */
+  | { type: "context"; id: number; line: ContextLine; tag: string; selected: boolean }
   | { type: "energy"; energy: number | null }
   | { type: "clear" };
 
 export const MAX_CHECK_IN_FEELINGS = 3;
 const { note: _note, ...EMPTY_VALUES } = createMoodOnlyEntryValues(0);
 export const EMPTY_CHECK_IN: CheckInState = {
+  id: 0,
   draft: { ...EMPTY_VALUES, mood: null },
   details: false,
   sheet: null,
@@ -36,7 +39,7 @@ export function checkInReducer(
 ): CheckInState {
   switch (action.type) {
     case "clear":
-      return EMPTY_CHECK_IN;
+      return { ...EMPTY_CHECK_IN, id: state.id + 1 };
     case "mood":
       return { ...state, sheet: null, draft: { ...state.draft, mood: action.mood } };
     case "details":
@@ -57,6 +60,8 @@ export function checkInReducer(
         },
       };
     case "context": {
+      // Storing a new option takes a moment; this check-in may be saved or cleared by then.
+      if (action.id !== state.id) return state;
       const field = CONTEXT_FIELDS[action.line];
       const others = (state.draft[field] ?? []).filter((tag) => tag !== action.tag);
       return {
