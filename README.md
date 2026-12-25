@@ -26,7 +26,7 @@ cd "$QA_WORKSPACE"
 pnpm install --frozen-lockfile
 MOODINATOR_VARIANT=qa MOODINATOR_QA_PREPARE_NATIVE=1 pnpm exec expo prebuild --platform android --clean
 pnpm run qa:seal-native
-# Use one running, disposable emulator for both steps. The build compiles only its ABI.
+# Use one running, disposable emulator and attach no other device. The build compiles only its ABI.
 pnpm run qa:build emulator-5554
 pnpm run qa:smoke emulator-5554 --out /tmp/moodinator-native-smoke-current
 ```

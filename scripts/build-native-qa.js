@@ -8,18 +8,20 @@ function firstLine(output) {
   return output.split("\n", 1)[0].trim();
 }
 
-// Expo picks a device by name only, so the name must lead to exactly this emulator.
+// Expo picks a device by name, and phones and offline emulators can share one, so nothing else may be attached.
 function resolveQaEmulator(serial, adb = runAdb) {
   if (!/^emulator-\d+$/.test(serial ?? "")) {
     throw new Error("Use the serial of a disposable emulator, for example: pnpm run qa:build emulator-5554");
   }
-  const running = [...adb(["devices"]).matchAll(/^(emulator-\d+)\s+device\s*$/gm)].map((match) => match[1]);
-  if (!running.includes(serial)) throw new Error(`${serial} is not running; start it first`);
+  const attached = [...adb(["devices"]).matchAll(/^(\S+)\t(\S+)/gm)].map(([, device, state]) => ({ device, state }));
+  if (!attached.some(({ device, state }) => device === serial && state === "device")) {
+    throw new Error(`${serial} is not running; start it first`);
+  }
+  const others = attached.filter(({ device }) => device !== serial).map(({ device }) => device);
+  if (others.length) throw new Error(`Disconnect or stop ${others.join(", ")} first, so the app installs on ${serial}`);
   const name = firstLine(adb(["-s", serial, "emu", "avd", "name"]));
   const abi = firstLine(adb(["-s", serial, "shell", "getprop", "ro.product.cpu.abi"]));
   if (!name || !abi) throw new Error(`Could not read the name and ABI of ${serial}`);
-  const twin = running.find((other) => other !== serial && firstLine(adb(["-s", other, "emu", "avd", "name"])) === name);
-  if (twin) throw new Error(`${twin} runs the same AVD (${name}); stop it so the app installs on ${serial}`);
   return { abi, name };
 }
 

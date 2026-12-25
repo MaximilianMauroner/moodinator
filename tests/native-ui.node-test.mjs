@@ -2117,33 +2117,28 @@ test("README enters the prepared workspace before native QA installation", () =>
   );
 });
 
-test("native QA builds one ABI for exactly the named emulator", () => {
-  const devices = {
-    "emulator-5554": { name: "Pixel_A", abi: "x86_64" },
-    "emulator-5556": { name: "Pixel_B", abi: "arm64-v8a" },
+test("native QA builds one ABI for the only attached emulator", () => {
+  const adbFor = (attached, name = "Pixel_A") => (args) => {
+    if (args[0] === "devices") return `List of devices attached\r\n${attached.map((line) => `${line}\r\n`).join("")}\r\n`;
+    assert.equal(args[1], "emulator-5554");
+    return args[2] === "emu" ? `${name}\r\nOK\r\n` : "x86_64\r\n";
   };
-  const adbFor = (attached) => (args) => {
-    if (args[0] === "devices") {
-      return `List of devices attached\r\nphone\tdevice\r\nemulator-5560\toffline\r\n${Object.keys(attached).map((serial) => `${serial}\tdevice\r\n`).join("")}`;
-    }
-    const device = attached[args[1]];
-    return args[2] === "emu" ? `${device.name}\r\nOK\r\n` : `${device.abi}\r\n`;
-  };
-  assert.deepEqual(resolveQaEmulator("emulator-5556", adbFor(devices)), { abi: "arm64-v8a", name: "Pixel_B" });
-  assert.deepEqual(qaBuildCommand(resolveQaEmulator("emulator-5554", adbFor(devices))), {
+  const alone = adbFor(["emulator-5554\tdevice"]);
+  assert.deepEqual(qaBuildCommand(resolveQaEmulator("emulator-5554", alone)), {
     args: ["exec", "expo", "run:android", "--variant", "release", "--device", "Pixel_A"],
     env: { ORG_GRADLE_PROJECT_reactNativeArchitectures: "x86_64", MOODINATOR_VARIANT: "qa" },
   });
-  for (const serial of [undefined, "phone"]) {
-    assert.throws(() => resolveQaEmulator(serial, adbFor(devices)), /serial of a disposable emulator/);
+  for (const serial of [undefined, "R5CT10ABCDE"]) {
+    assert.throws(() => resolveQaEmulator(serial, alone), /serial of a disposable emulator/);
   }
-  for (const serial of ["emulator-5558", "emulator-5560"]) {
-    assert.throws(() => resolveQaEmulator(serial, adbFor(devices)), /is not running/);
+  assert.throws(() => resolveQaEmulator("emulator-5556", alone), /is not running/);
+  assert.throws(() => resolveQaEmulator("emulator-5554", adbFor(["emulator-5554\toffline"])), /is not running/);
+  // Expo also considers phones and offline emulators, and any of them can have the same name.
+  for (const other of ["emulator-5556\tdevice", "emulator-5556\toffline", "R5CT10ABCDE\tdevice", "R5CT10ABCDE\tunauthorized", "192.168.1.5:5555\tdevice"]) {
+    assert.throws(() => resolveQaEmulator("emulator-5554", adbFor([other, "emulator-5554\tdevice"])),
+      new RegExp(`stop ${other.split("\t")[0]} first`), other);
   }
-  const twins = { ...devices, "emulator-5556": { name: "Pixel_A", abi: "x86_64" } };
-  assert.throws(() => resolveQaEmulator("emulator-5556", adbFor(twins)), /emulator-5554 runs the same AVD/);
-  const nameless = { "emulator-5554": { name: "", abi: "x86_64" } };
-  assert.throws(() => resolveQaEmulator("emulator-5554", adbFor(nameless)), /Could not read/);
+  assert.throws(() => resolveQaEmulator("emulator-5554", adbFor(["emulator-5554\tdevice"], "")), /Could not read/);
 });
 
 test("timezone evidence requires accepted, distinct device states", () => {
