@@ -204,6 +204,53 @@ export async function linkEmotionsToMood(
   }
 }
 
+/**
+ * getOrCreateEmotionId for a run of entries in one transaction. It skips the
+ * database when the feeling was already looked up and still has this category.
+ * Ids are remembered by exact spelling, so SQLite alone decides which names
+ * are the same feeling. Categories are remembered by id, so a later entry with
+ * another category still wins, whatever its spelling.
+ */
+export function createEmotionIdResolver(
+  db: SQLite.SQLiteDatabase
+): (emotion: Emotion) => Promise<number> {
+  const idByName = new Map<string, number>();
+  const categoryById = new Map<number, Emotion["category"]>();
+
+  return async (emotion) => {
+    const knownId = idByName.get(emotion.name);
+    if (knownId !== undefined && categoryById.get(knownId) === emotion.category) {
+      return knownId;
+    }
+
+    const id = await getOrCreateEmotionId(db, emotion);
+    idByName.set(emotion.name, id);
+    categoryById.set(id, emotion.category);
+    return id;
+  };
+}
+
+/** SQLite's historical limit on bound values per statement; newer builds allow more. */
+export const MAX_BOUND_VALUES = 999;
+
+export type MoodEmotionLink = [moodId: number, emotionId: number];
+
+/** Links feelings to moods that have no links yet. Repeated pairs are kept once. */
+export async function insertMoodEmotionLinks(
+  db: SQLite.SQLiteDatabase,
+  links: MoodEmotionLink[]
+): Promise<void> {
+  const linksPerInsert = Math.floor(MAX_BOUND_VALUES / 2);
+
+  for (let start = 0; start < links.length; start += linksPerInsert) {
+    const batch = links.slice(start, start + linksPerInsert);
+    await db.runAsync(
+      `INSERT OR IGNORE INTO mood_emotions (mood_id, emotion_id) VALUES ${batch.map(() => "(?, ?)").join(", ")};`,
+      ...batch.flat()
+    );
+  }
+}
+
 export async function migrateEmotionsToTable(
   database?: SQLite.SQLiteDatabase
 ): Promise<{ migrated: number }> {
