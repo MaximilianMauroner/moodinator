@@ -15,6 +15,7 @@ for (const name of Object.keys(process.env)) {
 }
 
 const require = createRequire(import.meta.url);
+const { qaBuildCommand, resolveQaEmulator } = require("../scripts/build-native-qa.js");
 const {
   QA_SOURCE_METADATA,
   readPreparedSourceSha,
@@ -2116,39 +2117,33 @@ test("README enters the prepared workspace before native QA installation", () =>
   );
 });
 
-test("documented native QA steps build, install and smoke-test one emulator", () => {
-  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  const steps = readme.match(/^QA_SERIAL=[\s\S]*?^pnpm run qa:smoke .*$/m)[0];
-  const printed = [...readFileSync(new URL("../scripts/prepare-native-qa.js", import.meta.url), "utf8")
-    .matchAll(/^ {2}console\.log\((".*")\);$/gm)].map(([, text]) => JSON.parse(text));
-  const commands = steps.split("\n").filter((line) => !line.startsWith("#"));
-  assert.deepEqual(printed.filter((line) => commands.includes(line)), commands.slice(0, -1));
-
-  // Two emulators and a phone are attached; as with real adb, a phone has no AVD name.
-  const run = (serial) => spawnSync("bash", ["-c", `
-    adb() {
-      case "$2 $3" in
-        "emulator-5554 emu") printf 'Pixel_A\r\nOK\r\n' ;;
-        "emulator-5554 shell") printf 'x86_64\r\n' ;;
-        "emulator-5556 emu") printf 'Pixel_B\r\nOK\r\n' ;;
-        "emulator-5556 shell") printf 'arm64-v8a\r\n' ;;
-        "phone shell") printf 'arm64-v8a\r\n' ;;
-        *) return 1 ;;
-      esac
+test("native QA builds one ABI for exactly the named emulator", () => {
+  const devices = {
+    "emulator-5554": { name: "Pixel_A", abi: "x86_64" },
+    "emulator-5556": { name: "Pixel_B", abi: "arm64-v8a" },
+  };
+  const adbFor = (attached) => (args) => {
+    if (args[0] === "devices") {
+      return `List of devices attached\r\nphone\tdevice\r\nemulator-5560\toffline\r\n${Object.keys(attached).map((serial) => `${serial}\tdevice\r\n`).join("")}`;
     }
-    pnpm() { echo "$ORG_GRADLE_PROJECT_reactNativeArchitectures|$*"; }
-    ${steps.replace("QA_SERIAL=emulator-5554", `QA_SERIAL=${serial}`)}`], { encoding: "utf8" });
-  for (const [serial, abi, avd] of [["emulator-5554", "x86_64", "Pixel_A"], ["emulator-5556", "arm64-v8a", "Pixel_B"]]) {
-    assert.deepEqual(run(serial).stdout.trim().split("\n"), [
-      `${abi}|exec expo run:android --variant release --device ${avd}`,
-      `|run qa:smoke ${serial} --out /tmp/moodinator-native-smoke-current`,
-    ]);
+    const device = attached[args[1]];
+    return args[2] === "emu" ? `${device.name}\r\nOK\r\n` : `${device.abi}\r\n`;
+  };
+  assert.deepEqual(resolveQaEmulator("emulator-5556", adbFor(devices)), { abi: "arm64-v8a", name: "Pixel_B" });
+  assert.deepEqual(qaBuildCommand(resolveQaEmulator("emulator-5554", adbFor(devices))), {
+    args: ["exec", "expo", "run:android", "--variant", "release", "--device", "Pixel_A"],
+    env: { ORG_GRADLE_PROJECT_reactNativeArchitectures: "x86_64", MOODINATOR_VARIANT: "qa" },
+  });
+  for (const serial of [undefined, "phone"]) {
+    assert.throws(() => resolveQaEmulator(serial, adbFor(devices)), /serial of a disposable emulator/);
   }
-  for (const serial of ["phone", "emulator-9999"]) {
-    const result = run(serial);
-    assert.notEqual(result.status, 0, serial);
-    assert.equal(result.stdout, "", serial);
+  for (const serial of ["emulator-5558", "emulator-5560"]) {
+    assert.throws(() => resolveQaEmulator(serial, adbFor(devices)), /is not running/);
   }
+  const twins = { ...devices, "emulator-5556": { name: "Pixel_A", abi: "x86_64" } };
+  assert.throws(() => resolveQaEmulator("emulator-5556", adbFor(twins)), /emulator-5554 runs the same AVD/);
+  const nameless = { "emulator-5554": { name: "", abi: "x86_64" } };
+  assert.throws(() => resolveQaEmulator("emulator-5554", adbFor(nameless)), /Could not read/);
 });
 
 test("timezone evidence requires accepted, distinct device states", () => {
