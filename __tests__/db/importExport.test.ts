@@ -147,7 +147,7 @@ describe("Import/Export", () => {
       const emotion = mockDb.__addEmotion({ name: "Stale", category: "negative" });
       mockDb.__addMoodEmotion(mood.id, emotion.id);
 
-      await importMoods(JSON.stringify([{ mood: 3 }]));
+      await importMoods(JSON.stringify([{ mood: 3, timestamp: 1705320000000 }]));
 
       expect(mockDb.__getMoodEmotions()).toEqual([]);
     });
@@ -243,7 +243,7 @@ describe("Import/Export", () => {
     it("links emotions during import", async () => {
       const data = JSON.stringify([
         {
-          mood: 5,
+          mood: 5, timestamp: 1705320000000,
           emotions: [{ name: "Calm", category: "positive" }],
         },
       ]);
@@ -259,10 +259,10 @@ describe("Import/Export", () => {
     });
 
     it("handles note vs notes field within one replacement file", async () => {
-      const dataWithNotes = JSON.stringify([{ mood: 5, notes: "Using notes" }]);
+      const dataWithNotes = JSON.stringify([{ mood: 5, timestamp: 1705320000000, notes: "Using notes" }]);
       const dataWithNote = JSON.stringify([
-        { mood: 5, notes: "Using notes" },
-        { mood: 6, note: "Using note" },
+        { mood: 5, timestamp: 1705320000000, notes: "Using notes" },
+        { mood: 6, timestamp: 1705320000000, note: "Using note" },
       ]);
 
       const firstResult = await importMoods(dataWithNotes);
@@ -276,8 +276,8 @@ describe("Import/Export", () => {
 
     it("handles contextTags vs context field within one replacement file", async () => {
       const data = JSON.stringify([
-        { mood: 5, context: ["work"] },
-        { mood: 6, contextTags: ["home"] },
+        { mood: 5, timestamp: 1705320000000, context: ["work"] },
+        { mood: 6, timestamp: 1705320000000, contextTags: ["home"] },
       ]);
 
       await importMoods(data);
@@ -290,7 +290,7 @@ describe("Import/Export", () => {
     it("sanitizes imported emotions", async () => {
       const data = JSON.stringify([
         {
-          mood: 5,
+          mood: 5, timestamp: 1705320000000,
           emotions: ["Happy", { name: "Sad", category: "negative" }],
         },
       ]);
@@ -315,9 +315,9 @@ describe("Import/Export", () => {
 
     it("returns result with count of imported moods", async () => {
       const data = JSON.stringify([
-        { mood: 5 },
-        { mood: 6 },
-        { mood: 7 },
+        { mood: 5, timestamp: 1705320000000 },
+        { mood: 6, timestamp: 1705320000000 },
+        { mood: 7, timestamp: 1705320000000 },
       ]);
 
       const result = await importMoods(data);
@@ -347,7 +347,7 @@ describe("Import/Export", () => {
     });
 
     it("previews replacement imports without opening a database transaction", () => {
-      const data = JSON.stringify([{ mood: 1 }, { mood: 8 }]);
+      const data = JSON.stringify([{ mood: 1, timestamp: 1705320000000 }, { mood: 8, timestamp: 1705320000000 }]);
 
       expect(previewImportMoods(data)).toEqual({ entryCount: 2 });
       expect(mockDb.withTransactionAsync).not.toHaveBeenCalled();
@@ -384,7 +384,7 @@ describe("Import/Export", () => {
 
     it("accepts a null or absent note", async () => {
       const result = await importMoods(
-        JSON.stringify([{ mood: 3, note: null }, { mood: 4 }])
+        JSON.stringify([{ mood: 3, timestamp: 1705320000000, note: null }, { mood: 4, timestamp: 1705320000000 }])
       );
 
       expect(result.imported).toBe(2);
@@ -399,6 +399,38 @@ describe("Import/Export", () => {
       expect(result.imported).toBe(1);
       expect(mockDb.__getMoods()[0].note).toBeNull();
     });
+  });
+
+  describe("dates in a replacement import", () => {
+    // The phone's clock is two days behind the newest entry in the backup.
+    const NOW = Date.UTC(2026, 5, 10, 12);
+    const DAY = 24 * 60 * 60 * 1000;
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("keeps every date as it is in the backup, whatever the clock says", async () => {
+      const dates = [NOW + 2 * DAY, NOW + 400 * DAY, NOW - DAY, Date.UTC(1999, 11, 31), -DAY, 0];
+      const data = JSON.stringify(dates.map((timestamp) => ({ mood: 5, timestamp, utcOffsetMinutes: -120 })));
+
+      expect(previewImportMoods(data)).toEqual({ entryCount: dates.length });
+      await importMoods(data);
+
+      expect(mockDb.__getMoods().map((mood) => mood.timestamp).sort()).toEqual([...dates].sort());
+      expect(JSON.parse(await exportMoods()).map((mood: MoodEntry) => mood.timestamp).sort()).toEqual([...dates].sort());
+    });
+
+    it.each([undefined, null, "2024-01-15T12:00:00Z", "", {}, true])(
+      "refuses a backup with the date %j and keeps the current entries", async (timestamp) => {
+        mockDb.__addMood({ mood: 9, timestamp: 1000 });
+        const data = JSON.stringify([{ mood: 5, timestamp: NOW }, { mood: 5, timestamp }]);
+
+        expect(() => previewImportMoods(data)).toThrow("Entry 1: Date is missing or not a number");
+        await expect(importMoods(data)).rejects.toThrow("Entry 1: Date is missing or not a number");
+        expect(mockDb.__getMoods()).toMatchObject([{ mood: 9, timestamp: 1000 }]);
+      });
   });
 
   describe("importOldBackup", () => {
@@ -580,8 +612,8 @@ describe("replacement import rollback with SQLite", () => {
     await mockDb.execAsync(`CREATE TEMP TRIGGER reject_second_mood BEFORE INSERT ON moods WHEN NEW.note = 'fail' BEGIN SELECT RAISE(ABORT, 'injected import failure'); END;`);
     try {
       await expect(importMoods(JSON.stringify([
-        { mood: 6, note: "inserted first", emotions: [{ name: "New", category: "neutral" }] },
-        { mood: 7, note: "fail" },
+        { mood: 6, timestamp: 1705320000000, note: "inserted first", emotions: [{ name: "New", category: "neutral" }] },
+        { mood: 7, timestamp: 1705320000000, note: "fail" },
       ]))).rejects.toThrow("injected import failure");
       expect(mockDb.__getMoods()).toEqual(before.moods);
       expect(mockDb.__getEmotions()).toEqual(before.emotions);

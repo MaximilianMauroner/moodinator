@@ -77,12 +77,20 @@ function normalizeReplacementImportEntries(parsed: unknown[]): {
       continue;
     }
 
+    // Any number is kept as it is. The phone's clock can be wrong, so it must not
+    // decide which dates in someone's own backup are plausible.
+    const { timestamp } = rawMood;
+    if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) {
+      errors.push(`Entry ${i}: Date is missing or not a number`);
+      continue;
+    }
+
     const contextSource = rawMood.contextTags ?? rawMood.context ?? [];
 
     entries.push({
       mood: moodValue,
       note,
-      timestamp: sanitizeTimestamp(rawMood.timestamp),
+      timestamp,
       utcOffsetMinutes: sanitizeUtcOffset(rawMood.utcOffsetMinutes),
       emotions: sanitizeImportedEmotions(rawMood.emotions),
       contextTags: sanitizeImportedArray(contextSource),
