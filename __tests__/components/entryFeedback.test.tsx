@@ -87,7 +87,7 @@ vi.mock("@/lib/showCrisisSupportAlert", () => ({ showCrisisSupportAlert: entryFe
 vi.mock("@/services/toastService", () => ({
   toastService: { success: entryFeedback.toastSuccess },
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-reanimated", async () => {
   const { useRef } = await import("react");
   const transition = { duration: () => undefined };

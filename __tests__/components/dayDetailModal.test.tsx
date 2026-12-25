@@ -9,7 +9,7 @@ vi.mock("react-native", () => ({
   Platform: { OS: "android", select: (values: Record<string, unknown>) => values.android ?? values.default },
 }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tap: vi.fn(), tick: vi.fn() } }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 
 import { DayDetailModal } from "@/components/calendar/DayDetailModal";
 

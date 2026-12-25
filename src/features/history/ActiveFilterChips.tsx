@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { Pressable, ScrollView, Text } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { typography } from "@/constants/typography";
 import { useColorScheme } from "@/hooks/useColorScheme";
 import { haptics } from "@/lib/haptics";

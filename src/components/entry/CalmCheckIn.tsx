@@ -2,7 +2,7 @@ import React, { useCallback, useReducer, useRef, useState } from "react";
 import { BackHandler, Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import type { Emotion } from "@db/types";
 import { useThemeColors } from "@/constants/colors";
 import { getMoodRatingLabel } from "@/constants/moodScaleInterpretation";

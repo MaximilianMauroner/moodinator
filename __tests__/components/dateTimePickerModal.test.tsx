@@ -26,7 +26,7 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
 }));
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: alertMock } }));
 vi.mock("@/lib/haptics", () => ({
