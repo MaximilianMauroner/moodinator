@@ -2134,9 +2134,9 @@ test("native QA builds one ABI for the only attached emulator", () => {
   assert.throws(() => resolveQaEmulator("emulator-5556", alone), /is not running/);
   assert.throws(() => resolveQaEmulator("emulator-5554", adbFor(["emulator-5554\toffline"])), /is not running/);
   // Expo also considers phones and offline emulators, and any of them can have the same name.
-  for (const other of ["emulator-5556\tdevice", "emulator-5556\toffline", "R5CT10ABCDE\tdevice", "R5CT10ABCDE\tunauthorized", "192.168.1.5:5555\tdevice"]) {
+  for (const other of ["emulator-5556\tdevice", "emulator-5556\toffline", "R5CT10ABCDE\tdevice", "R5CT10ABCDE\tunauthorized", "192.168.1.5:5555\tdevice", "odd serial\tdevice", "emulator-5554\tdevice"]) {
     assert.throws(() => resolveQaEmulator("emulator-5554", adbFor([other, "emulator-5554\tdevice"])),
-      new RegExp(`stop ${other.split("\t")[0]} first`), other);
+      /Attach only emulator-5554/, other);
   }
   assert.throws(() => resolveQaEmulator("emulator-5554", adbFor(["emulator-5554\tdevice"], "")), /Could not read/);
 });

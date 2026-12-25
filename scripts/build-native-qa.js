@@ -13,12 +13,14 @@ function resolveQaEmulator(serial, adb = runAdb) {
   if (!/^emulator-\d+$/.test(serial ?? "")) {
     throw new Error("Use the serial of a disposable emulator, for example: pnpm run qa:build emulator-5554");
   }
-  const attached = [...adb(["devices"]).matchAll(/^(\S+)\t(\S+)/gm)].map(([, device, state]) => ({ device, state }));
-  if (!attached.some(({ device, state }) => device === serial && state === "device")) {
-    throw new Error(`${serial} is not running; start it first`);
+  const output = adb(["devices"]);
+  const rows = output.slice(output.indexOf("List of devices attached")).split("\n").slice(1)
+    .map((row) => row.trim()).filter(Boolean);
+  const isChosen = (row) => /^(\S+)\s+device$/.exec(row)?.[1] === serial;
+  if (!rows.some(isChosen)) throw new Error(`${serial} is not running; start it first`);
+  if (rows.length !== 1) {
+    throw new Error(`Attach only ${serial}, so the app installs there. adb lists: ${rows.join("; ")}`);
   }
-  const others = attached.filter(({ device }) => device !== serial).map(({ device }) => device);
-  if (others.length) throw new Error(`Disconnect or stop ${others.join(", ")} first, so the app installs on ${serial}`);
   const name = firstLine(adb(["-s", serial, "emu", "avd", "name"]));
   const abi = firstLine(adb(["-s", serial, "shell", "getprop", "ro.product.cpu.abi"]));
   if (!name || !abi) throw new Error(`Could not read the name and ABI of ${serial}`);
