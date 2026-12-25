@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 const TODAY = new Date(2026, 11, 17, 18);
 
 vi.mock("react-native", () => ({
-  View: "View", Text: "Text", Pressable: "Pressable",
+  View: "View", Text: "Text", Pressable: "Pressable", Modal: "Modal",
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   Platform: { OS: "android", select: (values: Record<string, unknown>) => values.android ?? values.default },
 }));
@@ -27,7 +28,7 @@ vi.mock("react-native-reanimated", async () => {
   ScrollView.displayName = "ScrollView";
   return {
     default: { View: "View", Text: "Text", ScrollView, createAnimatedComponent: (component: unknown) => component },
-    Easing: { inOut: () => undefined, out: () => undefined, cubic: undefined, sin: undefined, linear: undefined },
+    Easing: { in: () => undefined, inOut: () => undefined, out: () => undefined, quad: undefined, cubic: undefined, sin: undefined, linear: undefined },
     FadeIn: { duration: () => undefined }, FadeInDown: { duration: () => undefined }, FadeOut: { duration: () => undefined },
     cancelAnimation: vi.fn(), runOnJS: (fn: unknown) => fn, interpolateColor: () => "#000",
     useAnimatedProps: (props: () => unknown) => props(), useAnimatedStyle: (style: () => unknown) => style(),
