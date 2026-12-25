@@ -17,23 +17,89 @@ import { haptics } from "@/lib/haptics";
 import { WeatherMoodGrid } from "./WeatherMoodGrid";
 import {
   type CheckInAction,
-  type CheckInDraft,
   type CheckInSheet,
 } from "./calmCheckInDraft";
 import {
   getNotesPlaceholder,
   type MoodEntryFieldConfig,
 } from "./moodEntryDraft";
+import { useHasNote, useNoteText, type NoteDraft } from "./noteDraft";
 
 type Props = {
-  draft: CheckInDraft;
+  mood: number | null;
+  note: NoteDraft;
   sheet: CheckInSheet;
   fieldConfig: MoodEntryFieldConfig;
   dispatch: React.Dispatch<CheckInAction>;
 };
 
+/** Only this field and the note preview render on each key. */
+function NoteField({ note, placeholder }: { note: NoteDraft; placeholder: string }) {
+  const { get } = useThemeColors();
+  const text = useNoteText(note);
+  return (
+    <TextInput
+      multiline
+      autoFocus
+      testID="check-in-note-input"
+      accessibilityLabel="Note"
+      placeholder={placeholder}
+      placeholderTextColor={get("textSubtle")}
+      value={text}
+      onChangeText={(next) => note.setState(next)}
+      cursorColor={get("primary")}
+      style={[
+        typography.bodyMd,
+        {
+          minHeight: 120,
+          maxHeight: 200,
+          textAlignVertical: "top",
+          padding: 14,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: get("border"),
+          color: get("text"),
+          backgroundColor: get("surfaceAlt"),
+        },
+      ]}
+    />
+  );
+}
+
+function ClearNoteButton({ note }: { note: NoteDraft }) {
+  const { get } = useThemeColors();
+  if (!useHasNote(note)) return null;
+  return (
+    <Pressable
+      onPress={() => {
+        haptics.tick();
+        note.setState("");
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Clear note"
+      className="justify-center px-3 rounded-xl"
+      style={{
+        minHeight: 44,
+        backgroundColor: get("surfaceAlt"),
+        borderWidth: 1,
+        borderColor: get("border"),
+      }}
+    >
+      <Text
+        style={[
+          typography.bodySm,
+          { color: get("textMuted"), fontWeight: "500" },
+        ]}
+      >
+        Clear note
+      </Text>
+    </Pressable>
+  );
+}
+
 export function CheckInDetailSheet({
-  draft,
+  mood,
+  note,
   sheet,
   fieldConfig,
   dispatch,
@@ -42,7 +108,6 @@ export function CheckInDetailSheet({
   const insets = useSafeAreaInsets();
   const title = sheet === "mood" ? "All moods" : "Note";
   const isNote = sheet === "note";
-  const hasNote = draft.note.trim().length > 0;
   const close = () => {
     Keyboard.dismiss();
     dispatch({ type: "sheet", sheet: null });
@@ -83,32 +148,7 @@ export function CheckInDetailSheet({
             >
               {title}
             </Text>
-            {isNote && hasNote && (
-              <Pressable
-                onPress={() => {
-                  haptics.tick();
-                  dispatch({ type: "note", note: "" });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Clear note"
-                className="justify-center px-3 rounded-xl"
-                style={{
-                  minHeight: 44,
-                  backgroundColor: get("surfaceAlt"),
-                  borderWidth: 1,
-                  borderColor: get("border"),
-                }}
-              >
-                <Text
-                  style={[
-                    typography.bodySm,
-                    { color: get("textMuted"), fontWeight: "500" },
-                  ]}
-                >
-                  Clear note
-                </Text>
-              </Pressable>
-            )}
+            {isNote && <ClearNoteButton note={note} />}
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -117,35 +157,14 @@ export function CheckInDetailSheet({
           >
             {sheet === "mood" && (
               <WeatherMoodGrid
-                selected={draft.mood ?? undefined}
+                selected={mood ?? undefined}
                 onPress={(mood) => dispatch({ type: "mood", mood })}
               />
             )}
             {isNote && fieldConfig.notes && (
-              <TextInput
-                multiline
-                autoFocus
-                testID="check-in-note-input"
-                accessibilityLabel="Note"
-                placeholder={draft.mood === null ? "What’s on your mind?" : getNotesPlaceholder(draft.mood)}
-                placeholderTextColor={get("textSubtle")}
-                value={draft.note}
-                onChangeText={(note) => dispatch({ type: "note", note })}
-                cursorColor={get("primary")}
-                style={[
-                  typography.bodyMd,
-                  {
-                    minHeight: 120,
-                    maxHeight: 200,
-                    textAlignVertical: "top",
-                    padding: 14,
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    borderColor: get("border"),
-                    color: get("text"),
-                    backgroundColor: get("surfaceAlt"),
-                  },
-                ]}
+              <NoteField
+                note={note}
+                placeholder={mood === null ? "What’s on your mind?" : getNotesPlaceholder(mood)}
               />
             )}
           </ScrollView>

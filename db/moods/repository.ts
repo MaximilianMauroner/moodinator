@@ -15,8 +15,12 @@ import {
   toMoodEntry,
 } from "./serialization";
 import {
+  createEmotionIdResolver,
+  insertMoodEmotionLinks,
   linkEmotionsToMood,
+  MAX_BOUND_VALUES,
   upsertEmotionCategory,
+  type MoodEmotionLink,
 } from "./emotions";
 import { parseEmotionItem } from "./emotionUtils";
 import { isEmotionEnergyBand } from "../../domain/entrySettings";
@@ -44,34 +48,98 @@ export type MoodRowValues = {
   basedOnEntryId: number | null;
 };
 
+const MOOD_COLUMN_COUNT = 11;
+
 /**
  * The one INSERT for the moods table. Saving, import and legacy backup restore
  * all write through it, so a new column is added in one place.
  */
+function insertMoodValues(
+  db: SQLite.SQLiteDatabase,
+  rows: MoodRowValues[]
+): Promise<SQLite.SQLiteRunResult> {
+  const placeholders = `(${Array(MOOD_COLUMN_COUNT).fill("?").join(", ")})`;
+  return db.runAsync(
+    `INSERT INTO moods (mood, note, timestamp, emotions, context_tags, context_with, context_doing, energy, mood_scale_json, utc_offset_minutes, based_on_entry_id) VALUES ${rows.map(() => placeholders).join(", ")};`,
+    ...rows.flatMap((values) => [
+      values.mood,
+      values.note,
+      values.timestamp,
+      serializeEmotions(values.emotions),
+      serializeArray(values.contextTags),
+      serializeContextChoices(values.contextWith),
+      serializeContextChoices(values.contextDoing),
+      values.energy,
+      serializeMoodScale(values.moodScale),
+      values.utcOffsetMinutes,
+      values.basedOnEntryId,
+    ])
+  );
+}
+
 export async function insertMoodRow(
   db: SQLite.SQLiteDatabase,
   values: MoodRowValues
 ): Promise<number> {
-  const result = await db.runAsync(
-    "INSERT INTO moods (mood, note, timestamp, emotions, context_tags, context_with, context_doing, energy, mood_scale_json, utc_offset_minutes, based_on_entry_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-    values.mood,
-    values.note,
-    values.timestamp,
-    serializeEmotions(values.emotions),
-    serializeArray(values.contextTags),
-    serializeContextChoices(values.contextWith),
-    serializeContextChoices(values.contextDoing),
-    values.energy,
-    serializeMoodScale(values.moodScale),
-    values.utcOffsetMinutes,
-    values.basedOnEntryId
-  );
+  const result = await insertMoodValues(db, [values]);
 
   if (values.emotions.length > 0) {
     await linkEmotionsToMood(db, result.lastInsertRowId, values.emotions);
   }
 
   return result.lastInsertRowId;
+}
+
+const MAX_ROWS_PER_INSERT = Math.floor(MAX_BOUND_VALUES / MOOD_COLUMN_COUNT);
+/** Notes have no length limit, and SQLite copies every value a statement binds. */
+const MAX_NOTE_CHARACTERS_PER_INSERT = 250_000;
+
+/** Splits rows for multi-row INSERTs. A very long note gets a batch to itself. */
+function* batchMoodRows(rows: MoodRowValues[]): Generator<MoodRowValues[]> {
+  let batch: MoodRowValues[] = [];
+  let noteCharacters = 0;
+
+  for (const row of rows) {
+    const length = row.note?.length ?? 0;
+    if (
+      batch.length === MAX_ROWS_PER_INSERT ||
+      (batch.length > 0 && noteCharacters + length > MAX_NOTE_CHARACTERS_PER_INSERT)
+    ) {
+      yield batch;
+      batch = [];
+      noteCharacters = 0;
+    }
+    batch.push(row);
+    noteCharacters += length;
+  }
+
+  if (batch.length > 0) yield batch;
+}
+
+/**
+ * Writes many new moods with the same result as calling insertMoodRow for each
+ * in order, in far fewer native calls. Must run inside a transaction, so that a
+ * failing batch also discards the earlier ones.
+ */
+export async function insertMoodRows(
+  db: SQLite.SQLiteDatabase,
+  rows: MoodRowValues[]
+): Promise<void> {
+  const resolveEmotionId = createEmotionIdResolver(db);
+
+  for (const batch of batchMoodRows(rows)) {
+    const { lastInsertRowId } = await insertMoodValues(db, batch);
+    // One statement numbers its rows consecutively, in VALUES order.
+    const firstId = lastInsertRowId - batch.length + 1;
+
+    const links: MoodEmotionLink[] = [];
+    for (const [index, { emotions }] of batch.entries()) {
+      for (const emotion of emotions) {
+        links.push([firstId + index, await resolveEmotionId(emotion)]);
+      }
+    }
+    await insertMoodEmotionLinks(db, links);
+  }
 }
 
 export async function insertMoodEntry(entry: MoodEntryInput): Promise<MoodEntry> {

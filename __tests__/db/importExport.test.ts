@@ -250,7 +250,12 @@ describe("Import/Export", () => {
 
       await importMoods(data);
 
-      expect(linkEmotionsToMood).toHaveBeenCalled();
+      const [mood] = mockDb.__getMoods();
+      const [emotion] = mockDb.__getEmotions();
+      expect(emotion).toMatchObject({ name: "Calm", category: "positive" });
+      expect(mockDb.__getMoodEmotions()).toEqual([
+        { mood_id: mood.id, emotion_id: emotion.id },
+      ]);
     });
 
     it("handles note vs notes field within one replacement file", async () => {
@@ -293,14 +298,13 @@ describe("Import/Export", () => {
       await importMoods(data);
 
       // String emotions should be converted to objects with neutral category
-      expect(linkEmotionsToMood).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.any(Number),
-        expect.arrayContaining([
-          { name: "Happy", category: "neutral" },
-          { name: "Sad", category: "negative" },
-        ])
-      );
+      expect(
+        mockDb.__getEmotions().map(({ name, category }) => ({ name, category }))
+      ).toEqual([
+        { name: "Happy", category: "neutral" },
+        { name: "Sad", category: "negative" },
+      ]);
+      expect(mockDb.__getMoodEmotions()).toHaveLength(2);
     });
 
     it("throws error for invalid JSON", async () => {
