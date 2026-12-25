@@ -13,6 +13,7 @@ import { typography } from "@/constants/typography";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { buildMoodEntrySubmitValues, type MoodEntryFieldConfig, type MoodEntryFormValues } from "./moodEntryDraft";
 import { checkInReducer, EMPTY_CHECK_IN } from "./calmCheckInDraft";
+import { useNoteDraft, useTrimmedNote, type NoteDraft } from "./noteDraft";
 import type { FeelingHistoryEntry } from "./feelingSuggestions";
 import { CheckInContextChips } from "./CheckInContextChips";
 import type { ContextLine } from "../../../domain/contextPhrases";
@@ -46,13 +47,29 @@ type Props = {
   bottomPadding?: number;
 };
 
+/** Opens the note sheet and previews the note. */
+function NoteTrigger({ note, onPress }: { note: NoteDraft; onPress: () => void }) {
+  const { get } = useThemeColors();
+  const text = useTrimmedNote(note);
+  return (
+    <Pressable testID="check-in-note-trigger" accessibilityRole="button"
+      accessibilityLabel={text ? "Edit note" : "Add a note (optional)"}
+      className="min-h-12 justify-center rounded-xl px-3" style={{ backgroundColor: get("surfaceAlt") }}
+      onPress={onPress}>
+      <Text style={[typography.bodySm, { color: get("primary"), fontWeight: "600" }]}>{text ? "Edit note" : "Add note"}</Text>
+      {!!text && <Text numberOfLines={2} style={{ color: get("text") }}>{text}</Text>}
+    </Pressable>
+  );
+}
+
 export function CalmCheckIn({
   fieldConfig, emotionOptions, history, contextOptions, contextWithOptions, contextDoingOptions, onKeep, onAddContext,
   header, landscape, onStart, children, scrollRef, refreshControl, bottomPadding = 12,
 }: Props) {
   const { get } = useThemeColors();
   const [{ draft, sheet, details }, dispatch] = useReducer(checkInReducer, EMPTY_CHECK_IN);
-  const { mood, energy, emotions, contextTags, note } = draft;
+  const { mood, energy, emotions, contextTags } = draft;
+  const note = useNoteDraft();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const activeSheet = sheet === "note" && !fieldConfig.notes ? null : sheet;
@@ -80,14 +97,17 @@ export function CalmCheckIn({
     dispatch({ type: "mood", mood: level });
   };
 
+  const clear = () => {
+    note.setState("");
+    dispatch({ type: "clear" });
+  };
+
   const keep = async () => {
     if (mood === null || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      await onKeep(buildMoodEntrySubmitValues({ ...draft, mood }, fieldConfig), () =>
-        dispatch({ type: "clear" }),
-      );
+      await onKeep(buildMoodEntrySubmitValues({ ...draft, mood, note: note.getState() }, fieldConfig), clear);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -138,13 +158,7 @@ export function CalmCheckIn({
                 />
               )}
               {details && fieldConfig.notes && (
-                <Pressable testID="check-in-note-trigger" accessibilityRole="button"
-                  accessibilityLabel={note.trim() ? "Edit note" : "Add a note (optional)"}
-                  className="min-h-12 justify-center rounded-xl px-3" style={{ backgroundColor: get("surfaceAlt") }}
-                  onPress={() => dispatch({ type: "sheet", sheet: "note" })}>
-                  <Text style={link}>{note.trim() ? "Edit note" : "Add note"}</Text>
-                  {!!note.trim() && <Text numberOfLines={2} style={{ color: get("text") }}>{note.trim()}</Text>}
-                </Pressable>
+                <NoteTrigger note={note} onPress={() => dispatch({ type: "sheet", sheet: "note" })} />
               )}
               </Reveal>
             </View>
@@ -157,7 +171,7 @@ export function CalmCheckIn({
           style={{ backgroundColor: get("background"), paddingBottom: bottomPadding }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Clear" className="items-center justify-center" style={{ minHeight: 52, minWidth: 70, borderRadius: 16, backgroundColor: get("surfaceAlt") }}
             disabled={saving} accessibilityState={{ disabled: saving }}
-            onPress={() => dispatch({ type: "clear" })}>
+            onPress={clear}>
             <Text style={link}>Clear</Text>
           </Pressable>
           <Pressable testID="check-in-keep" accessibilityRole="button" accessibilityLabel="Save check-in"
@@ -171,7 +185,7 @@ export function CalmCheckIn({
           </Pressable>
         </Animated.View>}
       </View>
-      {activeSheet && <CheckInDetailSheet draft={draft} sheet={activeSheet} fieldConfig={fieldConfig}
+      {activeSheet && <CheckInDetailSheet mood={mood} note={note} sheet={activeSheet} fieldConfig={fieldConfig}
         dispatch={(action) => action.type === "mood" ? chooseMood(action.mood) : dispatch(action)} />}
     </>
   );

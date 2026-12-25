@@ -5,6 +5,7 @@ import {
     Pressable,
     ScrollView,
     TextInput,
+    type TextInputProps,
     useWindowDimensions,
     Keyboard,
     Platform,
@@ -51,6 +52,7 @@ import {
     type MoodEntryFormValues,
     type MoodEntryStepId,
 } from "./entry/moodEntryDraft";
+import { useHasNote, useNoteDraft, useNoteText, type NoteDraft } from "./entry/noteDraft";
 
 export type { MoodEntryFieldConfig, MoodEntryFormValues } from "./entry/moodEntryDraft";
 
@@ -121,6 +123,15 @@ function runPostCommitEffect(label: string, effect: () => void): void {
     }
 }
 
+/** The only part of the form that renders on each key. */
+function NotesInput({ note, ...props }: { note: NoteDraft } & Omit<TextInputProps, "value" | "testID">) {
+    return <TextInput {...props} multiline value={useNoteText(note)} testID="entry-notes" />;
+}
+
+function NotesLabel({ note, isDark }: { note: NoteDraft; isDark: boolean }) {
+    return <SectionLabel label="Notes" isDark={isDark} badge={useHasNote(note) ? "Added" : undefined} />;
+}
+
 const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     visible,
     title,
@@ -160,7 +171,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     const [contextWith, setContextWith] = useState<string[]>([]);
     const [contextDoing, setContextDoing] = useState<string[]>([]);
     const [energy, setEnergy] = useState<number | null>(null);
-    const [note, setNote] = useState("");
+    const note = useNoteDraft();
     const [basedOnEntryId, setBasedOnEntryId] = useState<number | null>(null);
     const [hasCopiedEntry, setHasCopiedEntry] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -275,7 +286,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         () => createMoodEntryFormValues(initialMood, initialValues),
         [initialMood, initialValues]
     );
-    const isDirty = useMemo(
+    const isDirty = useCallback(
         () =>
             JSON.stringify({
                 mood,
@@ -284,7 +295,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                 contextWith,
                 contextDoing,
                 energy,
-                note,
+                note: note.getState(),
                 basedOnEntryId,
             }) !==
             JSON.stringify(initialDraft),
@@ -317,7 +328,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
             setContextWith(draft.contextWith ?? []);
             setContextDoing(draft.contextDoing ?? []);
             setEnergy(draft.energy);
-            setNote(draft.note);
+            note.setState(draft.note);
             setBasedOnEntryId(draft.basedOnEntryId);
             setHasCopiedEntry(false);
             saveInFlightRef.current = false;
@@ -337,7 +348,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                 pagerRef.current?.setPageWithoutAnimation(0);
             });
         }
-    }, [initialDraft, visible]);
+    }, [initialDraft, note, visible]);
 
     const goToStep = useCallback(
         (newStep: number) => {
@@ -362,7 +373,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                 contextWith,
                 contextDoing,
                 energy,
-                note,
+                note: note.getState(),
                 basedOnEntryId,
             };
             await onSubmit(
@@ -438,7 +449,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     }, [handleNext, handleSave, primaryActionSaves]);
 
     const closeWithConfirmation = useCallback(() => {
-        if (!isDirty) {
+        if (!isDirty()) {
             onClose();
             return;
         }
@@ -482,19 +493,19 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         setContextWith(entry.contextWith ?? []);
         setContextDoing(entry.contextDoing ?? []);
         setEnergy(entry.energy);
-        setNote(entry.note ?? "");
+        note.setState(entry.note ?? "");
         setBasedOnEntryId(entry.id);
         setHasCopiedEntry(true);
     };
 
     const handleNoteChange = useCallback(
         (value: string) => {
-            setNote(value);
+            note.setState(value);
             if (notesFocusedRef.current) {
                 scrollNotesIntoView();
             }
         },
-        [scrollNotesIntoView]
+        [note, scrollNotesIntoView]
     );
 
     const toggleContext = useCallback((value: string) => {
@@ -839,15 +850,10 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                             }}
                         >
                             {!isNotesKeyboardActive && (
-                                <SectionLabel
-                                    label="Notes"
-                                    isDark={isDark}
-                                    badge={note.trim() ? "Added" : undefined}
-                                />
+                                <NotesLabel note={note} isDark={isDark} />
                             )}
-                            <TextInput
-                                multiline
-                                value={note}
+                            <NotesInput
+                                note={note}
                                 onChangeText={handleNoteChange}
                                 placeholder={notesPlaceholder}
                                 placeholderTextColor={get("textMuted")}
@@ -880,7 +886,6 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                 }}
                                 cursorColor={get("primary")}
                                 selectionColor={isDark ? "rgba(166, 227, 155, 0.32)" : "rgba(91, 138, 91, 0.24)"}
-                                testID="entry-notes"
                                 accessibilityLabel="Notes input"
                                 accessibilityHint={notesPlaceholder}
                             />
