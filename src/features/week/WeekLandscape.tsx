@@ -88,7 +88,7 @@ type Props = {
  * valleys, under the weather of the chosen day. Swipe sideways for older weeks.
  */
 export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props) {
-  const { days, today, week, weekCount, selected, ready, showWeek, selectDay } = state;
+  const { days, today, week, weekCount, selected, ready, historyFailed, reload, showWeek, selectDay } = state;
   const { get, isDark } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const moving = !reducedMotion;
@@ -255,6 +255,15 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
           </Text>
           <WeekArrow icon="chevron-forward" label="Later week" disabled={week === 0} onPress={() => step(week - 1)} />
         </View>
+        {historyFailed && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Try loading older weeks again" onPress={reload}
+            className="items-center justify-center active:opacity-60" style={{ minHeight: 48 }}>
+            <Text style={[typography.bodySm, { textAlign: "center", color: get("textMuted") }]}>
+              Older weeks could not load.{" "}
+              <Text style={{ color: get("primary"), fontWeight: "600" }}>Try again</Text>
+            </Text>
+          </Pressable>
+        )}
       </Reveal>
     </View>
   );

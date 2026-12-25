@@ -25,6 +25,9 @@ export function useWeekLandscape() {
   const [everLoaded, setEverLoaded] = useState(recent.loaded);
   if (recent.loaded && held !== recent.entries) setHeld(recent.entries);
   if (recent.loaded && !everLoaded) setEverLoaded(true);
+  const summaryAnswered = summary.data !== undefined || summary.error !== null;
+  const [everSummarized, setEverSummarized] = useState(summaryAnswered);
+  if (summaryAnswered && !everSummarized) setEverSummarized(true);
 
   const days = useMemo(
     () => buildForecastDays(held, recent.asOf, loadedWeeks * 7),
@@ -43,12 +46,21 @@ export function useWeekLandscape() {
     setWeek(target);
     setPickedKey(null);
     // Keep the two weeks before the target loaded, so a swipe never meets empty hills.
-    if (target + 3 > loadedWeeks) setLoadedWeeks(target + WEEKS_PER_LOAD);
+    if (target === 0) setLoadedWeeks(FIRST_LOAD);
+    else if (target + 3 > loadedWeeks) setLoadedWeeks(target + WEEKS_PER_LOAD);
   }, [loadedWeeks, weekCount]);
   const showToday = useCallback(() => {
     setWeek(0);
+    // Every save reads the loaded weeks again, so older ones do not stay loaded.
+    setLoadedWeeks(FIRST_LOAD);
     setPickedKey(null);
   }, []);
+  const { reload: reloadDays } = recent;
+  const { error: summaryError, refresh: refreshSummary } = summary;
+  const reload = useCallback(() => {
+    reloadDays();
+    if (summaryError !== null) void refreshSummary();
+  }, [refreshSummary, reloadDays, summaryError]);
   const selectDay = useCallback((day: ForecastDay) => setPickedKey(day.dayKey), []);
 
   return {
@@ -59,10 +71,13 @@ export function useWeekLandscape() {
     weekCount,
     selected: selected ?? days[0]!,
     /** The first entries and the length of the history are known. */
-    ready: everLoaded && (summary.data !== undefined || summary.error !== null),
+    ready: everLoaded && everSummarized,
     loaded: recent.loaded,
     error: recent.error,
-    reload: recent.reload,
+    /** How far back the history goes is unknown, so older weeks may be missing. */
+    historyFailed: summary.data === undefined && summary.error !== null,
+    /** Reads the days again, and the length of the history if that failed. */
+    reload,
     showWeek,
     showToday,
     selectDay,
