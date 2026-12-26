@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   requestDirectoryPermissionsAsync: vi.fn(),
   getAutomaticBackupsAllowed: vi.fn(),
   setAutomaticBackupsAllowed: vi.fn(),
+  isSharingAvailable: vi.fn(),
+  share: vi.fn(),
 }));
 const platform = vi.hoisted(() => ({ OS: "android" }));
 
@@ -24,6 +26,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 vi.mock("nativewind", () => ({ useColorScheme: () => ({ colorScheme: "dark" }) }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
+vi.mock("expo-sharing", () => ({ isAvailableAsync: mocks.isSharingAvailable, shareAsync: mocks.share }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: vi.fn() }));
 vi.mock("expo-file-system/legacy", () => ({
   StorageAccessFramework: { requestDirectoryPermissionsAsync: mocks.requestDirectoryPermissionsAsync },
@@ -68,7 +71,7 @@ beforeEach(() => {
   mocks.getAutomaticBackupsAllowed.mockResolvedValue(false);
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.setBackupFolder.mockResolvedValue(undefined);
-  mocks.getBackupInfo.mockResolvedValueOnce({ count: 2, latestBackup: null });
+  mocks.getBackupInfo.mockResolvedValueOnce({ count: 2, latestBackup: null, files: [] });
   mocks.getBackupFolder.mockResolvedValueOnce("content://provider/tree/OldFolder");
 });
 
@@ -98,7 +101,7 @@ describe("backup folder selection", () => {
   });
 
   it("reports success after the new folder is read", async () => {
-    mocks.getBackupInfo.mockResolvedValueOnce({ count: 0, latestBackup: null });
+    mocks.getBackupInfo.mockResolvedValueOnce({ count: 0, latestBackup: null, files: [] });
     mocks.getBackupFolder.mockResolvedValueOnce("content://provider/tree/NewFolder");
 
     await selectNewFolder();
@@ -162,5 +165,56 @@ describe("automatic backups on an iPhone", () => {
     platform.OS = "android";
     await openScreen();
     expect(renderer.root.findAllByProps({ title: "Automatic Backups" })).toHaveLength(0);
+  });
+});
+
+describe("sharing a saved backup from an iPhone", () => {
+  const files = [
+    { uri: "file:///documents/MoodinatorBackups/moodinator-backup-2026-10-08.json", timestamp: Date.parse("2026-10-08T12:00:00Z") },
+    { uri: "file:///documents/MoodinatorBackups/moodinator-backup-2026-10-01.json", timestamp: Date.parse("2026-10-01T12:00:00Z") },
+  ];
+  const shareRows = () => renderer.root.findAll(
+    (node) => (node.type as unknown) === "SettingRow" && String(node.props.label).startsWith("Share backup from")
+  );
+
+  async function openScreen() {
+    mocks.getBackupInfo.mockReset();
+    mocks.getBackupInfo.mockResolvedValue({ count: 2, latestBackup: files[0].timestamp, files });
+    await act(async () => {
+      renderer = create(<DataSettingsScreen />);
+    });
+  }
+
+  beforeEach(() => {
+    platform.OS = "ios";
+    mocks.isSharingAvailable.mockResolvedValue(true);
+  });
+
+  it("shares the copy that was tapped", async () => {
+    mocks.share.mockResolvedValue(undefined);
+    await openScreen();
+    expect(shareRows()).toHaveLength(2);
+
+    await act(async () => shareRows()[1].props.onPress());
+
+    expect(mocks.share).toHaveBeenCalledExactlyOnceWith(files[1].uri, expect.objectContaining({ mimeType: "application/json" }));
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+
+  it("says so when sharing is unavailable or fails", async () => {
+    mocks.isSharingAvailable.mockResolvedValueOnce(false);
+    mocks.share.mockRejectedValue(new Error("No such file"));
+    await openScreen();
+
+    await act(async () => shareRows()[0].props.onPress());
+    expect(mocks.alert).toHaveBeenLastCalledWith("Sharing Unavailable", expect.any(String));
+    await act(async () => shareRows()[0].props.onPress());
+    expect(mocks.alert).toHaveBeenLastCalledWith("Could Not Share Backup", expect.any(String));
+  });
+
+  it("is not shown on Android", async () => {
+    platform.OS = "android";
+    await openScreen();
+    expect(shareRows()).toHaveLength(0);
   });
 });

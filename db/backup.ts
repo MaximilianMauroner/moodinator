@@ -353,7 +353,7 @@ export async function getBackupInfo(): Promise<{
   count: number;
   latestBackup: number | null;
   totalSize: number;
-  files: Array<{ filename: string; timestamp: number; size: number }>;
+  files: { uri: string; filename: string; timestamp: number; size: number }[];
   backupDirectory: string;
 }> {
   const backupFiles = await getBackupFiles();
@@ -370,7 +370,7 @@ export async function getBackupInfo(): Promise<{
       // Some SAF providers can list files but cannot return their size.
     }
     totalSize += size;
-    files.push({ filename: file.filename, timestamp: file.timestamp, size });
+    files.push({ uri: file.uri, filename: file.filename, timestamp: file.timestamp, size });
   }
 
   return {
