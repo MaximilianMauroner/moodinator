@@ -307,8 +307,21 @@ export function ThumbRings({ levels, showEnergy = true, hand, onChange }: ThumbR
       })
       .onTouchesUp((event, manager) => {
         "worklet";
-        if (activeRing.value === null) return;
-        if (!event.changedTouches.some((touch) => touch.id === touchId.value)) return;
+        const ring = activeRing.value;
+        if (ring === null) return;
+        const touch = event.changedTouches.find((changed) => changed.id === touchId.value);
+        if (!touch) return;
+        // The finger can lift a little past the last move that was reported.
+        // Without a usable position the last level stays.
+        const x = touch.x / scaleNow.value;
+        const y = touch.y / scaleNow.value;
+        const usable = scaleNow.value > 0 && Number.isFinite(x) && Number.isFinite(y);
+        const level = usable ? levelAt(ring, x, y, hand) : lastLevel.value;
+        if (level !== lastLevel.value) {
+          follow(ring, x, y, level);
+          lastLevel.value = level;
+          runOnJS(move)(level);
+        }
         activeRing.value = null;
         runOnJS(end)();
         manager.end();

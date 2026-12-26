@@ -33,6 +33,7 @@ import {
   type MoodRangePreset,
 } from "@/services/moodService";
 import { buildTherapyExportCsv } from "@/services/therapyExportService";
+import { endOfLocalDay } from "@/lib/localDay";
 import { getThemedColor } from "@/constants/colors";
 
 type RangeOption = MoodRangePreset | "custom";
@@ -167,16 +168,15 @@ export default function TherapyExportScreen() {
     | null => {
     if (rangeOption === "custom") {
       const start = new Date(customStartDate);
-      const end = new Date(customEndDate);
       start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
-      if (end.getTime() < start.getTime()) {
+      const endDate = endOfLocalDay(customEndDate);
+      if (endDate < start.getTime()) {
         Alert.alert("Invalid range", "End date must be after start date.");
         return null;
       }
       return {
         startDate: start.getTime(),
-        endDate: end.getTime(),
+        endDate,
       };
     }
     return { preset: rangeOption };
@@ -269,6 +269,8 @@ export default function TherapyExportScreen() {
         {/* Back button row */}
         <TouchableOpacity
           onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Back to Settings"
           className="flex-row items-center py-2 -ml-1 mb-3"
           activeOpacity={0.7}
         >
@@ -365,6 +367,7 @@ export default function TherapyExportScreen() {
                     </Text>
                   </View>
                   <Switch
+                    accessibilityLabel={field.label}
                     value={enabled}
                     onValueChange={() => handleToggleField(field.key)}
                     trackColor={{
@@ -389,12 +392,14 @@ export default function TherapyExportScreen() {
             className="rounded-2xl bg-paper-50 dark:bg-paper-850 overflow-hidden p-4"
             style={isDark ? styles.sectionShadowDark : styles.sectionShadowLight}
           >
-            <View className="gap-3">
+            <View accessibilityRole="radiogroup" className="gap-3">
               {RANGE_OPTIONS.map((option) => {
                 const isSelected = rangeOption === option.key;
                 return (
                   <Pressable
                     key={option.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
                     onPress={() => setRangeOption(option.key)}
                     className={`rounded-2xl border px-4 py-3 ${
                       isSelected
@@ -446,6 +451,9 @@ export default function TherapyExportScreen() {
                     <>
                       <Pressable
                         onPress={() => setShowStartPicker(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Start Date"
+                        accessibilityValue={{ text: customStartDate.toLocaleDateString() }}
                         className="rounded-2xl border border-paper-200 dark:border-paper-800 bg-paper-100 dark:bg-paper-900 p-4 flex-row items-center justify-between"
                       >
                         <View className="flex-row items-center">
@@ -502,6 +510,9 @@ export default function TherapyExportScreen() {
                     <>
                       <Pressable
                         onPress={() => setShowEndPicker(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="End Date"
+                        accessibilityValue={{ text: customEndDate.toLocaleDateString() }}
                         className="rounded-2xl border border-paper-200 dark:border-paper-800 bg-paper-100 dark:bg-paper-900 p-4 flex-row items-center justify-between"
                       >
                         <View className="flex-row items-center">
@@ -543,6 +554,9 @@ export default function TherapyExportScreen() {
           <Pressable
             onPress={handleExport}
             disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Export CSV for Therapist"
+            accessibilityState={{ disabled: loading, busy: loading }}
             className={`rounded-2xl py-4 items-center flex-row justify-center ${
               loading ? "bg-sage-600" : "bg-sage-600"
             }`}

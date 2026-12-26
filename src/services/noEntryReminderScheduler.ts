@@ -4,8 +4,10 @@ import {
     getLocalDayKey,
     NO_ENTRY_REMINDER_HORIZON_DAYS,
     NO_ENTRY_REMINDER_ID_PREFIX,
+    type EntryForPlan,
     type OrdinaryReminderForPlan,
 } from '../lib/noEntryReminderPlan';
+import { getEntryLocalDayKey } from '../lib/entryTimezone';
 
 export const NO_ENTRY_REMINDER_TAG = 'no-entry-reminder';
 export const NO_ENTRY_REMINDER_SETTINGS_KEY = 'noEntryReminderSettings';
@@ -31,7 +33,7 @@ export type NoEntryReminderDependencies = {
     storage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<unknown> };
     getAccess(mode: 'request' | 'check-only'): Promise<AccessResult>;
     getModule(): Promise<NotificationsModule | null>;
-    getEntryTimestamps(start: Date, end: Date): Promise<readonly number[]>;
+    getEntries(start: Date, end: Date): Promise<readonly EntryForPlan[]>;
     now(): Date;
     getTimeZone(): string;
 };
@@ -104,14 +106,16 @@ export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies
         if (raw === null) return { kind: 'ok', settings: defaults() };
         try {
             const value = JSON.parse(raw) as Partial<NoEntryReminderSettings> | null;
-            if (!value || typeof value !== 'object') return { kind: 'ok', settings: defaults() };
-            const baseline = defaults();
-            const timeValid = validTime(value.hour as number, value.minute as number);
+            // Every version stored these. Guessing one would cancel or move the
+            // reminders still scheduled on the device.
+            if (typeof value?.enabled !== 'boolean' || !validTime(value.hour as number, value.minute as number)) {
+                return { kind: 'unreadable' };
+            }
             const statuses = ['disabled', 'scheduled', 'permission-denied', 'unavailable', 'failed', 'limited'];
             return { kind: 'ok', settings: {
-                enabled: value.enabled === true,
-                hour: timeValid ? value.hour! : baseline.hour,
-                minute: timeValid ? value.minute! : baseline.minute,
+                enabled: value.enabled,
+                hour: value.hour!,
+                minute: value.minute!,
                 status: statuses.includes(value.status ?? '') ? value.status! : (value.enabled ? 'failed' : 'disabled'),
                 message: typeof value.message === 'string' ? value.message : null,
                 scheduledThroughDayKey: typeof value.scheduledThroughDayKey === 'string' ? value.scheduledThroughDayKey : null,
@@ -150,7 +154,7 @@ export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies
             const canSchedule = settings.enabled && access?.ok;
             const plan = canSchedule ? createNoEntryReminderPlan({
                 now: now.getTime(), hour: settings.hour, minute: settings.minute,
-                entryTimestamps: await deps.getEntryTimestamps(start, end),
+                entries: await deps.getEntries(start, end),
                 ordinaryReminders: scheduled.flatMap((request) => {
                     if (request.content.data?.type !== 'mood-reminder'
                         && request.content.title !== 'How are you feeling?') return [];
@@ -276,7 +280,8 @@ export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies
             if (!settings.enabled || data.dayKey !== getLocalDayKey(now.getTime())
                 || data.fireAt !== target.getTime() || data.timeZone !== deps.getTimeZone()) return false;
             const [start, end] = dayBounds(now, 1);
-            return (await deps.getEntryTimestamps(start, end)).length === 0;
+            const entries = await deps.getEntries(start, end);
+            return !entries.some((entry) => getEntryLocalDayKey(entry) === data.dayKey);
         } catch {
             return false;
         }

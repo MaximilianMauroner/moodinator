@@ -107,6 +107,42 @@ describe('conditional notification service integration', () => {
         expect(mocks.requestPermissionsAsync).not.toHaveBeenCalled();
     });
 
+    describe('after a flight', () => {
+        const originalTimeZone = process.env.TZ;
+        afterEach(() => {
+            if (originalTimeZone === undefined) delete process.env.TZ;
+            else process.env.TZ = originalTimeZone;
+        });
+        const shownOn = async (service: Awaited<ReturnType<typeof load>>, dayKey: string) => {
+            const request = requests.get(`no-entry-${dayKey}`);
+            if (!request) return 'not scheduled';
+            vi.setSystemTime(new Date(`${dayKey}T21:00:00`));
+            const handler = mocks.setNotificationHandler.mock.calls[0][0];
+            return (await handler.handleNotification({ request })).shouldShowBanner;
+        };
+
+        it('still reminds on a day whose only entry belongs to the day before', async () => {
+            process.env.TZ = 'Europe/Vienna';
+            vi.setSystemTime(new Date('2026-09-22T09:00:00'));
+            // 22:00 on Monday the 21st in Los Angeles, already Tuesday in Vienna.
+            moods.getInRange.mockResolvedValue([{ timestamp: Date.parse('2026-09-22T05:00:00Z'), utcOffsetMinutes: 420 }]);
+            const service = await load();
+            await service.saveNoEntryReminderSettings(choice);
+            expect(await shownOn(service, '2026-09-22')).toBe(true);
+        });
+
+        it('does not remind on a day that already has an entry from another time zone', async () => {
+            process.env.TZ = 'America/New_York';
+            vi.setSystemTime(new Date('2026-09-22T09:00:00'));
+            // 01:00 on Tuesday the 22nd in Tokyo, still Monday in New York.
+            moods.getInRange.mockResolvedValue([{ timestamp: Date.parse('2026-09-21T16:00:00Z'), utcOffsetMinutes: -540 }]);
+            const service = await load();
+            await service.saveNoEntryReminderSettings(choice);
+            expect(await shownOn(service, '2026-09-22')).toBe('not scheduled');
+            expect(requests.size).toBe(13);
+        });
+    });
+
     it('checks saved entries before foreground display while ordinary notifications stay visible', async () => {
         const service = await load();
         await service.saveNoEntryReminderSettings(choice);

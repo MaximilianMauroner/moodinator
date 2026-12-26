@@ -323,6 +323,53 @@ it("ends the sweep when the tracked finger lifts", async () => {
   expect(lastLevels()!.mood).toBe(8);
 });
 
+it.each([
+  ["mood", 4, 3, { mood: 3, energy: 6 }],
+  ["mood", 4, 5, { mood: 5, energy: 6 }],
+  ["energy", 4, 5, { mood: 6, energy: 5 }],
+  ["energy", 4, 3, { mood: 6, energy: 3 }],
+] as const)("takes the %s level under the finger as it lifts, from %d to %d", async (ring, from, to, levels) => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at(ring, from));
+  await act(async () => mocks.up!({ changedTouches: [at(ring, to)], allTouches: [] }, manager));
+  expect(lastLevels()).toEqual(levels);
+  expect(manager.end).toHaveBeenCalledTimes(1);
+});
+
+it.each(["mood", "energy"] as const)("keeps the last %s level and ends when the lift has no usable position", async (ring) => {
+  const lifts: Partial<Touch>[] = [{}, { x: Number.NaN, y: Number.NaN }, { ...at(ring, 2), y: undefined }, { ...at(ring, 2), x: Infinity }];
+  for (const position of lifts) {
+    manager.end.mockClear();
+    onChange.mockClear();
+    await mount({ mood: 6, energy: 6 });
+    await touchDown(at(ring, 5));
+    await act(async () => mocks.up!({ changedTouches: [{ ...position, id: 1 } as Touch], allTouches: [] }, manager));
+    expect(onChange.mock.calls.map(([levels]) => levels[ring])).toEqual([5]);
+    expect(manager.end).toHaveBeenCalledTimes(1);
+    await act(async () => renderer.unmount());
+  }
+  await mount({ mood: 6, energy: 6 });
+});
+
+it("keeps the last level and ends when the rings lose their size before the lift", async () => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at("energy", 5));
+  const frame = renderer.root.findAll((node) => typeof node.props.onLayout === "function")[0]!;
+  await act(async () => frame.props.onLayout({ nativeEvent: { layout: { width: 0, height: 0 } } }));
+  await act(async () => mocks.up!({ changedTouches: [at("energy", 8)], allTouches: [] }, manager));
+  expect(lastLevels()).toEqual({ mood: 6, energy: 5 });
+  expect(manager.end).toHaveBeenCalledTimes(1);
+});
+
+it("stops at the gate when the finger lifts past it without a hold", async () => {
+  await mount({ mood: 6, energy: 6 });
+  await touchDown(at("mood", 7));
+  await act(async () => mocks.up!({ changedTouches: [at("mood", 10)], allTouches: [] }, manager));
+  await wait(GATE_HOLD_MS * 2);
+  expect(lastLevels()!.mood).toBe(8);
+  expect(moodKnob().x).toBeCloseTo(moodPoint(8).x);
+});
+
 it("takes a newly loaded value for the ring that is not being swept", async () => {
   function Loading() {
     const [levels, setLevels] = useState<RingLevels>({ mood: 5, energy: 5 });

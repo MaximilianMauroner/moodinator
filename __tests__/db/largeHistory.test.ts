@@ -77,9 +77,13 @@ it.each([1_000, 10_000])(
 
     const startDate = BASE + 24 * HOUR;
     const endDate = BASE + 120 * HOUR;
-    const inRange = newestFirst.filter(
-      (entry) => entry.timestamp >= startDate && entry.timestamp <= endDate
-    );
+    // Entries count by the time they were recorded at, not by this machine's zone.
+    const wallClock = (timestamp: number, offset: number | null) =>
+      timestamp - (offset ?? new Date(timestamp).getTimezoneOffset()) * 60_000;
+    const inRange = newestFirst.filter((entry) => {
+      const recorded = wallClock(entry.timestamp, entry.utcOffsetMinutes);
+      return recorded >= wallClock(startDate, null) && recorded <= wallClock(endDate, null);
+    });
     expect((await getMoodsWithinRange({ startDate, endDate })).map((entry) => entry.id))
       .toEqual(inRange.map((entry) => entry.id));
 

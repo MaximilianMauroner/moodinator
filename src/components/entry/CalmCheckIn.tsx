@@ -67,7 +67,7 @@ export function CalmCheckIn({
   header, landscape, onStart, children, scrollRef, refreshControl, bottomPadding = 12,
 }: Props) {
   const { get } = useThemeColors();
-  const [{ draft, sheet, details }, dispatch] = useReducer(checkInReducer, EMPTY_CHECK_IN);
+  const [{ id, draft, sheet, details }, dispatch] = useReducer(checkInReducer, EMPTY_CHECK_IN);
   const { mood, energy, emotions, contextTags } = draft;
   const note = useNoteDraft();
   const [saving, setSaving] = useState(false);
@@ -153,7 +153,7 @@ export function CalmCheckIn({
                 <CheckInContextChips
                   options={{ at: contextOptions, with: contextWithOptions, doing: contextDoingOptions }}
                   values={{ at: contextTags, with: draft.contextWith ?? [], doing: draft.contextDoing ?? [] }}
-                  onChange={(line, tag, selected) => dispatch({ type: "context", line, tag, selected })}
+                  onChange={(line, tag, selected) => dispatch({ type: "context", id, line, tag, selected })}
                   onAdd={onAddContext}
                 />
               )}

@@ -69,7 +69,10 @@ export function LockScreen() {
       setLockoutNow(Date.now());
       return;
     }
-    const interval = setInterval(() => setLockoutNow(Date.now()), 1000);
+    const interval = setInterval(() => {
+      useAppLockStore.getState().limitLockout();
+      setLockoutNow(Date.now());
+    }, 1000);
     return () => clearInterval(interval);
   }, [isPinLockedOut]);
 

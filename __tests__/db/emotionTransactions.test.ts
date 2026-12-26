@@ -197,7 +197,7 @@ describe("emotion write transaction isolation", () => {
   it("runs an emotion mutation after a successful queued import transaction", async () => {
     const gate = holdFirstMoodInsert(false);
     const predecessor = importMoods(
-      JSON.stringify([{ mood: 2, note: "successful import" }])
+      JSON.stringify([{ mood: 2, timestamp: 1705320000000, note: "successful import" }])
     );
     await gate.started;
 

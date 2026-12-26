@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const secure = vi.hoisted(() => ({ values: new Map<string, string>() }));
@@ -153,6 +153,51 @@ describe("appLockStore", () => {
     expect(useAppLockStore.getState().failedAttempts).toBe(5);
     expect(JSON.parse((await AsyncStorage.getItem("appLockAttemptState"))!)).toMatchObject({
       failedAttempts: 5,
+    });
+  });
+
+  describe("when the phone's clock moves back during a wait", () => {
+    const start = Date.UTC(2026, 5, 10, 12);
+    const DAY = 24 * 60 * 60 * 1000;
+    beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: start }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const lockOut = async (attempts: number) => {
+      await useAppLockStore.getState().setPin("1234");
+      await useAppLockStore.getState().setEnabled(true);
+      useAppLockStore.setState({ failedAttempts: attempts - 1 });
+      await useAppLockStore.getState().attemptPin("9999");
+    };
+    const stored = async () => JSON.parse((await AsyncStorage.getItem("appLockAttemptState"))!);
+
+    it.each([[5, 30_000], [7, 120_000], [20, 30 * 60_000]])(
+      "after %i wrong PINs waits at most %i ms after a restart", async (attempts, wait) => {
+        await lockOut(attempts);
+        vi.setSystemTime(start - DAY);
+        await useAppLockStore.getState().hydrate();
+        const expected = { failedAttempts: attempts, lockoutUntil: start - DAY + wait };
+        expect(useAppLockStore.getState()).toMatchObject(expected);
+        await vi.waitFor(async () => expect(await stored()).toEqual(expected));
+        expect((await useAppLockStore.getState().attemptPin("1234")).status).toBe("locked");
+        vi.setSystemTime(start - DAY + wait);
+        expect((await useAppLockStore.getState().attemptPin("1234")).status).toBe("success");
+      });
+
+    it("shortens the wait while the app stays open", async () => {
+      await lockOut(5);
+      vi.setSystemTime(start - DAY);
+      useAppLockStore.getState().limitLockout();
+      expect(useAppLockStore.getState().lockoutUntil).toBe(start - DAY + 30_000);
+      await vi.waitFor(async () => expect((await stored()).lockoutUntil).toBe(start - DAY + 30_000));
+    });
+
+    it("leaves a normal wait alone", async () => {
+      await lockOut(5);
+      vi.mocked(AsyncStorage.setItem).mockClear();
+      vi.setSystemTime(start + 10_000);
+      useAppLockStore.getState().limitLockout();
+      await useAppLockStore.getState().hydrate();
+      expect(useAppLockStore.getState().lockoutUntil).toBe(start + 30_000);
+      expect(AsyncStorage.setItem).not.toHaveBeenCalled();
     });
   });
 

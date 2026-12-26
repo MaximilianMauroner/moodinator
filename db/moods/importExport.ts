@@ -43,6 +43,32 @@ function validateImportedMoodValue(value: unknown): number | null {
   return value;
 }
 
+const SQLITE_DATE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/**
+ * A backup's date, or null if it is missing or cannot be read.
+ *
+ * Every number that is a date is kept as it is. The phone's clock can be wrong,
+ * so it must not decide which dates in someone's own backup are plausible.
+ *
+ * The first version let SQLite fill in the date and exported it unchanged, as
+ * UTC text like "2024-01-15 12:00:00". No other text was ever exported.
+ */
+function readImportedTimestamp(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isNaN(new Date(value).getTime()) ? null : value;
+  }
+  if (typeof value !== "string" || !SQLITE_DATE.test(value)) {
+    return null;
+  }
+  const date = new Date(`${value.replace(" ", "T")}.000Z`);
+  // Writing the date back out catches days and times that do not exist.
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 19).replace("T", " ") !== value) {
+    return null;
+  }
+  return date.getTime();
+}
+
 function normalizeReplacementImportEntries(parsed: unknown[]): {
   entries: MoodRowValues[];
   errors: string[];
@@ -53,18 +79,18 @@ function normalizeReplacementImportEntries(parsed: unknown[]): {
   for (let i = 0; i < parsed.length; i++) {
     const rawMood = parsed[i];
     if (!isRecord(rawMood)) {
-      errors.push(`Entry ${i}: Entry must be an object`);
+      errors.push(`Entry ${i + 1}: Entry must be an object`);
       continue;
     }
 
     if (rawMood.mood === undefined || rawMood.mood === null) {
-      errors.push(`Entry ${i}: Missing mood value`);
+      errors.push(`Entry ${i + 1}: Missing mood value`);
       continue;
     }
 
     const moodValue = validateImportedMoodValue(rawMood.mood);
     if (moodValue === null) {
-      errors.push(`Entry ${i}: Mood value must be an integer between 0 and 10`);
+      errors.push(`Entry ${i + 1}: Mood value must be an integer between 0 and 10`);
       continue;
     }
 
@@ -73,7 +99,13 @@ function normalizeReplacementImportEntries(parsed: unknown[]): {
     // for the same reason, unlike the lenient legacy path below.
     const note = sanitizeImportedNote(rawMood.notes ?? rawMood.note);
     if (note === undefined) {
-      errors.push(`Entry ${i}: Note must be text`);
+      errors.push(`Entry ${i + 1}: Note must be text`);
+      continue;
+    }
+
+    const timestamp = readImportedTimestamp(rawMood.timestamp);
+    if (timestamp === null) {
+      errors.push(`Entry ${i + 1}: Date is missing or cannot be read`);
       continue;
     }
 
@@ -82,7 +114,7 @@ function normalizeReplacementImportEntries(parsed: unknown[]): {
     entries.push({
       mood: moodValue,
       note,
-      timestamp: sanitizeTimestamp(rawMood.timestamp),
+      timestamp,
       utcOffsetMinutes: sanitizeUtcOffset(rawMood.utcOffsetMinutes),
       emotions: sanitizeImportedEmotions(rawMood.emotions),
       contextTags: sanitizeImportedArray(contextSource),
@@ -200,7 +232,7 @@ export async function importOldBackup(jsonData: string): Promise<ImportResult> {
       // Validate mood value is present
       if (mood?.mood === undefined || mood?.mood === null) {
         result.skipped++;
-        result.errors.push(`Entry ${i}: Missing mood value`);
+        result.errors.push(`Entry ${i + 1}: Missing mood value`);
         continue;
       }
 

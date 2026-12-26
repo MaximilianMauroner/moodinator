@@ -15,6 +15,7 @@ import {
 } from "@db/db";
 import type { MoodDateRange } from "@db/moods/range";
 import type { Emotion } from "@db/types";
+import { endOfLocalDay } from "@/lib/localDay";
 import { presetSyncService } from "@/services/presetSyncService";
 import { reconcileRemindersAfterMoodChange } from "./reminderReconciliation";
 import { useMoodsStore } from "@/shared/state/moodsStore";
@@ -71,15 +72,14 @@ function resolveExportRangePayload(
   }
 
   const start = new Date(customStartDate);
-  const end = new Date(customEndDate);
   start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
+  const endDate = endOfLocalDay(customEndDate);
 
-  if (end.getTime() < start.getTime()) {
+  if (endDate < start.getTime()) {
     return null;
   }
 
-  return { startDate: start.getTime(), endDate: end.getTime() };
+  return { startDate: start.getTime(), endDate };
 }
 
 function buildExportFileName(request: ExportRequest): string {

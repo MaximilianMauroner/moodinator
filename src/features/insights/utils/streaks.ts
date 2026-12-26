@@ -28,12 +28,15 @@ export function calculateStreak(
   const today = format(todayDate, "yyyy-MM-dd");
   const yesterday = format(subDays(todayDate, 1), "yyyy-MM-dd");
 
+  // An entry made further east can carry tomorrow's date. It must not end a streak.
+  const pastDates = dates.filter((date) => date <= today);
+
   // Current streak must include today or yesterday
-  if (dates[0] === today || dates[0] === yesterday) {
+  if (pastDates[0] === today || pastDates[0] === yesterday) {
     currentStreak = 1;
-    for (let i = 1; i < dates.length; i++) {
-      const prevDate = new Date(dates[i - 1]);
-      const currDate = new Date(dates[i]);
+    for (let i = 1; i < pastDates.length; i++) {
+      const prevDate = new Date(pastDates[i - 1]);
+      const currDate = new Date(pastDates[i]);
       const diffDays = Math.round(
         (prevDate.getTime() - currDate.getTime()) / 86400000,
       );

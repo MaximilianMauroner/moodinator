@@ -4,7 +4,7 @@ import type { Emotion, MoodEntry, MoodEntryInput, MoodScaleSnapshot } from "../t
 import type { MoodRow, CountResult, QueryParam } from "../types/rows";
 import { getDb } from "../client";
 import { runInTransaction } from "../writeQueue";
-import { resolveDateRange, type MoodDateRange } from "./range";
+import { recordedTimeCondition, resolveDateRange, type MoodDateRange } from "./range";
 import {
   normalizeInput,
   serializeContextChoices,
@@ -324,6 +324,11 @@ export type MoodHistoryFilters = {
   contexts?: string[];
   startDate?: number;
   endDate?: number;
+  /**
+   * Set for choices such as "Last 7 days". The range then ends at `endDate` as a
+   * moment in time, so an entry just made where it is already tomorrow is included.
+   */
+  relative?: boolean;
 };
 
 export type PaginationOptions = {
@@ -361,12 +366,20 @@ export async function getMoodsPaginated(
   for (const [value, expression] of [
     [filters.minMood, `${interpretedMood} >= ?`],
     [filters.maxMood, `${interpretedMood} <= ?`],
-    [filters.startDate, "timestamp >= ?"],
-    [filters.endDate, "timestamp <= ?"],
   ] as const) {
     if (value !== undefined) {
       conditions.push(expression);
       params.push(value);
+    }
+  }
+  for (const [operator, bound] of [[">=", filters.startDate], ["<=", filters.endDate]] as const) {
+    if (bound !== undefined && operator === "<=" && filters.relative) {
+      conditions.push("timestamp <= ?");
+      params.push(bound);
+    } else if (bound !== undefined) {
+      const { sql, params: bounds } = recordedTimeCondition(operator, bound);
+      conditions.push(sql);
+      params.push(...bounds);
     }
   }
   for (const emotion of filters.emotions ?? []) {
@@ -585,12 +598,18 @@ export async function getMoodsWithinRange(
   const params: QueryParam[] = [];
 
   if (typeof startDate === "number") {
-    conditions.push("timestamp >= ?");
-    params.push(startDate);
+    const { sql, params: bounds } = recordedTimeCondition(">=", startDate);
+    conditions.push(sql);
+    params.push(...bounds);
   }
-  if (typeof endDate === "number") {
+  if (range && "preset" in range) {
+    // Presets end now, wherever the entry was made, so the newest one is never left out.
     conditions.push("timestamp <= ?");
-    params.push(endDate);
+    params.push(endDate ?? Date.now());
+  } else if (typeof endDate === "number") {
+    const { sql, params: bounds } = recordedTimeCondition("<=", endDate);
+    conditions.push(sql);
+    params.push(...bounds);
   }
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";

@@ -21,6 +21,12 @@ describe("streak baseline", () => {
     ).toEqual({ current: 0, longest: 2 });
     expect(calculateStreak([])).toEqual({ current: 0, longest: 0 });
   });
+  it("keeps the current streak when an entry is dated after today, as after a flight west", () => {
+    const tokyo = createMockMoodEntry({ timestamp: Date.UTC(2026, 5, 9, 16), utcOffsetMinutes: -540 });
+    const days = [tokyo, at("2026-06-09"), at("2026-06-08"), at("2026-06-07")];
+    expect(calculateStreak(days, new Date("2026-06-09T12:00:00"))).toEqual({ current: 3, longest: 4 });
+    expect(calculateStreak([tokyo], new Date("2026-06-08T12:00:00"))).toEqual({ current: 0, longest: 1 });
+  });
   it("calculates streaks from the full Mood history", () => {
     expect(
       calculateStreak(

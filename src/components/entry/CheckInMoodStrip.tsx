@@ -80,8 +80,10 @@ export function CheckInMoodStrip({ value, onSlide, onChange }: Props) {
       slide(level);
     })
     // Choosing on release keeps the form still while the finger is down.
-    .onEnd((_event, finished) => {
-      if (finished && under.current !== null) onChange(under.current);
+    .onEnd(({ x }, finished) => {
+      if (!finished || under.current === null) return;
+      // The finger can lift a little past the last move that was reported.
+      onChange(width && Number.isFinite(x) ? levelAt(x, width) : under.current);
     })
     .onFinalize(() => {
       if (under.current !== null) slide(null);

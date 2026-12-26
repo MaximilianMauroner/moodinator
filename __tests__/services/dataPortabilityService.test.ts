@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   exportMoods: vi.fn(),
@@ -71,6 +71,25 @@ describe("dataPortabilityService", () => {
       jsonData: "[{\"mood\":4}]",
     });
     expect(mocks.exportMoods).toHaveBeenCalledWith({ preset: "week" });
+  });
+
+  describe("the end of a custom range", () => {
+    const originalTimeZone = process.env.TZ;
+    afterEach(() => {
+      if (originalTimeZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTimeZone;
+    });
+
+    it.each([
+      ["America/Nuuk skips 23:00", "America/Nuuk", [2026, 2, 28], "2026-03-29T00:59:59.999Z"],
+      ["America/Santiago repeats 23:00", "America/Santiago", [2026, 3, 4], "2026-04-05T03:59:59.999Z"],
+      ["an ordinary day", "Europe/Vienna", [2026, 5, 10], "2026-06-10T21:59:59.999Z"],
+    ] as const)("is the last moment of the day: %s", (_name, timeZone, [year, month, date], end) => {
+      process.env.TZ = timeZone;
+      const day = new Date(year, month, date, 12);
+      const request = dataPortabilityService.resolveExportRequest({ range: "custom", customStartDate: day, customEndDate: day });
+      expect(request).toMatchObject({ ok: true, payload: { endDate: Date.parse(end) } });
+    });
   });
 
   it("rejects invalid custom export ranges before exporting", async () => {

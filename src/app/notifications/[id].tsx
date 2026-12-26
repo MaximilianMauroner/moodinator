@@ -28,6 +28,7 @@ import { haptics } from "@/lib/haptics";
 import {
   getReminderScheduleResultWarning,
   getReminderScheduleWarning,
+  UNREADABLE_REMINDERS_WARNING,
 } from "@/lib/reminderSchedulePresentation";
 import { formatReminderTime } from "@/lib/reminderTimePresentation";
 import { useCalendars, useLocales } from "expo-localization";
@@ -64,8 +65,9 @@ export default function NotificationDetailScreen() {
       }
       const notification = stored.notifications.find((n) => n.id === id);
       if (notification) {
-        setTitle(notification.title);
-        setBody(notification.body);
+        // Older reminders can lack these texts.
+        setTitle(notification.title ?? "");
+        setBody(notification.body ?? "");
         setHour(notification.hour);
         setMinute(notification.minute);
         setEnabled(notification.enabled);
@@ -109,7 +111,7 @@ export default function NotificationDetailScreen() {
     setChoiceMade(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (replaceUnreadable = false) => {
     if (!choiceMade || saveInFlight.current) return;
     if (weekdays.length === 0) {
       Alert.alert("Choose days", "Choose at least one day for this reminder.");
@@ -133,6 +135,13 @@ export default function NotificationDetailScreen() {
       let scheduleWarning: ReturnType<typeof getReminderScheduleWarning> = null;
       let permissionDenied = false;
       if (isNew) {
+        if (!replaceUnreadable && (await getAllNotifications()).kind === "unreadable") {
+          Alert.alert(UNREADABLE_REMINDERS_WARNING.title, UNREADABLE_REMINDERS_WARNING.message, [
+            { text: "Cancel", style: "cancel" },
+            { text: "Replace list", style: "destructive", onPress: () => void handleSave(true) },
+          ]);
+          return;
+        }
         const createdNotification = await addNotification({
           title: title.trim(),
           body: body.trim(),
@@ -512,7 +521,7 @@ export default function NotificationDetailScreen() {
             }}
           >
             <Pressable
-              onPress={handleSave}
+              onPress={() => void handleSave()}
               disabled={saving || weekdays.length === 0}
               className="rounded-2xl py-4 px-4 items-center flex-row justify-center"
               style={{
