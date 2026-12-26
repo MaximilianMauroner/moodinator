@@ -16,6 +16,8 @@ import { CATEGORIES, CATEGORY_CONFIG } from "./emotionSettingsConfig";
 import { styles } from "./emotionSettingsStyles";
 import { colors, getThemedColor } from "@/constants/colors";
 
+export type ModalAlertFn = ReturnType<typeof useModalAlert>["alert"];
+
 // ─── EmotionModal Component ──────────────────────────────────────────────────
 
 interface EmotionModalProps {
@@ -29,13 +31,13 @@ interface EmotionModalProps {
   isDark: boolean;
   isDuplicate?: (name: string, originalName?: string) => boolean;
   onClose: () => void;
-  onDismiss?: () => void;
   onSave: (
     name: string,
     category: Emotion["category"],
     energy: EmotionEnergyBand,
-    originalName?: string
-  ) => void;
+    originalName: string | undefined,
+    modalAlert: ModalAlertFn
+  ) => void | Promise<void>;
 }
 
 interface RemoveEmotionDialogProps {
@@ -52,8 +54,10 @@ interface MoveEmotionDialogProps {
   currentCategory: Emotion["category"] | null;
   isDark: boolean;
   onCancel: () => void;
-  onDismiss?: () => void;
-  onSelectCategory: (category: Emotion["category"]) => void;
+  onSelectCategory: (
+    category: Emotion["category"],
+    modalAlert: ModalAlertFn
+  ) => void | Promise<void>;
 }
 
 function EmotionModal({
@@ -62,7 +66,6 @@ function EmotionModal({
   isDark,
   isDuplicate,
   onClose,
-  onDismiss,
   onSave,
 }: EmotionModalProps) {
   const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(visible);
@@ -129,7 +132,7 @@ function EmotionModal({
       alert("Duplicate", "This emotion already exists.");
       return;
     }
-    onSave(trimmed, category, energy, originalName);
+    return onSave(trimmed, category, energy, originalName, alert);
   };
 
   const cardBg = isDark ? "rgba(46,64,56,0.95)" : "#FFFFFF";
@@ -142,7 +145,6 @@ function EmotionModal({
       animationType="none"
       onRequestClose={alertBack ?? onClose}
       onShow={handleModalShow}
-      onDismiss={onDismiss}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -578,21 +580,27 @@ function MoveEmotionDialog({
   currentCategory,
   isDark,
   onCancel,
-  onDismiss,
   onSelectCategory,
 }: MoveEmotionDialogProps) {
+  const open = visible && Boolean(emotionName && currentCategory);
+  const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(open);
+
   return (
     <PrivateModal
-      visible={visible && Boolean(emotionName && currentCategory)}
+      visible={open}
       transparent
       animationType="none"
-      onRequestClose={onCancel}
-      onDismiss={onDismiss}
+      onRequestClose={alertBack ?? onCancel}
       accessibilityViewIsModal
     >
       {emotionName && currentCategory ? (
       <View style={styles.confirmOverlay}>
-        <Pressable style={styles.confirmBackdrop} onPress={onCancel}>
+        <Pressable
+          style={styles.confirmBackdrop}
+          onPress={onCancel}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
+        >
           <Animated.View
             entering={FadeIn.duration(160)}
             exiting={FadeOut.duration(140)}
@@ -603,6 +611,8 @@ function MoveEmotionDialog({
         <Animated.View
           entering={FadeInUp.duration(180)}
           exiting={FadeOut.duration(140)}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
           style={[
             styles.confirmCard,
             styles.moveCard,
@@ -665,7 +675,7 @@ function MoveEmotionDialog({
                   key={category}
                   onPress={() => {
                     haptics.tick();
-                    onSelectCategory(category);
+                    return onSelectCategory(category, alert);
                   }}
                   style={[
                     styles.moveOption,
@@ -742,6 +752,7 @@ function MoveEmotionDialog({
             </Text>
           </Pressable>
         </Animated.View>
+        {alertView}
       </View>
       ) : null}
     </PrivateModal>

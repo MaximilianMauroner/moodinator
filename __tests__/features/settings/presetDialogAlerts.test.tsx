@@ -183,9 +183,108 @@ describe("modal alerts on iOS", () => {
     );
   });
 
-  it("waits for EmotionModal onDismiss on iOS before prompting for historical updates", async () => {
+  it.each(["ios", "android"] as const)(
+    "asks Update Past Entries inside EmotionModal on %s and closes after the answer",
+    async (os) => {
+      mocks.platform.OS = os;
+      mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
+      mocks.applyRename.mockResolvedValue(undefined);
+
+      await act(async () => {
+        renderer = create(<EmotionsSettingsScreen />);
+      });
+
+      const customChip = renderer.root.find(
+        (node) => node.props?.label === "CustomJoy" && typeof node.props?.onEdit === "function"
+      );
+      await act(async () => {
+        customChip.props.onEdit();
+      });
+
+      const input = renderer.root.findByType("TextInput");
+      await act(async () => {
+        input.props.onChangeText("CustomJoyRenamed");
+      });
+      await act(async () => {
+        await input.props.onSubmitEditing();
+      });
+
+      expect(mocks.setEmotions).toHaveBeenCalledTimes(1);
+      expect(mocks.globalAlert).not.toHaveBeenCalled();
+      expect(mocks.modalAlert).toHaveBeenCalledWith(
+        "Update Past Entries?",
+        expect.stringContaining("2 past entries"),
+        expect.any(Array)
+      );
+      // Modal stays open while waiting for the user's answer.
+      expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(true);
+
+      const buttons = mocks.modalAlert.mock.calls[0][2] as { text: string; onPress?: () => Promise<void> | void }[];
+      await act(async () => {
+        await buttons.find((b) => b.text === "Update All")!.onPress?.();
+      });
+
+      expect(mocks.applyRename).toHaveBeenCalledWith("CustomJoy", "CustomJoyRenamed");
+      expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(false);
+    }
+  );
+
+  it.each(["ios", "android"] as const)(
+    "asks Update Past Entries inside MoveEmotionDialog on %s and closes after the answer",
+    async (os) => {
+      mocks.platform.OS = os;
+      mocks.previewCategory.mockResolvedValue({ affectedMoodEntryCount: 3 });
+      mocks.applyCategory.mockResolvedValue(undefined);
+
+      await act(async () => {
+        renderer = create(<EmotionsSettingsScreen />);
+      });
+
+      const customChip = renderer.root.find(
+        (node) => node.props?.label === "CustomJoy" && typeof node.props?.onLongPress === "function"
+      );
+      await act(async () => {
+        customChip.props.onLongPress();
+      });
+
+      // Press the "Negative" category option inside MoveEmotionDialog.
+      const moveDialog = renderer.root.findAllByType("Modal")[1];
+      expect(moveDialog.props.visible).toBe(true);
+      const negativeOption = moveDialog.findAllByType("Pressable").find((p) =>
+        p.findAllByType("Text").some((t) => t.props.children === "Negative")
+      );
+      expect(negativeOption).toBeTruthy();
+
+      await act(async () => {
+        await negativeOption!.props.onPress();
+      });
+
+      expect(mocks.setEmotions).toHaveBeenCalledTimes(1);
+      expect(mocks.globalAlert).not.toHaveBeenCalled();
+      expect(mocks.modalAlert).toHaveBeenCalledWith(
+        "Update Past Entries?",
+        expect.stringContaining("3 past entries"),
+        expect.any(Array)
+      );
+      expect(renderer.root.findAllByType("Modal")[1].props.visible).toBe(true);
+
+      const buttons = mocks.modalAlert.mock.calls[0][2] as { text: string; onPress?: () => Promise<void> | void }[];
+      await act(async () => {
+        await buttons.find((b) => b.text === "Future Only")!.onPress?.();
+      });
+
+      expect(mocks.applyCategory).not.toHaveBeenCalled();
+      expect(renderer.root.findAllByType("Modal")[1].props.visible).toBe(false);
+    }
+  );
+
+  it("asks on the screen if the sheet is closed while saving, and closing another sheet later shows no old question", async () => {
     mocks.platform.OS = "ios";
     mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
+    let resolveSave!: () => void;
+    mocks.setEmotions.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveSave = resolve; })
+    );
 
     await act(async () => {
       renderer = create(<EmotionsSettingsScreen />);
@@ -202,31 +301,54 @@ describe("modal alerts on iOS", () => {
     await act(async () => {
       input.props.onChangeText("CustomJoyRenamed");
     });
+
+    // Start saving without resolving setEmotions yet.
+    let savePromise!: Promise<void> | void;
     await act(async () => {
-      await input.props.onSubmitEditing();
+      savePromise = input.props.onSubmitEditing();
     });
 
-    // Modal is closing, but native onDismiss has not fired yet — alert must wait.
-    expect(mocks.globalAlert).not.toHaveBeenCalled();
-
-    const emotionModal = renderer.root.findAllByType("Modal")[0];
-    expect(emotionModal.props.visible).toBe(false);
-    expect(typeof emotionModal.props.onDismiss).toBe("function");
-
+    // User closes the sheet via backdrop/requestClose while saving.
     await act(async () => {
-      emotionModal.props.onDismiss();
+      renderer.root.findAllByType("Modal")[0].props.onRequestClose();
+    });
+    expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(false);
+
+    // Save finishes while screen is still mounted -> prompt appears on screen via global Alert.alert.
+    await act(async () => {
+      resolveSave();
+      await savePromise;
     });
 
+    expect(mocks.modalAlert).not.toHaveBeenCalled();
+    expect(mocks.globalAlert).toHaveBeenCalledTimes(1);
     expect(mocks.globalAlert).toHaveBeenCalledWith(
       "Update Past Entries?",
       expect.stringContaining("2 past entries"),
       expect.any(Array)
     );
+    expect(mocks.applyRename).not.toHaveBeenCalled();
+
+    // Opening and closing another sheet later must not trigger any stale question.
+    mocks.globalAlert.mockClear();
+    mocks.modalAlert.mockClear();
+    await act(async () => {
+      renderer.root.findByProps({ testID: "add-preset-btn" }).props.onPress();
+    });
+    await act(async () => {
+      renderer.root.findAllByType("Modal")[0].props.onRequestClose();
+    });
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+    expect(mocks.modalAlert).not.toHaveBeenCalled();
   });
 
-  it("shows the historical update prompt on Android without waiting for onDismiss", async () => {
-    mocks.platform.OS = "android";
+  it("asks nothing if the screen is left while saving, while keeping the rename saved", async () => {
+    mocks.platform.OS = "ios";
     mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
+    let resolveSave!: () => void;
+    mocks.setEmotions.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveSave = resolve; })
+    );
 
     await act(async () => {
       renderer = create(<EmotionsSettingsScreen />);
@@ -243,14 +365,26 @@ describe("modal alerts on iOS", () => {
     await act(async () => {
       input.props.onChangeText("CustomJoyRenamed");
     });
+
+    let savePromise!: Promise<void> | void;
     await act(async () => {
-      await input.props.onSubmitEditing();
+      savePromise = input.props.onSubmitEditing();
     });
 
-    expect(mocks.globalAlert).toHaveBeenCalledWith(
-      "Update Past Entries?",
-      expect.stringContaining("2 past entries"),
-      expect.any(Array)
-    );
+    // Leave the screen (unmount) while saving.
+    await act(async () => {
+      renderer.unmount();
+    });
+
+    // Save resolves after unmount -> no alert, no historical update.
+    await act(async () => {
+      resolveSave();
+      await savePromise;
+    });
+
+    expect(mocks.setEmotions).toHaveBeenCalledTimes(1);
+    expect(mocks.modalAlert).not.toHaveBeenCalled();
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+    expect(mocks.applyRename).not.toHaveBeenCalled();
   });
 });

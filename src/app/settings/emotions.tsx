@@ -1,5 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
-import { Platform } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import {
@@ -16,12 +15,14 @@ import { emotionService } from "@/services/emotionService";
 import { useColorScheme } from "@/hooks/useColorScheme";
 import { haptics } from "@/lib/haptics";
 import { Alert } from "@/components/ui/AppAlert";
+import { useNavigatorHidden } from "@/components/ui/PrivateModal";
 import { CATEGORIES } from "@/features/settings/emotions/emotionSettingsConfig";
 import { HeroStats, CategorySection } from "@/features/settings/emotions/EmotionSettingsParts";
 import {
   EmotionModal,
   MoveEmotionDialog,
   RemoveEmotionDialog,
+  type ModalAlertFn,
 } from "@/features/settings/emotions/EmotionSettingsDialogs";
 import {
   PresetHistorySyncCard,
@@ -32,31 +33,61 @@ import { PresetSettingsScreen } from "@/features/settings/presets/PresetSettings
 import { usePresetHistorySync } from "@/features/settings/presets/usePresetHistorySync";
 import { getThemedColor } from "@/constants/colors";
 
-async function promptHistoricalUpdate(options: {
+function promptHistoricalUpdate(options: {
   affectedMoodEntryCount: number;
   message: string;
   apply: () => Promise<void>;
   fallbackMessage: string;
+  isMounted: () => boolean;
+  isModalOpen: () => boolean;
+  modalAlert: ModalAlertFn;
+  closeModal: () => void;
 }) {
-  if (options.affectedMoodEntryCount === 0) return;
+  if (!options.isMounted()) return;
+  if (options.affectedMoodEntryCount === 0) {
+    if (options.isModalOpen()) options.closeModal();
+    return;
+  }
 
-  Alert.alert(
-    "Update Past Entries?",
-    options.message,
-    [
-      { text: "Future Only", style: "cancel" },
+  if (options.isModalOpen()) {
+    options.modalAlert("Update Past Entries?", options.message, [
+      { text: "Future Only", style: "cancel", onPress: options.closeModal },
       {
         text: "Update All",
         onPress: async () => {
           try {
             await options.apply();
+            if (options.isModalOpen()) options.closeModal();
           } catch {
-            Alert.alert("Error", options.fallbackMessage);
+            if (options.isModalOpen()) {
+              options.modalAlert("Error", options.fallbackMessage, [
+                { text: "OK", onPress: options.closeModal },
+              ]);
+            } else if (options.isMounted()) {
+              Alert.alert("Error", options.fallbackMessage);
+            }
           }
         },
       },
-    ]
-  );
+    ]);
+    return;
+  }
+
+  Alert.alert("Update Past Entries?", options.message, [
+    { text: "Future Only", style: "cancel" },
+    {
+      text: "Update All",
+      onPress: async () => {
+        try {
+          await options.apply();
+        } catch {
+          if (options.isMounted()) {
+            Alert.alert("Error", options.fallbackMessage);
+          }
+        }
+      },
+    },
+  ]);
 }
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
@@ -81,17 +112,19 @@ export default function EmotionsSettingsScreen() {
   const [emotionPendingRemoval, setEmotionPendingRemoval] = useState<string | null>(
     null
   );
-  const dismissResolversRef = useRef<(() => void)[]>([]);
-  const handleModalDismiss = useCallback(() => {
-    const resolvers = dismissResolversRef.current.splice(0);
-    resolvers.forEach((resolve) => resolve());
+  const navigatorHidden = useNavigatorHidden();
+  const navigatorHiddenRef = useRef(navigatorHidden);
+  navigatorHiddenRef.current = navigatorHidden;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
-  const waitForIosModalDismiss = useCallback(() => {
-    if (Platform.OS !== "ios") return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      dismissResolversRef.current.push(resolve);
-    });
-  }, []);
+  const emotionModalSessionRef = useRef(0);
+  const emotionModalVisibleRef = useRef(false);
+  const moveDialogSessionRef = useRef(0);
+  const moveDialogVisibleRef = useRef(false);
   const historySync = usePresetHistorySync("emotions");
 
   const presetModel = useMemo(
@@ -202,28 +235,46 @@ export default function EmotionsSettingsScreen() {
   const handleOpenMoveEmotion = useCallback(
     (name: string, category: Emotion["category"]) => {
       haptics.tap();
+      moveDialogSessionRef.current += 1;
+      moveDialogVisibleRef.current = true;
       setEmotionPendingMove({ name, category });
     },
     []
   );
 
   const handleCancelMoveEmotion = useCallback(() => {
+    moveDialogSessionRef.current += 1;
+    moveDialogVisibleRef.current = false;
     setEmotionPendingMove(null);
   }, []);
 
-  const handleUpdateCategory = useCallback(
-    async (
-      name: string,
-      category: Emotion["category"],
-      waitForDismiss: Promise<void> = Promise.resolve()
-    ) => {
-      const key = normalizePresetKey(name);
+  const handleConfirmMoveEmotion = useCallback(
+    async (category: Emotion["category"], modalAlert: ModalAlertFn) => {
+      if (!emotionPendingMove) return;
+
+      const targetName = emotionPendingMove.name;
+      const session = moveDialogSessionRef.current;
+      const isModalOpen = () =>
+        mountedRef.current &&
+        moveDialogVisibleRef.current &&
+        moveDialogSessionRef.current === session &&
+        !navigatorHiddenRef.current;
+      const closeMoveDialog = () => {
+        if (!mountedRef.current || moveDialogSessionRef.current !== session) return;
+        moveDialogSessionRef.current += 1;
+        moveDialogVisibleRef.current = false;
+        setEmotionPendingMove(null);
+      };
+
+      const key = normalizePresetKey(targetName);
       if (
         !emotions.some(
           (e) => normalizePresetKey(e.name) === key && e.category !== category
         )
-      )
+      ) {
+        closeMoveDialog();
         return;
+      }
 
       await setEmotions(
         emotions.map((e) =>
@@ -232,33 +283,26 @@ export default function EmotionsSettingsScreen() {
       );
 
       try {
-        const [preview] = await Promise.all([
-          emotionService.previewCategoryHistoricalUpdate(name, category),
-          waitForDismiss,
-        ]);
-        await promptHistoricalUpdate({
+        const preview = await emotionService.previewCategoryHistoricalUpdate(
+          targetName,
+          category
+        );
+        promptHistoricalUpdate({
           affectedMoodEntryCount: preview.affectedMoodEntryCount,
           message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
-          apply: () => emotionService.applyCategoryHistoricalUpdate(name, category),
+          apply: () =>
+            emotionService.applyCategoryHistoricalUpdate(targetName, category),
           fallbackMessage: "Category saved for future entries only.",
+          isMounted: () => mountedRef.current,
+          isModalOpen,
+          modalAlert,
+          closeModal: closeMoveDialog,
         });
       } catch {
-        /* skip */
+        if (isModalOpen()) closeMoveDialog();
       }
     },
-    [emotions, setEmotions]
-  );
-
-  const handleConfirmMoveEmotion = useCallback(
-    async (category: Emotion["category"]) => {
-      if (!emotionPendingMove) return;
-
-      const targetName = emotionPendingMove.name;
-      const dismissed = waitForIosModalDismiss();
-      setEmotionPendingMove(null);
-      await handleUpdateCategory(targetName, category, dismissed);
-    },
-    [emotionPendingMove, handleUpdateCategory, waitForIosModalDismiss]
+    [emotionPendingMove, emotions, setEmotions]
   );
 
   const handleSelectAll = useCallback(
@@ -284,6 +328,8 @@ export default function EmotionsSettingsScreen() {
   const handleOpenAddModal = useCallback(
     (category: Emotion["category"] = "positive") => {
       haptics.tap();
+      emotionModalSessionRef.current += 1;
+      emotionModalVisibleRef.current = true;
       setEditingEmotion({ name: "", category, energy: "neutral", isNew: true });
       setIsModalVisible(true);
     },
@@ -297,6 +343,8 @@ export default function EmotionsSettingsScreen() {
       energy: EmotionEnergyBand;
     }) => {
       haptics.tap();
+      emotionModalSessionRef.current += 1;
+      emotionModalVisibleRef.current = true;
       setEditingEmotion({ ...emotion, isNew: false });
       setIsModalVisible(true);
     },
@@ -308,10 +356,25 @@ export default function EmotionsSettingsScreen() {
       name: string,
       category: Emotion["category"],
       energy: EmotionEnergyBand,
-      originalName?: string
+      originalName: string | undefined,
+      modalAlert: ModalAlertFn
     ) => {
       const trimmed = name.trim();
       if (!trimmed) return;
+
+      const session = emotionModalSessionRef.current;
+      const isModalOpen = () =>
+        mountedRef.current &&
+        emotionModalVisibleRef.current &&
+        emotionModalSessionRef.current === session &&
+        !navigatorHiddenRef.current;
+      const closeEmotionModal = () => {
+        if (!mountedRef.current || emotionModalSessionRef.current !== session) return;
+        emotionModalSessionRef.current += 1;
+        emotionModalVisibleRef.current = false;
+        setIsModalVisible(false);
+        setEditingEmotion(null);
+      };
 
       const normalizedOld = originalName
         ? normalizePresetKey(originalName)
@@ -339,17 +402,14 @@ export default function EmotionsSettingsScreen() {
         );
 
         haptics.commit();
-        const dismissed = waitForIosModalDismiss();
-        setIsModalVisible(false);
-        setEditingEmotion(null);
 
         if (renamed) {
           try {
-            const [preview] = await Promise.all([
-              emotionService.previewRenameHistoricalUpdate(originalName, trimmed),
-              dismissed,
-            ]);
-            await promptHistoricalUpdate({
+            const preview = await emotionService.previewRenameHistoricalUpdate(
+              originalName,
+              trimmed
+            );
+            promptHistoricalUpdate({
               affectedMoodEntryCount: preview.affectedMoodEntryCount,
               message: `Apply this name change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
               apply: async () => {
@@ -365,26 +425,36 @@ export default function EmotionsSettingsScreen() {
                 }
               },
               fallbackMessage: "Emotion saved for future entries only.",
+              isMounted: () => mountedRef.current,
+              isModalOpen,
+              modalAlert,
+              closeModal: closeEmotionModal,
             });
           } catch {
-            /* skip */
+            if (isModalOpen()) closeEmotionModal();
           }
         } else if (recategorized) {
           try {
-            const [preview] = await Promise.all([
-              emotionService.previewCategoryHistoricalUpdate(trimmed, category),
-              dismissed,
-            ]);
-            await promptHistoricalUpdate({
+            const preview = await emotionService.previewCategoryHistoricalUpdate(
+              trimmed,
+              category
+            );
+            promptHistoricalUpdate({
               affectedMoodEntryCount: preview.affectedMoodEntryCount,
               message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
               apply: () =>
                 emotionService.applyCategoryHistoricalUpdate(trimmed, category),
               fallbackMessage: "Category saved for future entries only.",
+              isMounted: () => mountedRef.current,
+              isModalOpen,
+              modalAlert,
+              closeModal: closeEmotionModal,
             });
           } catch {
-            /* skip */
+            if (isModalOpen()) closeEmotionModal();
           }
+        } else {
+          if (isModalOpen()) closeEmotionModal();
         }
       } else {
         // Adding new emotion
@@ -392,14 +462,15 @@ export default function EmotionsSettingsScreen() {
         if (!result.ok) return;
         await setEmotions(result.values);
         haptics.commit();
-        setIsModalVisible(false);
-        setEditingEmotion(null);
+        if (isModalOpen()) closeEmotionModal();
       }
     },
-    [emotions, presetModel, setEmotions, waitForIosModalDismiss]
+    [emotions, presetModel, setEmotions]
   );
 
   const handleCloseModal = useCallback(() => {
+    emotionModalSessionRef.current += 1;
+    emotionModalVisibleRef.current = false;
     setIsModalVisible(false);
     setEditingEmotion(null);
   }, []);
@@ -424,7 +495,6 @@ export default function EmotionsSettingsScreen() {
             isDark={isDark}
             isDuplicate={presetModel.hasDuplicate}
             onClose={handleCloseModal}
-            onDismiss={handleModalDismiss}
             onSave={handleSaveEmotion}
           />
           <RemoveEmotionDialog
@@ -440,7 +510,6 @@ export default function EmotionsSettingsScreen() {
             currentCategory={emotionPendingMove?.category ?? null}
             isDark={isDark}
             onCancel={handleCancelMoveEmotion}
-            onDismiss={handleModalDismiss}
             onSelectCategory={handleConfirmMoveEmotion}
           />
         </>
