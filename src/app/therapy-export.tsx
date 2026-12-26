@@ -33,6 +33,7 @@ import {
   type MoodRangePreset,
 } from "@/services/moodService";
 import { buildTherapyExportCsv } from "@/services/therapyExportService";
+import { endOfLocalDay } from "@/lib/localDay";
 import { getThemedColor } from "@/constants/colors";
 
 type RangeOption = MoodRangePreset | "custom";
@@ -167,16 +168,15 @@ export default function TherapyExportScreen() {
     | null => {
     if (rangeOption === "custom") {
       const start = new Date(customStartDate);
-      const end = new Date(customEndDate);
       start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
-      if (end.getTime() < start.getTime()) {
+      const endDate = endOfLocalDay(customEndDate);
+      if (endDate < start.getTime()) {
         Alert.alert("Invalid range", "End date must be after start date.");
         return null;
       }
       return {
         startDate: start.getTime(),
-        endDate: end.getTime(),
+        endDate,
       };
     }
     return { preset: rangeOption };

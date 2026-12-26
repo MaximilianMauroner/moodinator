@@ -31,9 +31,13 @@ function wallClock(operator: ">=" | "<=", bound: number): number {
   const date = new Date(bound);
   // Where clocks change at midnight, a day can start at 01:00 here. An entry can
   // still be recorded at 00:30 that day, so the day counts from midnight.
-  const startsDay = operator === ">=" && new Date(bound).setHours(0, 0, 0, 0) === bound;
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(),
-    ...(startsDay ? [] : [date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()]));
+  // In the same way, a day can end at 22:59 here and still counts until midnight.
+  const isDayStart = (time: number) => new Date(time).setHours(0, 0, 0, 0) === time;
+  let time: [number, number, number, number] =
+    [date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()];
+  if (operator === ">=" && isDayStart(bound)) time = [0, 0, 0, 0];
+  if (operator === "<=" && isDayStart(bound + 1)) time = [23, 59, 59, 999];
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), ...time);
 }
 
 /**

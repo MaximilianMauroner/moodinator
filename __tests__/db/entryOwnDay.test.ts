@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportMoods } from "../../db/moods/importExport";
 import { getMoodsPaginated, getMoodsWithinRange } from "../../db/moods/repository";
-import { datePresetRange, endOfDay, startOfDay, type DatePresetId } from "../../src/features/history/filterModel";
+import { datePresetRange, startOfDay, type DatePresetId } from "../../src/features/history/filterModel";
+import { endOfLocalDay } from "../../src/lib/localDay";
 import { createMockDb } from "./mockClient";
 
 const db = createMockDb();
@@ -71,7 +72,7 @@ describe("where the clock changes at midnight", () => {
     db.__addMood({ note, timestamp: Date.parse(iso), utc_offset_minutes: offset });
   const on = async (month: number, date: number) => {
     const local = new Date(2026, month - 1, date);
-    const range = { startDate: startOfDay(local), endDate: endOfDay(local) };
+    const range = { startDate: startOfDay(local), endDate: endOfLocalDay(local) };
     const history = (await getMoodsPaginated({ limit: 20, offset: 0, filters: range })).data.map((entry) => entry.note);
     expect((await getMoodsWithinRange(range)).map((entry) => entry.note)).toEqual(history);
     return history;
@@ -93,6 +94,40 @@ describe("where the clock changes at midnight", () => {
     add("first on the 5th", "2026-04-05T04:00:00Z", 240);
     expect(await on(4, 4)).toEqual(["second 23:30", "first 23:30"]);
     expect(await on(4, 5)).toEqual(["first on the 5th"]);
+  });
+
+  it("counts the second run of the last hour for entries without an offset", async () => {
+    add("first 23:30", "2026-04-05T02:30:00Z", null);
+    add("second 23:30", "2026-04-05T03:30:00Z", null);
+    add("first on the 5th", "2026-04-05T04:00:00Z", null);
+    expect(await on(4, 4)).toEqual(["second 23:30", "first 23:30"]);
+    expect(await on(4, 5)).toEqual(["first on the 5th"]);
+  });
+
+  it("ends the day at midnight when its last hour is skipped", async () => {
+    // Nuuk goes from 22:59 on 28 March straight to 00:00 on the 29th.
+    process.env.TZ = "America/Nuuk";
+    add("23:30 on the 28th in Tokyo", "2026-03-28T14:30:00Z", -540);
+    add("00:30 on the 29th in Tokyo", "2026-03-28T15:30:00Z", -540);
+    add("22:30 here", "2026-03-29T00:30:00Z", 120);
+    add("no offset, 22:59 here", "2026-03-29T00:59:59.999Z", null);
+    add("no offset, 00:00 here", "2026-03-29T01:00:00Z", null);
+    expect(await on(3, 28)).toEqual(["no offset, 22:59 here", "22:30 here", "23:30 on the 28th in Tokyo"]);
+    expect(await on(3, 29)).toEqual(["no offset, 00:00 here", "00:30 on the 29th in Tokyo"]);
+  });
+
+  it("leaves an ordinary day in Vienna as it was", async () => {
+    process.env.TZ = "Europe/Vienna";
+    const local = new Date(2026, 5, 10);
+    expect([startOfDay(local), endOfLocalDay(local)])
+      .toEqual([Date.parse("2026-06-09T22:00:00Z"), Date.parse("2026-06-10T21:59:59.999Z")]);
+    for (const offset of [-120, null]) {
+      add("before", "2026-06-09T21:59:59.999Z", offset);
+      add("first", "2026-06-09T22:00:00Z", offset);
+      add("last", "2026-06-10T21:59:59.999Z", offset);
+      add("after", "2026-06-10T22:00:00Z", offset);
+    }
+    expect(await on(6, 10)).toEqual(["last", "last", "first", "first"]);
   });
 
   it("compares entries without an offset by their time, as before", async () => {

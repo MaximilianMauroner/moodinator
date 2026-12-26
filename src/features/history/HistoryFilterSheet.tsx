@@ -16,6 +16,7 @@ import { typography } from "@/constants/typography";
 import { useColorScheme } from "@/hooks/useColorScheme";
 import { useEntrySettings } from "@/hooks/useEntrySettings";
 import { haptics } from "@/lib/haptics";
+import { endOfLocalDay } from "@/lib/localDay";
 import { moodService, type MoodHistoryFilters } from "@/services/moodService";
 import { useMoodsStore } from "@/shared/state/moodsStore";
 import {
@@ -24,7 +25,6 @@ import {
   datePresetRange,
   defaultCustomRange,
   describeFilters,
-  endOfDay,
   matchDatePreset,
   mergeFilterChoices,
   moodRangeSummary,
@@ -140,7 +140,7 @@ export function HistoryFilterSheet() {
     if (contexts.length) next.contexts = contexts;
     const range: DateRangeFilter =
       datePreset === "custom"
-        ? { startDate: startOfDay(customStart), endDate: endOfDay(customEnd) }
+        ? { startDate: startOfDay(customStart), endDate: endOfLocalDay(customEnd) }
         : datePresetRange(datePreset, new Date());
     if (range.startDate !== undefined) next.startDate = range.startDate;
     if (range.endDate !== undefined) next.endDate = range.endDate;
