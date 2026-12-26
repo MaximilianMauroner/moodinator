@@ -13,14 +13,14 @@ const mocks = vi.hoisted(() => {
     isLocked: false,
     lock: () => {},
   };
-  return { previous: vi.fn(), registered: vi.fn(), choice: vi.fn(), save: vi.fn(), register: vi.fn(), protect: vi.fn(), lockState, appStateListener: null as ((state: string) => void) | null };
+  return { count: vi.fn(), onboarded: true, platform: "ios", previous: vi.fn(), registered: vi.fn(), choice: vi.fn(), save: vi.fn(), register: vi.fn(), protect: vi.fn(), lockState, appStateListener: null as ((state: string) => void) | null };
 });
 
 vi.mock("react-native", () => ({
   Modal: "Modal", View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView",
   ActivityIndicator: "ActivityIndicator",
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  Platform: { OS: "ios", select: (values: Record<string, unknown>) => values.ios ?? values.default },
+  Platform: { get OS() { return mocks.platform; }, select: (values: Record<string, unknown>) => values.ios ?? values.default },
   useWindowDimensions: () => ({ width: 393, height: 851, fontScale: 1 }),
   AccessibilityInfo: { setAccessibilityFocus: vi.fn() },
   findNodeHandle: () => 42,
@@ -41,6 +41,7 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: "GestureHandlerRootView" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
+vi.mock("@db/db", () => ({ getMoodCount: mocks.count }));
 vi.mock("@db/backup", () => ({ keepExistingBackupsOutOfICloud: mocks.protect,
   getAutomaticBackupChoice: mocks.choice, setAutomaticBackupsAllowed: mocks.save,
   hasPreviousBackup: mocks.previous }));
@@ -48,7 +49,7 @@ vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: mocks.reg
 vi.mock("@/features/appLock", () => ({ LockScreen: "LockScreen", useAppLockStore: () => mocks.lockState }));
 vi.mock("@/features/onboarding", () => ({
   OnboardingScreen: "OnboardingScreen",
-  useOnboardingStore: () => ({ hydrated: true, hydrate: () => {}, hasCompletedOnboarding: true }),
+  useOnboardingStore: () => ({ hydrated: true, hydrate: () => {}, hasCompletedOnboarding: mocks.onboarded }),
 }));
 vi.mock("@/components/ui/AppToaster", () => ({ AppToaster: "AppToaster" }));
 vi.mock("@/shared/state/settingsStore", () => ({ useSettingsStore: () => ({ hydrated: true, hydrate: () => {} }) }));
@@ -74,6 +75,10 @@ beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  mocks.count.mockResolvedValue(0);
+  mocks.onboarded = true;
+  mocks.platform = "ios";
+  mocks.save.mockReset().mockImplementation(async (allowed: boolean) => { mocks.choice.mockResolvedValue(allowed); });
   mocks.previous.mockResolvedValue(false);
   mocks.registered.mockResolvedValue(true);
   mocks.choice.mockResolvedValue(false);
@@ -138,11 +143,98 @@ describe("root layout app alert behind App Lock", () => {
   });
 });
 
-describe("launch after an update", () => {
+describe("backup prompts on launch", () => {
   async function relaunch() {
     await act(async () => renderer.unmount());
     await act(async () => { renderer = create(<Layout />); });
   }
+
+  const invitation = "Turn on automatic backups?";
+  function newUser(count: number) {
+    mocks.choice.mockResolvedValue(null);
+    mocks.registered.mockResolvedValue(false);
+    mocks.count.mockResolvedValue(count);
+  }
+
+  it.each([["Turn On", true], ["Keep Off", false]] as const)("asks once after three entries and remembers %s", async (label, allowed) => {
+    newUser(2);
+    await relaunch();
+    expect(alertTitles()).not.toContain(invitation);
+    mocks.count.mockResolvedValue(3);
+    await relaunch();
+    expect(alertTitles()).toEqual([invitation]);
+    expect(mocks.register).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: label }).props.onPress());
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(allowed);
+    expect(mocks.register).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    await relaunch();
+    expect(alertTitles()).not.toContain(invitation);
+  });
+
+  it("skips the entire onboarding launch even if three entries are already present", async () => {
+    newUser(3);
+    mocks.onboarded = false;
+    await relaunch();
+    mocks.onboarded = true;
+    await rerender();
+    expect(alertTitles()).not.toContain(invitation);
+    await relaunch();
+    expect(alertTitles()).toEqual([invitation]);
+  });
+
+  it("waits behind an existing dialog", async () => {
+    newUser(4);
+    mocks.protect.mockRejectedValueOnce(new Error("unavailable"));
+    await relaunch();
+    expect(alertTitles()).toEqual(["Backup protection unavailable"]);
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Later" }).props.onPress());
+    expect(alertTitles()).toEqual([invitation]);
+  });
+
+  it.each([true, false])("respects an existing Settings choice of %s", async (choice) => {
+    newUser(5);
+    mocks.choice.mockResolvedValue(choice);
+    await relaunch();
+    expect(alertTitles()).not.toContain(invitation);
+    expect(mocks.count).not.toHaveBeenCalled();
+  });
+
+  it.each(["registration", "storage"])("stays off after Turn On fails during %s", async (failure) => {
+    newUser(3);
+    const failingStep = failure === "registration" ? mocks.register : mocks.save;
+    failingStep.mockRejectedValueOnce(new Error("unavailable"));
+    await relaunch();
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Turn On" }).props.onPress());
+    expect(mocks.save).toHaveBeenLastCalledWith(false);
+    expect(alertTitles()).toEqual(["Automatic backups are paused"]);
+    await relaunch();
+    expect(alertTitles()).toEqual([]);
+  });
+
+  it("waits for unlock and respects a Settings change before the count returns", async () => {
+    newUser(3);
+    mocks.lockState.isLocked = true;
+    await relaunch();
+    expect(mocks.count).not.toHaveBeenCalled();
+    mocks.count.mockImplementationOnce(async () => {
+      mocks.choice.mockResolvedValue(false);
+      return 3;
+    });
+    mocks.lockState.isLocked = false;
+    await rerender();
+    expect(mocks.count).toHaveBeenCalledOnce();
+    expect(alertTitles()).toEqual([]);
+  });
+
+  it("leaves Android on its existing folder-based schedule", async () => {
+    newUser(5);
+    mocks.platform = "android";
+    await relaunch();
+    expect(alertTitles()).not.toContain(invitation);
+    expect(mocks.register).toHaveBeenCalledOnce();
+    expect(mocks.count).not.toHaveBeenCalled();
+  });
 
   it.each([["Turn On", true], ["Keep Off", false]] as const)("asks about a paused schedule and saves %s", async (label, allowed) => {
     mocks.choice.mockResolvedValue(null);

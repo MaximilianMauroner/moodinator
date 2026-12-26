@@ -79,7 +79,8 @@ export default function DataSettingsScreen() {
       setAutomaticBackups(allowed);
     } catch {
       setAutomaticBackups(automaticBackups);
-      Alert.alert("Not Saved", "Could not apply the automatic backup setting. Check background task availability and try again.");
+      Alert.alert(allowed ? "Automatic backups are paused" : "Not Saved",
+        "Could not apply the automatic backup setting. Check device storage and background access, then try again.");
     } finally {
       updatingBackups.current = false;
     }

@@ -180,7 +180,13 @@ export async function getAutomaticBackupsAllowed(): Promise<boolean> {
 }
 
 export async function setAutomaticBackupsAllowed(allowed: boolean): Promise<void> {
-  await AsyncStorage.setItem(AUTOMATIC_BACKUPS_KEY, String(allowed));
+  await withBackupAccess(async () => {
+    if (allowed && Platform.OS === "ios") {
+      await ensureBackupDirectory(DEFAULT_BACKUP_DIR);
+      await FileSystem.readDirectoryAsync(DEFAULT_BACKUP_DIR);
+    }
+    await AsyncStorage.setItem(AUTOMATIC_BACKUPS_KEY, String(allowed));
+  });
 }
 
 /** Gets the selected destination, or the private default when none is selected. */
