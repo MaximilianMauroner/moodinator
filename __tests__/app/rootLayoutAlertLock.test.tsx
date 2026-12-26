@@ -41,6 +41,7 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: "GestureHandlerRootView" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
+vi.mock("@db/backup", () => ({ keepExistingBackupsOutOfICloud: vi.fn() }));
 vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
 vi.mock("@/features/appLock", () => ({ LockScreen: "LockScreen", useAppLockStore: () => mocks.lockState }));
 vi.mock("@/features/onboarding", () => ({

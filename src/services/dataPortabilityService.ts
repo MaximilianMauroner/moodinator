@@ -1,7 +1,9 @@
 import {
   createBackup,
+  getAutomaticBackupsAllowed,
   getBackupFolder,
   getBackupInfo,
+  setAutomaticBackupsAllowed,
   setBackupFolder,
   type BackupResult,
 } from "@db/backup";
@@ -227,6 +229,14 @@ export const dataPortabilityService = {
       count: info.count,
       latestBackup: info.latestBackup,
     };
+  },
+
+  async getAutomaticBackupsAllowed(): Promise<boolean> {
+    return getAutomaticBackupsAllowed();
+  },
+
+  async setAutomaticBackupsAllowed(allowed: boolean): Promise<void> {
+    await setAutomaticBackupsAllowed(allowed);
   },
 
   async getBackupFolder(): Promise<string | null> {

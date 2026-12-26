@@ -2,7 +2,7 @@ import * as BackgroundTask from "expo-background-task";
 import Constants from "expo-constants";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
-import { checkBackupDue, createBackup } from "./backup";
+import { checkBackupDue, createBackup, getAutomaticBackupsAllowed } from "./backup";
 
 export const BACKGROUND_BACKUP_TASK = "MOODINATOR_WEEKLY_BACKUP";
 
@@ -13,6 +13,11 @@ export const BACKGROUND_BACKUP_TASK = "MOODINATOR_WEEKLY_BACKUP";
 export async function runBackgroundBackupTask(): Promise<BackgroundTask.BackgroundTaskResult> {
   try {
     console.log("[BackgroundBackup] Task started");
+
+    if (!(await getAutomaticBackupsAllowed())) {
+      console.log("[BackgroundBackup] Automatic backups are off");
+      return BackgroundTask.BackgroundTaskResult.Success;
+    }
 
     const due = await checkBackupDue();
     if (due.kind === "not-due") {

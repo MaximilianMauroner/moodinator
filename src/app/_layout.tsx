@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { keepExistingBackupsOutOfICloud } from "@db/backup";
 import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import { LockScreen, useAppLockStore } from "@/features/appLock";
 import { OnboardingScreen, useOnboardingStore } from "@/features/onboarding";
@@ -166,6 +167,7 @@ export default function Layout() {
   }, [lock]);
 
   useEffect(() => {
+    void keepExistingBackupsOutOfICloud();
     registerBackgroundBackupTask();
   }, []);
 

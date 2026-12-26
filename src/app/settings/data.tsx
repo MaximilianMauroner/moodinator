@@ -8,6 +8,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { SettingsPageHeader } from "@/features/settings/components/SettingsPageHeader";
 import { SettingsSection } from "@/features/settings/components/SettingsSection";
 import { SettingRow } from "@/features/settings/components/SettingRow";
+import { ToggleRow } from "@/features/settings/components/ToggleRow";
 import { ExportModal } from "@/features/settings/components/ExportModal";
 import { formatBackupDate, formatBackupFolderPath } from "@/features/settings/utils/backupFormat";
 import { confirmDeleteLocalMoodData } from "@/features/settings/utils/deleteLocalDataConfirmation";
@@ -27,6 +28,7 @@ export default function DataSettingsScreen() {
   } | null>(null);
   const [backupFolderUri, setBackupFolderUri] = useState<string | null>(null);
   const [backupError, setBackupError] = useState(false);
+  const [automaticBackups, setAutomaticBackups] = useState(false);
 
   /** Returns false when the backup status could not be read. */
   const loadBackupInfo = useCallback(async () => {
@@ -48,6 +50,24 @@ export default function DataSettingsScreen() {
   useEffect(() => {
     loadBackupInfo();
   }, [loadBackupInfo]);
+
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    dataPortabilityService.getAutomaticBackupsAllowed().then(setAutomaticBackups, (error: unknown) => {
+      console.error("Error loading the automatic backup setting:", error);
+    });
+  }, []);
+
+  const handleAutomaticBackupsChange = useCallback(async (allowed: boolean) => {
+    setAutomaticBackups(allowed);
+    try {
+      await dataPortabilityService.setAutomaticBackupsAllowed(allowed);
+    } catch (error) {
+      setAutomaticBackups(!allowed);
+      Alert.alert("Not Saved", "The automatic backup setting could not be saved. Try again.");
+      console.error(error);
+    }
+  }, []);
 
   const handleRunBackupNow = useCallback(async () => {
     try {
@@ -253,7 +273,11 @@ export default function DataSettingsScreen() {
 
         <SettingsSection
           title="Periodic Backups"
-          footer="Backups are files saved on this device or in the folder you choose. The system may use network availability only to schedule background work; Moodinator does not upload your data."
+          footer={
+            Platform.OS === "ios"
+              ? "Backups are not encrypted. They stay in the app on this device and are left out of iCloud backups, so they are lost if you delete the app or lose the device. iOS decides when automatic backups run."
+              : "Backups are files saved on this device or in the folder you choose. The system may use network availability only to schedule background work; Moodinator does not upload your data."
+          }
         >
           {Platform.OS === "android" && (
             <SettingRow
@@ -265,6 +289,15 @@ export default function DataSettingsScreen() {
               }
               icon="folder-outline"
               onPress={handleSelectBackupFolder}
+            />
+          )}
+          {Platform.OS === "ios" && (
+            <ToggleRow
+              title="Automatic Backups"
+              description="Save a copy of your entries about once a week"
+              icon="time-outline"
+              value={automaticBackups}
+              onChange={handleAutomaticBackupsChange}
             />
           )}
           <SettingRow

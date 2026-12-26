@@ -1,4 +1,5 @@
 import * as FileSystem from "expo-file-system/legacy";
+import { requireNativeModule } from "expo";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { exportMoods } from "./db";
@@ -19,6 +20,7 @@ export type BackupResult<T> =
 
 const LAST_BACKUP_KEY = "lastBackupTimestamp";
 const BACKUP_FOLDER_KEY = "backupFolderUri"; // User-selected backup folder URI
+const AUTOMATIC_BACKUPS_KEY = "automaticBackupsEnabled"; // iOS only
 
 // Default backup directory (fallback if user hasn't selected one).
 // Use documentDirectory so automatic backups are durable and survive OS cache eviction.
@@ -84,6 +86,35 @@ async function migrateLegacyIosCacheBackupsIfNeeded(targetDir: string): Promise<
   }
 }
 
+/** Marks the private backup folder, and so every file in it, as left out of iCloud and computer backups. */
+async function excludeDefaultBackupsFromICloud(): Promise<void> {
+  if (Platform.OS !== "ios") return;
+  await requireNativeModule<{ excludeFromBackup(uri: string): Promise<void> }>("BackupExclusion")
+    .excludeFromBackup(DEFAULT_BACKUP_DIR);
+}
+
+/** Covers copies that an earlier version saved. Call this when the app starts. */
+export async function keepExistingBackupsOutOfICloud(): Promise<void> {
+  if (Platform.OS !== "ios") return;
+  try {
+    if ((await FileSystem.getInfoAsync(DEFAULT_BACKUP_DIR)).exists) {
+      await excludeDefaultBackupsFromICloud();
+    }
+  } catch (error) {
+    console.error("Could not keep existing backups out of iCloud:", error);
+  }
+}
+
+/** On Android, selecting a folder is what allows automatic backups. iOS has a switch that starts off. */
+export async function getAutomaticBackupsAllowed(): Promise<boolean> {
+  if (Platform.OS !== "ios") return true;
+  return (await AsyncStorage.getItem(AUTOMATIC_BACKUPS_KEY)) === "true";
+}
+
+export async function setAutomaticBackupsAllowed(allowed: boolean): Promise<void> {
+  await AsyncStorage.setItem(AUTOMATIC_BACKUPS_KEY, String(allowed));
+}
+
 /** Gets the selected destination, or the private default when none is selected. */
 function getBackupDirectory(folderUri: string | null): string {
   if (!folderUri) {
@@ -124,6 +155,10 @@ async function ensureBackupDirectory(backupDir: string): Promise<void> {
   const dirInfo = await FileSystem.getInfoAsync(backupDir);
   if (!dirInfo.exists) {
     await FileSystem.makeDirectoryAsync(backupDir, { intermediates: true });
+  }
+  if (backupDir === DEFAULT_BACKUP_DIR) {
+    // A failure stops the backup, so no new copy can end up in iCloud.
+    await excludeDefaultBackupsFromICloud();
   }
   await migrateLegacyIosCacheBackupsIfNeeded(backupDir);
 }

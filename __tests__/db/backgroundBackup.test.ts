@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const {
   createBackupMock,
   checkBackupDueMock,
+  getAutomaticBackupsAllowedMock,
   cleanupOldBackupsMock,
   isTaskRegisteredAsyncMock,
   registerTaskAsyncMock,
@@ -10,6 +11,7 @@ const {
 } = vi.hoisted(() => ({
   createBackupMock: vi.fn(),
   checkBackupDueMock: vi.fn(),
+  getAutomaticBackupsAllowedMock: vi.fn(),
   cleanupOldBackupsMock: vi.fn(),
   isTaskRegisteredAsyncMock: vi.fn(),
   registerTaskAsyncMock: vi.fn(),
@@ -48,6 +50,7 @@ vi.mock("expo-constants", () => ({
 vi.mock("../../db/backup", () => ({
   createBackup: createBackupMock,
   checkBackupDue: checkBackupDueMock,
+  getAutomaticBackupsAllowed: getAutomaticBackupsAllowedMock,
   cleanupOldBackups: cleanupOldBackupsMock,
 }));
 
@@ -65,9 +68,26 @@ describe("runBackgroundBackupTask", () => {
   beforeEach(() => {
     createBackupMock.mockReset();
     checkBackupDueMock.mockReset();
+    getAutomaticBackupsAllowedMock.mockReset().mockResolvedValue(true);
     cleanupOldBackupsMock.mockReset();
     isTaskRegisteredAsyncMock.mockReset();
     registerTaskAsyncMock.mockReset();
+  });
+
+  test("makes no backup while automatic backups are off", async () => {
+    getAutomaticBackupsAllowedMock.mockResolvedValue(false);
+    checkBackupDueMock.mockResolvedValue({ kind: "due" });
+
+    expect(await runBackgroundBackupTask()).toBe(1);
+    expect(createBackupMock).not.toHaveBeenCalled();
+  });
+
+  test("makes no backup when the setting cannot be read", async () => {
+    getAutomaticBackupsAllowedMock.mockRejectedValue(new Error("AsyncStorage unavailable"));
+    checkBackupDueMock.mockResolvedValue({ kind: "due" });
+
+    expect(await runBackgroundBackupTask()).toBe(2);
+    expect(createBackupMock).not.toHaveBeenCalled();
   });
 
   test("returns Success and skips backup when no backup is due (throttled)", async () => {

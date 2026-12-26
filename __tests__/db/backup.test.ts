@@ -16,9 +16,16 @@ const mocks = vi.hoisted(() => ({
   deleteFile: vi.fn(),
   deleteSafFile: vi.fn(),
   exportMoods: vi.fn(),
+  excludeFromBackup: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({ Platform: mocks.platform }));
+vi.mock("expo", () => ({
+  requireNativeModule: (name: string) => {
+    if (name !== "BackupExclusion" || mocks.platform.OS !== "ios") throw new Error(`No native module ${name}`);
+    return { excludeFromBackup: mocks.excludeFromBackup };
+  },
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: mocks.getItem, setItem: mocks.setItem },
 }));
@@ -39,7 +46,16 @@ vi.mock("expo-file-system/legacy", () => ({
   },
 }));
 
-import { checkBackupDue, cleanupOldBackups, createBackup, getBackupFolder, getBackupInfo } from "../../db/backup";
+import {
+  checkBackupDue,
+  cleanupOldBackups,
+  createBackup,
+  getAutomaticBackupsAllowed,
+  getBackupFolder,
+  getBackupInfo,
+  keepExistingBackupsOutOfICloud,
+  setAutomaticBackupsAllowed,
+} from "../../db/backup";
 
 const SELECTED_FOLDER = "content://provider/tree/primary%3ABackups";
 const PRIVATE_FOLDER = "file:///documents/MoodinatorBackups/";
@@ -310,6 +326,73 @@ describe("backup destination and failure recovery", () => {
     expect(JSON.stringify(result)).not.toContain(nativeFailure.message);
     expect(mocks.settings.has("lastBackupTimestamp")).toBe(false);
     expect(await createBackup()).toMatchObject({ success: true });
+  });
+});
+
+describe("iPhone backups stay out of iCloud", () => {
+  beforeEach(() => {
+    mocks.platform.OS = "ios";
+    mocks.settings.delete("backupFolderUri");
+  });
+
+  it("marks the folder before the first copy is written", async () => {
+    expect(await createBackup()).toMatchObject({ success: true });
+
+    expect(mocks.excludeFromBackup).toHaveBeenCalledExactlyOnceWith(PRIVATE_FOLDER);
+    expect(mocks.makeDirectory.mock.invocationCallOrder[0]).toBeLessThan(mocks.excludeFromBackup.mock.invocationCallOrder[0]);
+    expect(mocks.excludeFromBackup.mock.invocationCallOrder[0]).toBeLessThan(mocks.writeFile.mock.invocationCallOrder[0]);
+  });
+
+  it("writes no copy when the folder cannot be marked", async () => {
+    mocks.excludeFromBackup.mockRejectedValue(nativeFailure);
+
+    expect(await createBackup()).toMatchObject({ success: false });
+    expect(mocks.writeFile).not.toHaveBeenCalled();
+    expect(mocks.settings.has("lastBackupTimestamp")).toBe(false);
+  });
+
+  it("marks copies from an earlier version when the app starts and keeps them", async () => {
+    mocks.directories.add(PRIVATE_FOLDER);
+    mocks.files.set(`${PRIVATE_FOLDER}moodinator-backup-2026-10-01.json`, JSON_DATA);
+
+    await keepExistingBackupsOutOfICloud();
+
+    expect(mocks.excludeFromBackup).toHaveBeenCalledExactlyOnceWith(PRIVATE_FOLDER);
+    expect(mocks.files.size).toBe(1);
+  });
+
+  it("does nothing at app start without a backup folder, or on Android", async () => {
+    await keepExistingBackupsOutOfICloud();
+    mocks.platform.OS = "android";
+    mocks.directories.add(PRIVATE_FOLDER);
+    await keepExistingBackupsOutOfICloud();
+
+    expect(mocks.excludeFromBackup).not.toHaveBeenCalled();
+    expect(mocks.makeDirectory).not.toHaveBeenCalled();
+  });
+
+  it("does not stop the app start when marking fails", async () => {
+    mocks.directories.add(PRIVATE_FOLDER);
+    mocks.excludeFromBackup.mockRejectedValue(nativeFailure);
+
+    await expect(keepExistingBackupsOutOfICloud()).resolves.toBeUndefined();
+  });
+});
+
+describe("permission for automatic backups", () => {
+  it("is off on an iPhone until it is turned on, also after earlier automatic copies", async () => {
+    mocks.platform.OS = "ios";
+    mocks.settings.set("lastBackupTimestamp", "1");
+
+    expect(await getAutomaticBackupsAllowed()).toBe(false);
+    await setAutomaticBackupsAllowed(true);
+    expect(await getAutomaticBackupsAllowed()).toBe(true);
+    await setAutomaticBackupsAllowed(false);
+    expect(await getAutomaticBackupsAllowed()).toBe(false);
+  });
+
+  it("still depends only on the folder on Android", async () => {
+    expect(await getAutomaticBackupsAllowed()).toBe(true);
   });
 });
 
