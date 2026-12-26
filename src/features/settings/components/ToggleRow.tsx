@@ -1,7 +1,7 @@
 import React, { memo, useCallback } from "react";
 import { Switch, Platform } from "react-native";
 import { useColorScheme } from "nativewind";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SettingRow } from "./SettingRow";
 import { SETTINGS_ACCESSIBILITY } from "@/constants/accessibility";
 import { haptics } from "@/lib/haptics";

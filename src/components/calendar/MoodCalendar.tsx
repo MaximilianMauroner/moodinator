@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { View, Text, ActivityIndicator, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { GestureDetector, Gesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,

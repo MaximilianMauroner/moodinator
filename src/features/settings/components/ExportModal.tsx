@@ -11,7 +11,7 @@ import {
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { PrivateModal } from "@/components/ui/PrivateModal";
 import { PrivateDateTimePicker } from "@/components/ui/PrivateDateTimePicker";
 import { useModalAlert } from "@/components/ui/AppAlert";

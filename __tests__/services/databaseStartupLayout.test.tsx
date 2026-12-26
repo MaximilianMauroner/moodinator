@@ -22,7 +22,7 @@ vi.mock("expo-router", () => ({
 }));
 vi.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
 vi.mock("expo-constants", () => ({ default: {} }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Icon" }));
 vi.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: "GestureRoot" }));
 vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
 vi.mock("@/features/appLock", () => ({
