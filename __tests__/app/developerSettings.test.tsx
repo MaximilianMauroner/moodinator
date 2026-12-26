@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ View: "View", Text: "Text", ScrollView: "ScrollView" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 vi.mock("expo-router", () => ({ Redirect: "Redirect" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/features/settings/components/SettingsPageHeader", () => ({ SettingsPageHeader: "SettingsPageHeader" }));
 vi.mock("@/features/settings/components/SettingsSection", () => ({ SettingsSection: "SettingsSection" }));
 vi.mock("@/features/settings/components/SettingRow", () => ({ SettingRow: "SettingRow" }));

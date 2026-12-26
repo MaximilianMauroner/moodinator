@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Alert } from "@/components/ui/AppAlert";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useColorScheme } from "nativewind";
 import { PrivateDateTimePicker } from "@/components/ui/PrivateDateTimePicker";
 import * as FileSystem from "expo-file-system/legacy";
