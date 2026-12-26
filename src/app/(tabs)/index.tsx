@@ -353,6 +353,8 @@ function HomeScreenContent() {
         initialMood={modals.editingInitialValues?.mood ?? modals.pendingMood}
         emotionOptions={entrySettings.emotionOptions}
         contextOptions={entrySettings.contextOptions}
+        contextWithOptions={entrySettings.contextWithOptions}
+        contextDoingOptions={entrySettings.contextDoingOptions}
         fieldConfig={entrySettings.detailedFieldConfig}
         initialValues={modals.editingInitialValues}
         currentEntryId={modals.editingEntry?.id}

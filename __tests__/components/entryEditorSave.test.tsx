@@ -353,3 +353,50 @@ describe("leaving while an entry is saving", () => {
     expect(mocks.appAlert).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("where, with whom and doing what", () => {
+  const entry = { ...A, contextTags: ["OldPlace"], contextWith: ["Alex"], contextDoing: ["Working", "Reading"] };
+  const edit = (initialValues: Partial<MoodEntryFormValues>) => (
+    <EditMoodEntryModal visible initialMood={5} initialValues={initialValues} emotionOptions={[]} contextOptions={["Home"]}
+      contextWithOptions={["Family"]} contextDoingOptions={["Reading"]} fieldConfig={FIELDS} onClose={onClose} onSubmit={onSubmit} />
+  );
+  const save = async () => {
+    await toLastStep();
+    await press("Save entry");
+    return onSubmit.mock.calls[0]![0];
+  };
+
+  it("removes answers from a saved entry, also ones settings no longer offer", async () => {
+    await show(edit(entry));
+    for (const label of ["OldPlace", "Alex", "Working", "Reading"]) await press(`Context: ${label}, selected`);
+    // A chip stays after it is turned off, so a slip can be undone.
+    expect(byLabel("Context: Alex, not selected")).toBeDefined();
+    expect(await save()).toMatchObject({ contextTags: [], contextWith: [], contextDoing: [] });
+  });
+
+  it("adds answers and leaves the others as they were", async () => {
+    await show(edit(entry));
+    await press("Context: Family, not selected");
+    expect(await save()).toMatchObject({
+      contextTags: ["OldPlace"], contextWith: ["Alex", "Family"], contextDoing: ["Working", "Reading"],
+    });
+  });
+
+  it("shows no empty section when a form offers and holds no answers", async () => {
+    await show(editor(A));
+    expect(hosts((props) => props.children === "With" || props.children === "Doing")).toHaveLength(0);
+  });
+
+  it("keeps the chips as they were when one is still activated during a save", async () => {
+    const write = deferred<void>();
+    onSubmit.mockReturnValueOnce(write.promise);
+    await show(edit(entry));
+    await toLastStep();
+    await press("Save entry");
+    await press("Context: Alex, selected");
+    await press("Context: Family, not selected");
+    await act(async () => write.reject(new Error("disk full")));
+    await press("Save entry");
+    expect(onSubmit.mock.calls[1]![0]).toEqual(onSubmit.mock.calls[0]![0]);
+  });
+});

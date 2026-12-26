@@ -77,6 +77,9 @@ type BaseMoodEntryModalProps = {
     initialMood: number;
     emotionOptions: Emotion[];
     contextOptions: string[];
+    /** Options for With and Doing. Answers already on the entry show without them. */
+    contextWithOptions?: string[];
+    contextDoingOptions?: string[];
     fieldConfig: MoodEntryFieldConfig;
     onClose: () => void;
     onSubmit: (values: MoodEntryFormValues) => Promise<void> | void;
@@ -105,6 +108,8 @@ const STEP_TITLES: Record<MoodEntryStepId, string> = {
     emotions: "Emotions",
     details: "Any more context?",
 };
+
+const NO_OPTIONS: string[] = [];
 
 function getDefaultEmotionCategory(mood: number): Emotion["category"] {
     if (mood <= 4) return "positive";
@@ -139,6 +144,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     initialMood,
     emotionOptions,
     contextOptions,
+    contextWithOptions = NO_OPTIONS,
+    contextDoingOptions = NO_OPTIONS,
     fieldConfig,
     onClose,
     onSubmit,
@@ -549,15 +556,6 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         [note, scrollNotesIntoView]
     );
 
-    const toggleContext = useCallback((value: string) => {
-        haptics.tick();
-        setContextTags((prev) =>
-            prev.includes(value)
-                ? prev.filter((item) => item !== value)
-                : [...prev, value]
-        );
-    }, []);
-
     const handleCreateEmotion = useCallback(async () => {
         const trimmed = newEmotionName.trim();
         if (!trimmed || isAddingEmotion) return false;
@@ -804,47 +802,46 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         };
     };
 
-    const renderContextSection = (options?: { compact?: boolean }) => {
-        if (!fieldConfig.context) return null;
+    const renderContextChips = (
+        label: string,
+        options: string[],
+        chosen: string[],
+        saved: string[] | undefined,
+        setChosen: React.Dispatch<React.SetStateAction<string[]>>,
+        action?: React.ReactNode,
+    ) => {
+        // Answers on the entry show even if settings no longer offer them, so they can be removed.
+        const words = [...new Set([...options, ...(saved ?? []), ...chosen])];
+        if (words.length === 0 && !action) return null;
 
         return (
-            <View className={options?.compact ? "mt-5" : "mb-2"}>
+            <View className="mb-2">
                 <SectionLabel
-                    label="Context Tags"
+                    label={label}
                     isDark={isDark}
-                    badge={
-                        contextTags.length > 0
-                            ? `${contextTags.length} selected`
-                            : undefined
-                    }
-                    action={
-                        onCreateContextTag
-                            ? renderAddPresetButton({
-                                  onPress: unlessSaving(openCreateContextModal),
-                                  color: isDark
-                                      ? colors.dusk.bgSelected.dark
-                                      : colors.dusk.bgSelected.light,
-                                  textColor: isDark
-                                      ? colors.neutral.textSelected.dark
-                                      : colors.neutral.textSelected.light,
-                                  label: "Add new context tag",
-                              })
-                            : undefined
-                    }
+                    badge={chosen.length > 0 ? `${chosen.length} selected` : undefined}
+                    action={action}
                 />
                 <View className="flex-row flex-wrap gap-2">
-                    {contextOptions.map((ctx) => {
-                        const isSelected = contextTags.includes(ctx);
-                        const ctxColors = getContextTagColors(isSelected);
+                    {words.map((word) => {
+                        const isSelected = chosen.includes(word);
+                        const chipColors = getContextTagColors(isSelected);
                         return (
                             <ContextTagChip
-                                key={ctx}
-                                label={ctx}
+                                key={word}
+                                label={word}
                                 isSelected={isSelected}
-                                bgColor={ctxColors.bg}
-                                borderColor={ctxColors.border ?? ctxColors.bg}
-                                textColor={ctxColors.text}
-                                onPress={unlessSaving(() => toggleContext(ctx))}
+                                bgColor={chipColors.bg}
+                                borderColor={chipColors.border ?? chipColors.bg}
+                                textColor={chipColors.text}
+                                onPress={unlessSaving(() => {
+                                    haptics.tick();
+                                    setChosen((previous) =>
+                                        previous.includes(word)
+                                            ? previous.filter((item) => item !== word)
+                                            : [...previous, word]
+                                    );
+                                })}
                             />
                         );
                     })}
@@ -852,6 +849,31 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
             </View>
         );
     };
+
+    const addContextAction = onCreateContextTag
+        ? renderAddPresetButton({
+              onPress: unlessSaving(openCreateContextModal),
+              color: isDark ? colors.dusk.bgSelected.dark : colors.dusk.bgSelected.light,
+              textColor: isDark
+                  ? colors.neutral.textSelected.dark
+                  : colors.neutral.textSelected.light,
+              label: "Add new context tag",
+          })
+        : undefined;
+
+    const renderContextSection = () => (
+        <>
+            {renderContextChips(
+                "Context Tags", contextOptions, contextTags, initialDraft.contextTags, setContextTags, addContextAction,
+            )}
+            {renderContextChips(
+                "With", contextWithOptions, contextWith, initialDraft.contextWith, setContextWith,
+            )}
+            {renderContextChips(
+                "Doing", contextDoingOptions, contextDoing, initialDraft.contextDoing, setContextDoing,
+            )}
+        </>
+    );
 
     const renderDetailsStep = () => {
         const showContextInDetails = fieldConfig.context;
@@ -1364,6 +1386,8 @@ type MoodEntryModalSharedProps = {
     initialMood: number;
     emotionOptions: Emotion[];
     contextOptions: string[];
+    contextWithOptions?: string[];
+    contextDoingOptions?: string[];
     onClose: () => void;
     onSubmit: (values: MoodEntryFormValues) => Promise<void> | void;
     initialValues?: Partial<MoodEntryFormValues>;
