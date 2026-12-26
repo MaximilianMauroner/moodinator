@@ -9,6 +9,11 @@ export type ReminderScheduleWarning = {
   message: string;
 };
 
+export const UNREADABLE_REMINDERS_WARNING = {
+  title: "Reminders unavailable",
+  message: "Your saved reminders could not be read. Saving a new reminder will replace the entire list.",
+};
+
 const DEFAULT_SCHEDULE_MESSAGES: Record<
   Exclude<ReminderScheduleStatus, "scheduled" | "disabled">,
   string

@@ -480,12 +480,29 @@ async function persistNotifications(notifications: NotificationConfig[]): Promis
     await AsyncStorage.setItem(NOTIFICATIONS_LIST_KEY, JSON.stringify(notifications));
 }
 
+/** Whether the app can show and schedule a stored reminder. Fields added later may be missing. */
+function isReadableReminder(value: unknown): value is NotificationConfig {
+    if (typeof value !== 'object' || value === null) return false;
+    const { id, enabled, title, body, unscheduledReason, scheduledIds } = value as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof enabled !== 'boolean'
+        || [title, body, unscheduledReason].some((text) => text != null && typeof text !== 'string')
+        || (scheduledIds != null && !Array.isArray(scheduledIds))) return false;
+    try {
+        validateReminder(value as NotificationConfig);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 async function getAllNotificationsUnlocked(): Promise<StoredNotifications> {
     const stored = await AsyncStorage.getItem(NOTIFICATIONS_LIST_KEY);
     if (stored !== null) {
         try {
             const parsed: unknown = JSON.parse(stored);
-            if (Array.isArray(parsed)) return { kind: 'ok', notifications: parsed };
+            if (Array.isArray(parsed) && parsed.every(isReadableReminder)) {
+                return { kind: 'ok', notifications: parsed };
+            }
         } catch (error) {
             console.error('Failed to parse notifications:', error);
         }

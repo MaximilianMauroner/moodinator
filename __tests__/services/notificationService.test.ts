@@ -100,7 +100,26 @@ describe("notificationService scheduling persistence", () => {
     },
   );
 
-  describe.each(['[{"id":"a","enabled":true,', '{"id":"a","enabled":true}'])(
+  it("still reads a list from before reminder days and schedule states were saved", async () => {
+    const legacy = [{ id: "a", hour: 8, minute: 0, enabled: true, scheduledId: "old-a" }];
+    await AsyncStorage.setItem("notificationsList", JSON.stringify(legacy));
+    const service = await loadService();
+    expect(await service.getAllNotifications()).toEqual({ kind: "ok", notifications: legacy });
+  });
+
+  describe.each([
+    '[{"id":"a","enabled":true,',
+    '{"id":"a","enabled":true}',
+    "[null]",
+    '[{"id":"a","hour":8,"minute":0,"enabled":true},null]',
+    '[{"id":"a","hour":8,"minute":0}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"weekdays":[]}]',
+    '[{"id":"a","hour":99,"minute":0,"enabled":true}]',
+    '[{"id":"a","hour":8,"minute":0.5,"enabled":true}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"title":{}}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"body":{}}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"unscheduledReason":{}}]',
+  ])(
     "with an unreadable saved list %s",
     (corrupt) => {
       beforeEach(async () => {
