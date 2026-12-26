@@ -25,7 +25,14 @@ vi.mock("react-native", () => ({ Platform: mocks.platform }));
 vi.mock("expo", () => ({
   requireNativeModule: (name: string) => {
     if (name !== "BackupExclusion" || mocks.platform.OS !== "ios") throw new Error(`No native module ${name}`);
-    return { excludeFromBackup: mocks.excludeFromBackup };
+    return {
+      excludeFromBackup: mocks.excludeFromBackup,
+      moveWithoutReplacing: async (from: string, to: string) => {
+        if (mocks.files.has(to)) throw new Error("Destination exists");
+        mocks.files.set(to, mocks.files.get(from)!);
+        mocks.files.delete(from);
+      },
+    };
   },
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
@@ -39,6 +46,7 @@ vi.mock("expo-file-system/legacy", () => ({
   getInfoAsync: mocks.getInfo,
   makeDirectoryAsync: mocks.makeDirectory,
   readDirectoryAsync: mocks.readDirectory,
+  readAsStringAsync: async (uri: string) => mocks.files.get(uri),
   moveAsync: mocks.move,
   copyAsync: mocks.copy,
   writeAsStringAsync: mocks.writeFile,
@@ -351,13 +359,11 @@ describe("iPhone backups stay out of iCloud", () => {
     expect(mocks.move).not.toHaveBeenCalled();
     expect(mocks.copy).not.toHaveBeenCalled();
     expect(mocks.directories.has(PRIVATE_FOLDER)).toBe(true);
-    mocks.move.mockRejectedValue(new Error("move unavailable"));
     mocks.copy.mockImplementation(async ({ from, to }) => mocks.files.set(to, mocks.files.get(from)!));
     expect(await backup.getBackupInfo()).toMatchObject({ count: 1 });
-    expect(mocks.excludeFromBackup.mock.invocationCallOrder[1]).toBeLessThan(mocks.move.mock.invocationCallOrder[0]);
-    expect(mocks.files.get(cache + name)).toBe(JSON_DATA);
+    expect(mocks.excludeFromBackup.mock.invocationCallOrder[1]).toBeLessThan(mocks.copy.mock.invocationCallOrder[0]);
+    expect(mocks.files.has(cache + name)).toBe(false);
     expect(mocks.files.get(PRIVATE_FOLDER + name)).toBe(JSON_DATA);
-    expect(mocks.deleteFile).not.toHaveBeenCalled();
   });
 
   it("marks the folder before the first copy is written", async () => {

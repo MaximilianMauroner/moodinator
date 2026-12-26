@@ -33,35 +33,92 @@ const LEGACY_IOS_CACHE_BACKUP_DIR =
     ? `${FileSystem.cacheDirectory}MoodinatorBackups/`
     : null;
 
-async function migrateLegacyIosCacheBackupsIfNeeded(targetDir: string): Promise<void> {
-  if (
-    Platform.OS !== "ios" ||
-    !LEGACY_IOS_CACHE_BACKUP_DIR ||
-    targetDir !== DEFAULT_BACKUP_DIR ||
-    LEGACY_IOS_CACHE_BACKUP_DIR === DEFAULT_BACKUP_DIR
-  ) {
-    return;
-  }
+// Listing, writing and retention can all trigger migration. Serialize the entire
+// operation so retention cannot remove a copy while its source is being retired.
+let iosBackupQueue = Promise.resolve();
+function withBackupAccess<T>(operation: () => Promise<T>): Promise<T> {
+  if (Platform.OS !== "ios") return operation();
+  const result = iosBackupQueue.then(operation);
+  iosBackupQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
-  if (!(await FileSystem.getInfoAsync(LEGACY_IOS_CACHE_BACKUP_DIR)).exists) return;
-  const files = await FileSystem.readDirectoryAsync(LEGACY_IOS_CACHE_BACKUP_DIR);
-  for (const file of files) {
-    const from = `${LEGACY_IOS_CACHE_BACKUP_DIR}${file}`;
-    const to = `${DEFAULT_BACKUP_DIR}${file}`;
-    if (!parseBackupFilename(file, from) || (await FileSystem.getInfoAsync(to)).exists) continue;
-    try {
-      await FileSystem.moveAsync({ from, to });
-    } catch {
-      await FileSystem.copyAsync({ from, to });
+function backupExclusion() {
+  return requireNativeModule<{
+    excludeFromBackup(uri: string): Promise<void>;
+    moveWithoutReplacing(from: string, to: string): Promise<void>;
+  }>("BackupExclusion");
+}
+
+async function unusedBackupUri(directory: string, filename: string): Promise<string> {
+  const stem = filename.replace(/(?: \([0-9]+\))?\.json$/, "");
+  let uri = directory + filename;
+  for (let suffix = 1; (await FileSystem.getInfoAsync(uri)).exists; suffix++) {
+    uri = `${directory}${stem} (${suffix}).json`;
+  }
+  return uri;
+}
+
+function isBackupArray(contents: string): boolean {
+  try {
+    return Array.isArray(JSON.parse(contents));
+  } catch {
+    return false;
+  }
+}
+
+async function migrateLegacyIosCacheBackupsIfNeeded(): Promise<void> {
+  const cache = LEGACY_IOS_CACHE_BACKUP_DIR;
+  if (!cache || cache === DEFAULT_BACKUP_DIR || !(await FileSystem.getInfoAsync(cache)).exists) return;
+
+  for (const name of await FileSystem.readDirectoryAsync(cache)) {
+    const source = cache + name;
+    const parsed = parseBackupFilename(name, source);
+    if (!parsed) continue;
+    const contents = await FileSystem.readAsStringAsync(source);
+    if (!isBackupArray(contents)) throw new Error("Unreadable legacy backup");
+
+    // A previous launch may have published a suffixed copy but stopped before
+    // deleting the source. Search all same-day names, even if a suffix is free.
+    const existing = await readBackupDirectory(DEFAULT_BACKUP_DIR);
+    let verified = false;
+    for (const file of existing) {
+      if (file.timestamp !== parsed.timestamp) continue;
+      const saved = await FileSystem.readAsStringAsync(file.uri);
+      if (saved === contents) {
+        verified = true;
+      } else if (file.filename === name && !isBackupArray(saved)) {
+        // Preserve an interrupted old copy outside the list and retention set.
+        await backupExclusion().moveWithoutReplacing(file.uri, file.uri + ".incomplete");
+      }
     }
+
+    if (!verified) {
+      // Only this staging name may be reused after a crash. Expo's legacy
+      // move/copy removes its destination first, so never use it to publish.
+      const staging = DEFAULT_BACKUP_DIR + "." + name + ".migrating";
+      const destination = await unusedBackupUri(DEFAULT_BACKUP_DIR, name);
+      try {
+        await FileSystem.copyAsync({ from: source, to: staging });
+        if (await FileSystem.readAsStringAsync(staging) !== contents) {
+          throw new Error("Incomplete backup migration");
+        }
+        await backupExclusion().moveWithoutReplacing(staging, destination);
+        if (await FileSystem.readAsStringAsync(destination) !== contents) {
+          throw new Error("Backup verification failed");
+        }
+      } finally {
+        await FileSystem.deleteAsync(staging, { idempotent: true });
+      }
+    }
+    await FileSystem.deleteAsync(source, { idempotent: true });
   }
 }
 
 /** Marks the private backup folder, and so every file in it, as left out of iCloud and computer backups. */
 async function excludeDefaultBackupsFromICloud(): Promise<void> {
   if (Platform.OS !== "ios") return;
-  await requireNativeModule<{ excludeFromBackup(uri: string): Promise<void> }>("BackupExclusion")
-    .excludeFromBackup(DEFAULT_BACKUP_DIR);
+  await backupExclusion().excludeFromBackup(DEFAULT_BACKUP_DIR);
 }
 
 /** Covers copies that an earlier version saved. Call this when the app starts. */
@@ -134,8 +191,8 @@ async function ensureBackupDirectory(backupDir: string): Promise<void> {
   if (backupDir === DEFAULT_BACKUP_DIR) {
     // Do not write or migrate into an unmarked folder.
     await excludeDefaultBackupsFromICloud();
+    await migrateLegacyIosCacheBackupsIfNeeded();
   }
-  await migrateLegacyIosCacheBackupsIfNeeded(backupDir);
 }
 
 /**
@@ -153,7 +210,11 @@ async function setLastBackupTimestamp(timestamp: number): Promise<void> {
  * Creates a new backup of all mood data
  * Saves to user-selected backup folder (or default if not selected)
  */
-export async function createBackup(): Promise<BackupResult<string>> {
+export function createBackup(): Promise<BackupResult<string>> {
+  return withBackupAccess(writeBackup);
+}
+
+async function writeBackup(): Promise<BackupResult<string>> {
   try {
     const folderUri = await getBackupFolder();
     if (Platform.OS === "android" && !folderUri) {
@@ -186,7 +247,9 @@ export async function createBackup(): Promise<BackupResult<string>> {
           filename,
           "application/json"
         )
-      : `${backupDir}${filename}`;
+      : Platform.OS === "ios"
+        ? await unusedBackupUri(backupDir, filename)
+        : `${backupDir}${filename}`;
 
     try {
       await FileSystem.writeAsStringAsync(fileUri, jsonData, {
@@ -207,7 +270,7 @@ export async function createBackup(): Promise<BackupResult<string>> {
     console.log(`Backup created: ${filename} at ${fileUri}`);
 
     try {
-      const deletedCount = await cleanupOldBackups(fileUri);
+      const deletedCount = await applyRetention(fileUri);
       if (deletedCount > 0) {
         console.log(`Cleaned up ${deletedCount} old backup(s)`);
       }
@@ -296,7 +359,11 @@ async function getBackupFiles(): Promise<BackupFileSummary[]> {
  * Keeps the eight newest dated physical backups, including the file just saved.
  * Tries every stale file, then rethrows the first deletion failure.
  */
-export async function cleanupOldBackups(createdBackupUri?: string): Promise<number> {
+export function cleanupOldBackups(createdBackupUri?: string): Promise<number> {
+  return withBackupAccess(() => applyRetention(createdBackupUri));
+}
+
+async function applyRetention(createdBackupUri?: string): Promise<number> {
   const backupFiles = await getBackupFiles();
   const filesToDelete = selectBackupsForDeletion(backupFiles, WEEKS_TO_KEEP, createdBackupUri);
   const failures: unknown[] = [];
@@ -324,7 +391,11 @@ export async function cleanupOldBackups(createdBackupUri?: string): Promise<numb
 /**
  * Gets information about existing backups
  */
-export async function getBackupInfo(): Promise<{
+export function getBackupInfo() {
+  return withBackupAccess(readBackupInfo);
+}
+
+async function readBackupInfo(): Promise<{
   count: number;
   latestBackup: number | null;
   totalSize: number;
