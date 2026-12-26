@@ -179,6 +179,11 @@ function getLockoutDurationMs(failedAttempts: number): number {
   return Math.min(30_000 * (2 ** exponent), 30 * 60 * 1000);
 }
 
+/** A wait never lasts longer than its own length, even if the clock was moved back. */
+function limitedLockoutUntil(failedAttempts: number, lockoutUntil: number): number {
+  return Math.min(lockoutUntil, Date.now() + Math.max(30_000, getLockoutDurationMs(failedAttempts)));
+}
+
 async function writeAttemptState(failedAttempts: number, lockoutUntil: number | null): Promise<void> {
   await setString(PIN_ATTEMPT_STATE_KEY, JSON.stringify({ failedAttempts, lockoutUntil }));
 }
@@ -235,6 +240,8 @@ export type AppLockStore = {
   setPinLength: (length: PinLength) => Promise<void>;
   setPin: (pin: string) => Promise<void>;
   attemptPin: (pin: string) => Promise<PinAttemptResult>;
+  /** Shorten a wait that a clock change made too long. */
+  limitLockout: () => void;
   clearPin: () => Promise<void>;
   lock: () => void;
   unlock: () => void;
@@ -325,6 +332,7 @@ export const useAppLockStore = create<AppLockStore>((set, get) => ({
         isLocked: enabledPreference,
       });
 
+      get().limitLockout();
       if (!lockoutUntil && parsedLockoutUntil > 0) {
         void persistAttemptState(failedAttempts, null, { failedAttempts, lockoutUntil: parsedLockoutUntil })
           .catch((error: unknown) => console.warn("Failed to clear expired PIN lockout:", error));
@@ -422,6 +430,7 @@ export const useAppLockStore = create<AppLockStore>((set, get) => ({
       return { status: "error", message: errorMessage(error) };
     }
 
+    get().limitLockout();
     const activeLockout = get().lockoutUntil;
     if (activeLockout && activeLockout > Date.now()) {
       return { status: "locked", lockoutUntil: activeLockout };
@@ -473,6 +482,16 @@ export const useAppLockStore = create<AppLockStore>((set, get) => ({
     } finally {
       pinAttemptInFlight = false;
     }
+  },
+
+  limitLockout: () => {
+    const { failedAttempts, lockoutUntil } = get();
+    if (lockoutUntil === null) return;
+    const limited = limitedLockoutUntil(failedAttempts, lockoutUntil);
+    if (limited === lockoutUntil) return;
+    set({ lockoutUntil: limited });
+    void writeAttemptState(failedAttempts, limited)
+      .catch((error: unknown) => console.warn("Failed to shorten PIN lockout:", error));
   },
 
   clearPin: () => serializeCaptureUpdate(async () => {
