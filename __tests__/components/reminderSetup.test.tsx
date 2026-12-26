@@ -114,7 +114,8 @@ describe("reminder setup", () => {
     expect(mocks.updateNotification).not.toHaveBeenCalled();
   });
 
-  it("does not replace a damaged list before the user has been warned", async () => {
+  it.each([undefined, "1"])("asks before replacing a damaged list, whatever the link says (warned=%s)", async (warned) => {
+    mocks.warned = warned;
     mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
     await render();
     await choose("Morning,");
@@ -127,17 +128,39 @@ describe("reminder setup", () => {
     const actions = mocks.alert.mock.calls[0][2];
     await act(async () => actions.find((action: { text: string }) => action.text === "Replace list").onPress());
     expect(mocks.addNotification).toHaveBeenCalledOnce();
+    expect(mocks.alert).toHaveBeenCalledOnce();
     expect(mocks.back).toHaveBeenCalledOnce();
   });
 
-  it("does not warn again when the list already showed the warning", async () => {
-    mocks.warned = "1";
+  it("asks again when replacing a damaged list failed", async () => {
     mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
+    mocks.addNotification.mockRejectedValueOnce(new Error("Storage full"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
     await render();
     await choose("Morning,");
-    await act(async () => control("Save and enable reminder").props.onPress());
+    const save = () => act(async () => control("Save and enable reminder").props.onPress());
+    await save();
+    await act(async () => mocks.alert.mock.calls[0][2][1].onPress());
+    expect(mocks.alert).toHaveBeenLastCalledWith("Error", "Failed to save reminder");
+    await save();
     expect(mocks.addNotification).toHaveBeenCalledOnce();
-    expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.alert).toHaveBeenLastCalledWith("Reminders unavailable", expect.any(String), expect.any(Array));
+  });
+
+  it("asks for the missing texts when an older reminder without them is saved", async () => {
+    mocks.id = "existing";
+    mocks.getAllNotifications.mockResolvedValue({ kind: "ok", notifications: [{ id: "existing", hour: 7, minute: 45, enabled: false }] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render();
+    const save = () => act(async () => control("Save paused reminder").props.onPress());
+    await save();
+    expect(mocks.alert).toHaveBeenLastCalledWith("Missing Title", expect.any(String));
+    await act(async () => control("Reminder title").props.onChangeText("Evening"));
+    await save();
+    expect(mocks.alert).toHaveBeenLastCalledWith("Missing Message", expect.any(String));
+    await act(async () => control("Reminder message").props.onChangeText("Check in"));
+    await save();
+    expect(mocks.updateNotification).toHaveBeenCalledWith("existing", expect.objectContaining({ title: "Evening", body: "Check in", hour: 7 }));
   });
 
   it("saves nothing while the list cannot be read at all", async () => {

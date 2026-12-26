@@ -221,7 +221,7 @@ function NotificationsScreenContent() {
             </View>
           )}
 
-          <Link href={unreadable ? "/notifications/new?warned=1" : "/notifications/new"} asChild>
+          <Link href="/notifications/new" asChild>
             <Pressable
               onPress={() => haptics.tap()}
               className="rounded-2xl py-4 px-5 mb-5 flex-row items-center justify-center"

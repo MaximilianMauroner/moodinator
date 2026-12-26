@@ -38,7 +38,7 @@ import { ReminderSetupChoices, ReminderDayChoices } from "@/features/reminders/R
 
 export default function NotificationDetailScreen() {
   const router = useRouter();
-  const { id, warned } = useLocalSearchParams<{ id: string; warned?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const { isDark, get } = useThemeColors();
   const [{ languageTag }] = useLocales();
   const [{ uses24hourClock }] = useCalendars();
@@ -55,8 +55,6 @@ export default function NotificationDetailScreen() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
-  // Whether the user knows that saving replaces a list that cannot be read.
-  const replacementWarned = useRef(warned === "1");
 
   const loadNotification = useCallback(async () => {
     try {
@@ -67,8 +65,9 @@ export default function NotificationDetailScreen() {
       }
       const notification = stored.notifications.find((n) => n.id === id);
       if (notification) {
-        setTitle(notification.title);
-        setBody(notification.body);
+        // Older reminders can lack these texts.
+        setTitle(notification.title ?? "");
+        setBody(notification.body ?? "");
         setHour(notification.hour);
         setMinute(notification.minute);
         setEnabled(notification.enabled);
@@ -112,7 +111,7 @@ export default function NotificationDetailScreen() {
     setChoiceMade(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (replaceUnreadable = false) => {
     if (!choiceMade || saveInFlight.current) return;
     if (weekdays.length === 0) {
       Alert.alert("Choose days", "Choose at least one day for this reminder.");
@@ -136,13 +135,10 @@ export default function NotificationDetailScreen() {
       let scheduleWarning: ReturnType<typeof getReminderScheduleWarning> = null;
       let permissionDenied = false;
       if (isNew) {
-        if (!replacementWarned.current && (await getAllNotifications()).kind === "unreadable") {
+        if (!replaceUnreadable && (await getAllNotifications()).kind === "unreadable") {
           Alert.alert(UNREADABLE_REMINDERS_WARNING.title, UNREADABLE_REMINDERS_WARNING.message, [
             { text: "Cancel", style: "cancel" },
-            { text: "Replace list", style: "destructive", onPress: () => {
-              replacementWarned.current = true;
-              void handleSave();
-            } },
+            { text: "Replace list", style: "destructive", onPress: () => void handleSave(true) },
           ]);
           return;
         }
@@ -525,7 +521,7 @@ export default function NotificationDetailScreen() {
             }}
           >
             <Pressable
-              onPress={handleSave}
+              onPress={() => void handleSave()}
               disabled={saving || weekdays.length === 0}
               className="rounded-2xl py-4 px-4 items-center flex-row justify-center"
               style={{
