@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { PrivateModal } from "@/components/ui/PrivateModal";
 import { PrivateDateTimePicker } from "@/components/ui/PrivateDateTimePicker";
 import { typography } from "@/constants/typography";

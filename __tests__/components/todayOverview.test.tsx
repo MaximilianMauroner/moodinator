@@ -10,7 +10,7 @@ vi.mock("react-native", () => ({
   useColorScheme: () => "dark",
   Platform: { OS: "android", select: (values: Record<string, unknown>) => values.android ?? values.default },
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 
 import { colors } from "@/constants/colors";
 import { EarlierToday, TodayNow } from "@/components/home/TodayOverview";
