@@ -8,7 +8,7 @@ import { recordedTimeCondition, resolveDateRange, type MoodDateRange } from "./r
 import {
   deserializeContextChoices,
   normalizeInput,
-  readStoredTimestamp,
+  parseStoredTimestamp,
   serializeContextChoices,
   sanitizeUtcOffset,
   serializeArray,
@@ -706,36 +706,44 @@ export async function getMoodHistorySummary(): Promise<{
   days: { timestamp: number; utcOffsetMinutes: number | null }[];
 }> {
   const db = await getDb();
-  const epochSeconds = `CASE
-    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%'
-      THEN CAST(strftime('%s', timestamp) AS REAL)
-    ELSE CAST(timestamp AS REAL) / 1000.0
-  END`;
   const epochMs = `CASE
-    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%'
+    WHEN typeof(timestamp) IN ('integer', 'real')
+      THEN CAST(timestamp AS INTEGER)
+    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%' AND strftime('%s', timestamp) IS NOT NULL
       THEN CAST(strftime('%s', timestamp) AS INTEGER) * 1000
-    ELSE CAST(timestamp AS INTEGER)
+    WHEN typeof(timestamp) = 'text' AND length(trim(timestamp)) > 0 AND trim(timestamp) NOT GLOB '*[^0-9]*'
+      THEN CAST(trim(timestamp) AS INTEGER)
+    ELSE NULL
   END`;
+  const epochSeconds = `(${epochMs}) / 1000.0`;
   const [summary, days] = await Promise.all([
     db.getFirstAsync<{ count: number; oldest: number | string | null }>(
       `SELECT COUNT(*) AS count, MIN(${epochMs}) AS oldest FROM moods;`
     ),
     db.getAllAsync<{ timestamp: number | string; utcOffsetMinutes: number | null }>(`
       SELECT timestamp, utc_offset_minutes AS utcOffsetMinutes FROM moods
+      WHERE (${epochMs}) IS NOT NULL
       GROUP BY CASE WHEN utc_offset_minutes IS NULL
         THEN date(${epochSeconds}, 'unixepoch', 'localtime')
         ELSE date(${epochSeconds} - utc_offset_minutes * 60, 'unixepoch') END;
     `),
   ]);
+  const oldestTimestamp =
+    summary?.oldest === null || summary?.oldest === undefined
+      ? null
+      : parseStoredTimestamp(summary.oldest);
+  const validDays: { timestamp: number; utcOffsetMinutes: number | null }[] = [];
+  for (const row of days) {
+    const parsed = parseStoredTimestamp(row.timestamp);
+    if (parsed === null) continue;
+    validDays.push({
+      timestamp: parsed,
+      utcOffsetMinutes: sanitizeUtcOffset(row.utcOffsetMinutes),
+    });
+  }
   return {
     totalCount: summary?.count ?? 0,
-    oldestTimestamp:
-      summary?.oldest === null || summary?.oldest === undefined
-        ? null
-        : readStoredTimestamp(summary.oldest),
-    days: days.map((row) => ({
-      timestamp: readStoredTimestamp(row.timestamp),
-      utcOffsetMinutes: sanitizeUtcOffset(row.utcOffsetMinutes),
-    })),
+    oldestTimestamp,
+    days: validDays,
   };
 }

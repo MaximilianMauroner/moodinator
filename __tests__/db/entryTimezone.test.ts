@@ -6,6 +6,7 @@ import {
   insertMoodEntry,
   updateMoodEntry,
   updateMoodTimestamp,
+  getAllMoods,
   getMoodsByMonth,
   getMoodHistorySummary,
 } from "../../db/moods/repository";
@@ -160,4 +161,26 @@ it("normalizes readable text timestamps on startup while leaving unreadable text
     "SELECT timestamp, typeof(timestamp) AS t FROM moods ORDER BY id ASC;"
   );
   expect(afterSecond).toEqual(afterFirst);
+});
+
+it("excludes unreadable timestamps from history summary oldestTimestamp, days, and streaks while keeping them visible and exportable", async () => {
+  const validMs = Date.UTC(2026, 5, 10, 12);
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    3, validMs, 0
+  );
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 4, "corrupt");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 5, "");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 6, "not-a-timestamp");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 7, null);
+
+  const summary = await getMoodHistorySummary();
+
+  expect(summary.oldestTimestamp).toBe(validMs);
+  expect(summary.days).toHaveLength(1);
+  expect(summary.days[0].timestamp).toBe(validMs);
+  expect(calculateStreak(summary.days).longest).toBe(1);
+
+  expect(await getAllMoods()).toHaveLength(5);
+  expect(JSON.parse(await exportMoods())).toHaveLength(5);
 });
