@@ -1,7 +1,10 @@
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkInReducer, EMPTY_CHECK_IN } from "@/components/entry/calmCheckInDraft";
 import { CheckInContextChips } from "@/components/entry/CheckInContextChips";
+import { haptics } from "@/lib/haptics";
+import { sanitizeContextChoices } from "@db/moods/serialization";
 
 vi.mock("react-native", () => ({
   View: "View", Text: "Text", Pressable: "Pressable", TextInput: "TextInput",
@@ -10,6 +13,9 @@ vi.mock("react-native", () => ({
 vi.mock("@/lib/haptics", () => ({ haptics: { tick: vi.fn() } }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "light" }));
+
+const mocks = vi.hoisted(() => ({ alert: vi.fn() }));
+vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: mocks.alert } }));
 
 const OPTIONS = { at: ["Home", "Work"], with: ["Partner"], doing: [] };
 let renderer: ReactTestRenderer;
@@ -88,4 +94,57 @@ it("keeps the typed name open for a retry when saving fails", async () => {
   await act(async () => byId("context-add-input-doing").props.onSubmitEditing());
   expect(onChange).not.toHaveBeenCalled();
   expect(byId("context-add-input-doing").props.value).toBe("Reading");
+});
+
+describe("at 50 tags in a line", () => {
+  const fifty = Array.from({ length: 50 }, (_, index) => `Person ${index + 1}`);
+  const byId = (id: string) => renderer.root.find((node) => node.props.testID === id);
+  const notes = () => renderer.root.findAll((node) => node.type === ("Text" as never)
+    && String(node.props.children).startsWith("An entry can hold 50 tags here."));
+  beforeEach(() => {
+    mocks.alert.mockReset();
+    haptics.reject = vi.fn();
+  });
+
+  it("says so, adds no other tag, and still lets one go", async () => {
+    const onAdd = vi.fn(async (_line: string, name: string) => name);
+    const { onChange, chip } = await render({ at: [], with: fifty, doing: [] }, onAdd);
+    expect(notes()).toHaveLength(1);
+    await act(async () => chip("Partner").props.onPress());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(mocks.alert).toHaveBeenLastCalledWith("50 tags chosen", expect.stringContaining("Remove one"));
+    await act(async () => byId("context-add-with").props.onPress());
+    expect(mocks.alert).toHaveBeenCalledTimes(2);
+    expect(renderer.root.findAll((node) => node.props.testID === "context-add-input-with")).toHaveLength(0);
+    expect(onAdd).not.toHaveBeenCalled();
+    await act(async () => chip("Person 7").props.onPress());
+    expect(onChange).toHaveBeenLastCalledWith("with", "Person 7", false);
+    // The other lines have their own count.
+    await act(async () => chip("Home").props.onPress());
+    expect(onChange).toHaveBeenLastCalledWith("at", "Home", true);
+  });
+
+  it("says nothing at 49", async () => {
+    const { onChange, chip } = await render({ at: [], with: fifty.slice(1), doing: [] });
+    expect(notes()).toHaveLength(0);
+    await act(async () => chip("Partner").props.onPress());
+    expect(onChange).toHaveBeenLastCalledWith("with", "Partner", true);
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+
+  it.each([["with", "contextWith"], ["doing", "contextDoing"]] as const)(
+    "never holds more than the entry can store: %s", (line, field) => {
+      let state = EMPTY_CHECK_IN;
+      const change = (tag: string, selected: boolean) => {
+        // #247 also gives each action the id of its check-in.
+        const action = { type: "context" as const, id: 0, line, tag, selected };
+        state = checkInReducer(state, action);
+      };
+      for (const tag of [...fifty, "One more"]) change(tag, true);
+      expect(state.draft[field]).toEqual(fifty);
+      change("Person 7", false);
+      change("One more", true);
+      expect(state.draft[field]).toHaveLength(50);
+      expect(sanitizeContextChoices(state.draft[field])).toEqual(state.draft[field]);
+    });
 });

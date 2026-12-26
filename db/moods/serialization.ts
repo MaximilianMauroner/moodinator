@@ -5,6 +5,7 @@ import {
   CURRENT_MOOD_SCALE_SNAPSHOT,
   getSupportedMoodScaleSnapshot,
 } from "../../domain/moodScale";
+import { MAX_CONTEXT_TAGS } from "../../domain/contextPhrases";
 import { isEmotionEnergyBand } from "../../domain/entrySettings";
 
 type SerializedEmotion = {
@@ -19,7 +20,7 @@ export function serializeArray(value?: string[]): string {
   if (!value || value.length === 0) {
     return "[]";
   }
-  return JSON.stringify(value.slice(0, 50));
+  return JSON.stringify(value.slice(0, MAX_CONTEXT_TAGS));
 }
 
 export function serializeEmotions(value?: Emotion[]): string {
@@ -179,7 +180,7 @@ export function normalizeInput(entry: MoodEntryInput) {
   return {
     note: entry.note ?? null,
     emotions: entry.emotions ? entry.emotions.slice(0, 50) : [],
-    contextTags: entry.contextTags ? entry.contextTags.slice(0, 50) : [],
+    contextTags: entry.contextTags ? entry.contextTags.slice(0, MAX_CONTEXT_TAGS) : [],
     contextWith: sanitizeContextChoices(entry.contextWith),
     contextDoing: sanitizeContextChoices(entry.contextDoing),
     energy:
@@ -196,7 +197,7 @@ export function normalizeInput(entry: MoodEntryInput) {
 }
 
 /**
- * With and Doing hold any number of labels. A lone string is one answer, as
+ * With and Doing hold up to MAX_CONTEXT_TAGS labels each. A lone string is one answer, as
  * exports from before several were allowed have it. Blank or non-text values
  * mean the question was not answered.
  */
@@ -205,7 +206,7 @@ export function sanitizeContextChoices(value: unknown): string[] {
     .filter((item): item is string => typeof item === "string")
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
-  return [...new Set(labels)].slice(0, 50);
+  return [...new Set(labels)].slice(0, MAX_CONTEXT_TAGS);
 }
 
 /**
@@ -242,7 +243,7 @@ export function sanitizeImportedArray(value: unknown): string[] {
   }
   return value
     .filter((item): item is string => typeof item === "string")
-    .slice(0, 50);
+    .slice(0, MAX_CONTEXT_TAGS);
 }
 
 export function sanitizeImportedEmotions(value: unknown): Emotion[] {

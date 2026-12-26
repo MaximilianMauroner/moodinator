@@ -382,6 +382,34 @@ describe("where, with whom and doing what", () => {
     });
   });
 
+  it.each([["With", "contextWith", "Family"], ["Doing", "contextDoing", "Reading"]] as const)(
+    "holds at most 50 tags and says so: %s", async (_label, field, other) => {
+      const fifty = Array.from({ length: 50 }, (_, index) => `Tag ${index + 1}`);
+      const notes = () => hosts((props) => String(props.children).startsWith("An entry can hold 50 tags here."));
+      await show(edit({ ...A, [field]: fifty }));
+      expect(notes()).toHaveLength(1);
+      await press(`Context: ${other}, not selected`);
+      expect(mocks.alert).toHaveBeenCalledExactlyOnceWith("50 tags chosen", expect.stringContaining("Remove one"));
+      expect(byLabel(`Context: ${other}, not selected`)).toBeDefined();
+      await press("Context: Tag 7, selected");
+      expect(notes()).toHaveLength(0);
+      await press(`Context: ${other}, not selected`);
+      expect((await save())[field]).toEqual([...fifty.filter((tag) => tag !== "Tag 7"), other]);
+      expect(mocks.alert).toHaveBeenCalledTimes(1);
+    });
+
+  it("asks to remove a context tag before a new one is created at 50", async () => {
+    const create = vi.fn(() => ({ value: "Gym", created: true }));
+    await show(
+      <EditMoodEntryModal visible initialMood={5} emotionOptions={[]} contextOptions={[]} fieldConfig={FIELDS}
+        initialValues={{ ...A, contextTags: Array.from({ length: 50 }, (_, index) => `Tag ${index + 1}`) }}
+        onCreateContextTag={create} onClose={onClose} onSubmit={onSubmit} />,
+    );
+    await press("Add new context tag");
+    expect(mocks.alert).toHaveBeenCalledExactlyOnceWith("50 tags chosen", expect.stringContaining("Remove one"));
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("shows no empty section when a form offers and holds no answers", async () => {
     await show(editor(A));
     expect(hosts((props) => props.children === "With" || props.children === "Doing")).toHaveLength(0);
