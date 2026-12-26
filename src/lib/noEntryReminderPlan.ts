@@ -1,3 +1,5 @@
+import { getEntryLocalDayKey } from "./entryTimezone";
+
 export const NO_ENTRY_REMINDER_ID_PREFIX = "no-entry-";
 export const NO_ENTRY_REMINDER_HORIZON_DAYS = 14;
 
@@ -16,11 +18,14 @@ export type OrdinaryReminderForPlan = {
   scheduleStatus?: string;
 };
 
+/** An entry counts for the day it was recorded on, wherever this phone is now. */
+export type EntryForPlan = { timestamp: number; utcOffsetMinutes?: number | null };
+
 export type NoEntryReminderPlanInput = {
   now: number;
   hour: number;
   minute: number;
-  entryTimestamps: readonly number[];
+  entries: readonly EntryForPlan[];
   ordinaryReminders: readonly OrdinaryReminderForPlan[];
   /** Remaining OS request slots, after accounting for other notifications. */
   capacity?: number;
@@ -92,7 +97,8 @@ export function createNoEntryReminderPlan(input: NoEntryReminderPlanInput): NoEn
     throw new RangeError("Reminder capacity must be a non-negative integer.");
   }
   const capacity = Math.min(requestedCapacity, NO_ENTRY_REMINDER_HORIZON_DAYS);
-  const entryDays = new Set(input.entryTimestamps.map(getLocalDayKey));
+  input.entries.forEach((entry) => assertTimestamp(entry.timestamp));
+  const entryDays = new Set(input.entries.map(getEntryLocalDayKey));
   const day = new Date(input.now);
   day.setHours(0, 0, 0, 0);
   const horizonStartDayKey = getLocalDayKey(day.getTime());

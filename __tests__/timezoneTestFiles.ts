@@ -9,5 +9,8 @@ export const timezoneTestFiles = [
   "__tests__/features/insights/weekdayComparison.test.ts",
   "__tests__/lib/entryTimezonePresentation.test.ts",
   "__tests__/lib/noEntryReminderPlan.test.ts",
+  "__tests__/services/conditionalNotificationIntegration.test.ts",
+  "__tests__/services/dataPortabilityService.test.ts",
   "__tests__/services/therapyExportService.test.ts",
+  "__tests__/db/entryOwnDay.test.ts",
 ];

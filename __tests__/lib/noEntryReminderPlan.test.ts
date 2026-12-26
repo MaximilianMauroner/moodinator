@@ -22,7 +22,7 @@ function plan(overrides: Partial<NoEntryReminderPlanInput> = {}) {
     now: Date.parse("2026-09-26T08:00:00Z"),
     hour: 20,
     minute: 15,
-    entryTimestamps: [],
+    entries: [],
     ordinaryReminders: [],
     ...overrides,
   });
@@ -64,18 +64,18 @@ describe("no-entry reminder plan", () => {
     const tomorrow = Date.parse("2026-09-26T18:30:00Z");
     expect(getLocalDayKey(beforeMidnight)).toBe("2026-09-25");
     expect(getLocalDayKey(midnight)).toBe("2026-09-26");
-    expect(dayKeys({ now, entryTimestamps: [beforeMidnight, tomorrow] })).toContain("2026-09-26");
-    expect(dayKeys({ now, entryTimestamps: [midnight] })).not.toContain("2026-09-26");
-    expect(dayKeys({ now, entryTimestamps: [endOfDay] })).not.toContain("2026-09-26");
-    expect(dayKeys({ now, entryTimestamps: [tomorrow] })).not.toContain("2026-09-27");
+    expect(dayKeys({ now, entries: [{ timestamp: beforeMidnight }, { timestamp: tomorrow }] })).toContain("2026-09-26");
+    expect(dayKeys({ now, entries: [{ timestamp: midnight }] })).not.toContain("2026-09-26");
+    expect(dayKeys({ now, entries: [{ timestamp: endOfDay }] })).not.toContain("2026-09-26");
+    expect(dayKeys({ now, entries: [{ timestamp: tomorrow }] })).not.toContain("2026-09-27");
   });
 
   it("recomputes after save, final-entry deletion, and local date rollover", () => {
     const entry = Date.parse("2026-09-26T08:01:00Z");
-    expect(dayKeys({ entryTimestamps: [entry] })).not.toContain("2026-09-26");
-    expect(dayKeys({ entryTimestamps: [] })).toContain("2026-09-26");
-    expect(dayKeys({ entryTimestamps: [entry, entry + 1] })).not.toContain("2026-09-26");
-    const nextDay = plan({ now: Date.parse("2026-09-27T00:00:00Z"), entryTimestamps: [entry] });
+    expect(dayKeys({ entries: [{ timestamp: entry }] })).not.toContain("2026-09-26");
+    expect(dayKeys({ entries: [] })).toContain("2026-09-26");
+    expect(dayKeys({ entries: [{ timestamp: entry }, { timestamp: entry + 1 }] })).not.toContain("2026-09-26");
+    const nextDay = plan({ now: Date.parse("2026-09-27T00:00:00Z"), entries: [{ timestamp: entry }] });
     expect(nextDay.requests[0].dayKey).toBe("2026-09-27");
     expect(nextDay.horizonEndDayKey).toBe("2026-10-10");
   });
@@ -107,7 +107,7 @@ describe("no-entry reminder plan", () => {
   });
 
   it("bounds capacity and reports eligible requests omitted by capacity", () => {
-    const result = plan({ capacity: 2, entryTimestamps: [Date.parse("2026-09-27T08:00:00Z")] });
+    const result = plan({ capacity: 2, entries: [{ timestamp: Date.parse("2026-09-27T08:00:00Z") }] });
     expect(result.requests.map((request) => request.dayKey)).toEqual(["2026-09-26", "2026-09-28"]);
     expect(result.capacityLimited).toBe(true);
     expect(result.horizonEndDayKey).toBe("2026-10-09");
@@ -144,17 +144,17 @@ describe("no-entry reminder plan", () => {
 
   it("reinterprets entry dates and chosen time in the current device timezone", () => {
     const now = Date.parse("2026-09-26T02:00:00Z");
-    const entryTimestamps = [Date.parse("2026-09-25T23:30:00Z")];
-    expect(dayKeys({ now, entryTimestamps })).toContain("2026-09-26");
+    const entries = [{ timestamp: Date.parse("2026-09-25T23:30:00Z") }];
+    expect(dayKeys({ now, entries })).toContain("2026-09-26");
     process.env.TZ = "Asia/Kolkata";
-    expect(dayKeys({ now, entryTimestamps })).not.toContain("2026-09-26");
+    expect(dayKeys({ now, entries })).not.toContain("2026-09-26");
     expect(plan({ now }).requests[0].fireAt).toBe(Date.parse("2026-09-26T14:45:00Z"));
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, 8.64e15 + 1])("rejects invalid timestamps (%s)", (timestamp) => {
     expect(() => getLocalDayKey(timestamp)).toThrow(RangeError);
     expect(() => plan({ now: timestamp })).toThrow(RangeError);
-    expect(() => plan({ entryTimestamps: [timestamp] })).toThrow(RangeError);
+    expect(() => plan({ entries: [{ timestamp }] })).toThrow(RangeError);
   });
 
   it.each([-1, 24, 1.5, Number.NaN])("rejects invalid hours (%s)", (hour) => {
