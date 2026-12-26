@@ -159,6 +159,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
     if (!mood) return null;
     const moodInfo = getMoodRatingDisplay(mood.mood, isDark, mood.moodScale);
     return {
+      value: moodInfo.value,
       color: moodInfo.color,
       textHex: moodInfo.colorHex,
       label: moodInfo.label,
@@ -333,7 +334,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
                     className="text-2xl font-bold mr-2"
                     style={{ color: moodData.textHex, fontVariant: ["tabular-nums"] }}
                   >
-                    {mood.mood}
+                    {moodData.value}
                   </Text>
                   <Text
                     className="text-base font-semibold"

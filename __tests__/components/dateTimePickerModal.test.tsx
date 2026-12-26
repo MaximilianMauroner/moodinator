@@ -33,13 +33,16 @@ vi.mock("@/lib/haptics", () => ({
   haptics: { ...dateFeedback, tap: vi.fn() },
 }));
 vi.mock("@/constants/moodScaleInterpretation", () => ({
-  getMoodRatingDisplay: () => ({
-    color: "#000",
-    colorHex: "#000",
-    label: "Neutral",
-    backgroundHex: "#fff",
-    value: 4,
-  }),
+  getMoodRatingDisplay: (value: number, _isDark: boolean, scale?: { lowerIsBetter?: boolean }) => {
+    const normalized = scale?.lowerIsBetter === false ? 10 - value : value;
+    return {
+      color: "#000",
+      colorHex: "#000",
+      label: normalized <= 1 ? "Great" : "Neutral",
+      backgroundHex: "#fff",
+      value: normalized,
+    };
+  },
 }));
 vi.mock("@/constants/colors", () => ({
   colors: {
@@ -603,5 +606,18 @@ describe("DateTimePickerModal delete", () => {
     await renderModal(entry(Date.parse("2026-03-31T12:00:00.000Z"), 0));
 
     expect(renderer.root.findAllByProps({ accessibilityLabel: "Delete this entry" })).toHaveLength(0);
+  });
+
+  it("displays the normalized mood number beside the label for legacy v2 higher-is-better entries", async () => {
+    const legacy: MoodEntry = {
+      ...entry(Date.parse("2026-06-10T12:00:00.000Z"), 0),
+      mood: 9,
+      moodScale: { version: 2, min: 0, max: 10, lowerIsBetter: false },
+    };
+    await renderModal(legacy);
+
+    expect(textValues()).toContain("1");
+    expect(textValues()).toContain("Great");
+    expect(textValues()).not.toContain("9");
   });
 });
