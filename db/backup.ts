@@ -93,7 +93,7 @@ export async function classifyBackupFile(uri: string): Promise<BackupFileCheck> 
 }
 
 // Keep the same decision for a skipped file throughout one scan. Retry next time.
-async function readIosBackup(uri: string, skipped: SkippedBackups): Promise<string | null> {
+async function readManagedBackup(uri: string, skipped: SkippedBackups): Promise<string | null> {
   if (skipped.has(uri)) return null;
   const file = await classifyBackupFile(uri);
   if (file.kind === "good") return file.contents;
@@ -109,7 +109,7 @@ async function migrateLegacyIosCacheBackupsIfNeeded(skipped: SkippedBackups): Pr
     const source = cache + name;
     const parsed = parseBackupFilename(name, source);
     if (!parsed) continue;
-    const contents = await readIosBackup(source, skipped);
+    const contents = await readManagedBackup(source, skipped);
     if (contents === null) continue;
 
     // A previous launch may have published a suffixed copy but stopped before
@@ -119,7 +119,7 @@ async function migrateLegacyIosCacheBackupsIfNeeded(skipped: SkippedBackups): Pr
     let pendingComparison = false;
     for (const file of existing) {
       if (file.timestamp !== parsed.timestamp) continue;
-      if (await readIosBackup(file.uri, skipped) === contents) {
+      if (await readManagedBackup(file.uri, skipped) === contents) {
         verified = true;
         break;
       }
@@ -383,7 +383,7 @@ async function getBackupFiles(skipped: SkippedBackups = new Map()): Promise<Back
     const files = await readBackupDirectory(directory);
     for (const file of files) {
       if (!seenUris.has(file.uri)) {
-        if (Platform.OS === "ios" && await readIosBackup(file.uri, skipped) === null) continue;
+        if (await readManagedBackup(file.uri, skipped) === null) continue;
         backupFiles.push(file);
         seenUris.add(file.uri);
       }

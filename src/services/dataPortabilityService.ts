@@ -13,7 +13,6 @@ import {
   clearMoodData,
   exportMoods,
   importMoods,
-  previewImportMoods,
   type ImportPreviewResult,
   type ImportResult,
 } from "@db/db";
@@ -159,10 +158,6 @@ export const dataPortabilityService = {
       addedEmotions: syncResult.addedEmotions,
       addedContexts: syncResult.addedContexts,
     };
-  },
-
-  previewImportData(jsonData: string): ImportPreviewResult {
-    return previewImportMoods(jsonData);
   },
 
   summarizeImportPreview(preview: ImportPreviewResult): string {
