@@ -131,6 +131,20 @@ describe("automatic backups on an iPhone", () => {
     platform.OS = "ios";
   });
 
+  it("warns about skipped files without hiding healthy backups and clears the warning on retry", async () => {
+    mocks.getBackupInfo.mockReset()
+      .mockResolvedValueOnce({ count: 2, files: [], latestBackup: null, damagedCount: 2, unavailableCount: 1 })
+      .mockResolvedValueOnce({ count: 5, files: [], latestBackup: null });
+    await openScreen();
+    const text = () => renderer.root.findAllByType("Text").map((node) => node.props.children).join(" ");
+    expect(text()).toContain("2 backups saved");
+    expect(text()).toContain("2 damaged");
+    expect(text()).toContain("1 unavailable");
+    await act(async () => { await renderer.root.findByProps({ accessibilityLabel: "Retry skipped backups" }).props.onPress(); });
+    expect(text()).toContain("5 backups saved");
+    expect(text()).not.toContain("damaged");
+  });
+
   it("shows a retry instead of off after a failed read and serializes changes", async () => {
     mocks.getAutomaticBackupsAllowed.mockRejectedValueOnce(new Error("read failed")).mockResolvedValue(true);
     await openScreen();

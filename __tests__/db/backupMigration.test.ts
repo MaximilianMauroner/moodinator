@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fs = vi.hoisted(() => ({
-  files: new Map<string, string>(),
+  files: new Map<string, string | Uint8Array>(),
+  denied: new Set<string>(),
   copy: vi.fn(),
   move: vi.fn(),
   publish: vi.fn(),
@@ -17,7 +18,8 @@ const other = '[{"timestamp":1790812800000,"mood":4}]';
 function read(uri: string) {
   const contents = fs.files.get(uri);
   if (contents === undefined) throw new Error("Missing file");
-  return contents;
+  if (fs.denied.has(uri)) throw new Error("Permission denied");
+  return typeof contents === "string" ? contents : new TextDecoder("utf-8", { fatal: true }).decode(contents);
 }
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
@@ -28,13 +30,16 @@ vi.mock("../../db/db", () => ({ exportMoods: async () => other }));
 vi.mock("expo-file-system/legacy", () => ({
   documentDirectory: "file:///documents/",
   cacheDirectory: "file:///cache/",
-  EncodingType: { UTF8: "utf8" },
+  EncodingType: { UTF8: "utf8", Base64: "base64" },
   getInfoAsync: async (uri: string) => ({
     exists: uri === docs || uri === cache || fs.files.has(uri), size: fs.files.get(uri)?.length,
   }),
   readDirectoryAsync: async (dir: string) =>
     [...fs.files.keys()].filter((uri) => uri.startsWith(dir)).map((uri) => uri.slice(dir.length)),
-  readAsStringAsync: async (uri: string) => read(uri),
+  readAsStringAsync: async (uri: string, options?: { encoding: string }) => {
+    if (options?.encoding === "base64" && !fs.denied.has(uri)) return Buffer.from(fs.files.get(uri)!).toString("base64");
+    return read(uri);
+  },
   writeAsStringAsync: async (uri: string, value: string) => { fs.files.set(uri, value); },
   moveAsync: fs.move,
   copyAsync: fs.copy,
@@ -50,6 +55,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-10T12:00:00Z"));
   fs.files.clear();
+  fs.denied.clear();
   fs.files.set(cache + name, original);
   // Expo legacy removes the destination even when the source has disappeared.
   fs.copy.mockImplementation(async ({ from, to }) => {
@@ -156,5 +162,52 @@ describe("legacy iOS cache migration", () => {
     expect(await (await launch()).cleanupOldBackups()).toBe(1);
     expect((await (await launch()).getBackupInfo()).count).toBe(8);
     expect(fs.files.has(docs + name)).toBe(false);
+  });
+});
+
+describe("isolated unreadable iOS backups", () => {
+  const healthy = name.replace("01.json", "02.json");
+  const globe = '[{"note":"🌍"}]';
+  const cut = Buffer.from(globe).subarray(0, Buffer.byteLength('[{"note":"') + 2);
+
+  it.each(["cache", "destination", "multiple"])("keeps listing and writing after restart with damage in %s", async (scenario) => {
+    fs.files.set(docs + healthy, other);
+    fs.files.set(cache + name, scenario === "cache" ? "[{" : globe);
+    if (scenario !== "cache") fs.files.set(docs + name, cut);
+    if (scenario === "multiple") {
+      fs.files.set(cache + healthy, "[{");
+      fs.files.set(docs + name.replace("01.json", "03.json"), "{");
+    }
+    for (let launchNumber = 0; launchNumber < 2; launchNumber++) {
+      const app = await launch();
+      const info = await app.getBackupInfo();
+      expect(info.files.map((file) => file.filename)).toContain(healthy);
+      expect(info.files.some((file) => file.filename === name)).toBe(false);
+      expect(info.damagedCount).toBe(scenario === "multiple" ? 3 : 1);
+      expect(await app.createBackup()).toMatchObject({ success: true });
+      if (scenario === "cache") expect(read(cache + name)).toBe("[{");
+      else {
+        expect(fs.files.get(docs + name)).toEqual(cut);
+        expect(read(docs + name.replace(".json", " (1).json"))).toBe(globe);
+      }
+    }
+    if (scenario === "multiple") {
+      for (let day = 11; day <= 19; day++) fs.files.set(docs + name.replace("01.json", `${day}.json`), other);
+      await (await launch()).cleanupOldBackups();
+      expect(fs.files.get(docs + name)).toEqual(cut);
+      expect(read(cache + healthy)).toBe("[{");
+      expect(read(docs + name.replace("01.json", "03.json"))).toBe("{");
+    }
+  });
+
+  it("reports a temporary access error separately and retries the same file", async () => {
+    fs.files.clear();
+    fs.files.set(docs + name, original);
+    fs.denied.add(docs + name);
+    const app = await launch();
+    expect(await app.getBackupInfo()).toMatchObject({ count: 0, damagedCount: 0, unavailableCount: 1 });
+    expect(await app.createBackup()).toMatchObject({ success: true });
+    fs.denied.clear();
+    expect(await app.getBackupInfo()).toMatchObject({ count: 2, unavailableCount: 0 });
   });
 });
