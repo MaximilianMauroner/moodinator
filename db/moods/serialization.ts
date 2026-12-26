@@ -228,7 +228,7 @@ export function serializeContextChoices(value: unknown): string | null {
   return labels.length === 1 && !labels[0]!.startsWith("[") ? labels[0]! : JSON.stringify(labels);
 }
 
-function deserializeContextChoices(value: unknown): string[] {
+export function deserializeContextChoices(value: unknown): string[] {
   if (typeof value === "string" && value.startsWith("[")) {
     try {
       const parsed: unknown = JSON.parse(value);

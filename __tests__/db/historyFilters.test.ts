@@ -1,6 +1,12 @@
 import { vi } from "vitest";
 import { createMockDb } from "./mockClient";
-import { getMoodsPaginated, getMoodsWithinRange, getAllMoods } from "../../db/moods/repository";
+import {
+  getMoodsPaginated,
+  getMoodsWithinRange,
+  getAllMoods,
+  getContextTagsFromMoods,
+  getHistoryContextChoicesFromMoods,
+} from "../../db/moods/repository";
 import type { MoodHistoryFilters } from "../../db/moods/repository";
 import { LEGACY_HIGHER_IS_BETTER_MOOD_SCALE_SNAPSHOT } from "../../domain/moodScale";
 const db = createMockDb();
@@ -49,4 +55,32 @@ it("orders equal timestamps by id across pages and matches full-range totals", a
   const range = await getMoodsWithinRange({ startDate: 1010, endDate: 1020 });
   expect(range).toEqual((await getAllMoods()).filter(entry => entry.timestamp >= 1010 && entry.timestamp <= 1020));
   expect((await query({ startDate: 1010, endDate: 1020 })).total).toBe(range.length);
+});
+
+it("filters history by With and Doing tags without polluting Where-only getContextTagsFromMoods", async () => {
+  const withJson = db.__addMood({
+    context_tags: "[]",
+    context_with: '["Family","Partner"]',
+    context_doing: '["Walking","Talking"]',
+  });
+  const withPlain = db.__addMood({
+    context_tags: "[]",
+    context_with: "Friends",
+    context_doing: "Cooking",
+  });
+
+  // getContextTagsFromMoods stays scoped to Where (context_tags) for preset sync.
+  expect(await getContextTagsFromMoods()).toEqual([]);
+
+  // History context choices include Where, With, and Doing (both JSON arrays and plain strings).
+  const choices = await getHistoryContextChoicesFromMoods();
+  expect(choices).toEqual(
+    expect.arrayContaining(["Family", "Partner", "Walking", "Talking", "Friends", "Cooking"])
+  );
+
+  // Filtering by With or Doing matches the entries case-insensitively.
+  expect((await query({ contexts: ["family"] })).data.map((e) => e.id)).toEqual([withJson.id]);
+  expect((await query({ contexts: ["walking"] })).data.map((e) => e.id)).toEqual([withJson.id]);
+  expect((await query({ contexts: ["friends"] })).data.map((e) => e.id)).toEqual([withPlain.id]);
+  expect((await query({ contexts: ["cooking"] })).data.map((e) => e.id)).toEqual([withPlain.id]);
 });

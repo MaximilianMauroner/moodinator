@@ -21,6 +21,7 @@ import {
   updateEmotionCategoryInMoods,
   getEmotionNamesFromMoods,
   getContextTagsFromMoods,
+  getHistoryContextChoicesFromMoods,
   clearMoodData,
   seedMoods,
   type PaginationOptions,
@@ -198,5 +199,9 @@ export const moodService: MoodServiceInterface = {
 
   async getContextTags(): Promise<string[]> {
     return getContextTagsFromMoods();
+  },
+
+  async getHistoryContextTags(): Promise<string[]> {
+    return getHistoryContextChoicesFromMoods();
   },
 };

@@ -6,6 +6,7 @@ import { getDb } from "../client";
 import { runInTransaction } from "../writeQueue";
 import { recordedTimeCondition, resolveDateRange, type MoodDateRange } from "./range";
 import {
+  deserializeContextChoices,
   normalizeInput,
   readStoredTimestamp,
   serializeContextChoices,
@@ -388,10 +389,22 @@ export async function getMoodsPaginated(
       WHERE (CASE WHEN item.type = 'text' THEN item.value ELSE json_extract(item.value, '$.name') END) = ? COLLATE NOCASE)`);
     params.push(emotion);
   }
+  const matchesContextChoice = (column: "context_with" | "context_doing") => `(
+    CASE
+      WHEN json_valid(${column}) AND json_type(${column}) = 'array'
+        THEN EXISTS (SELECT 1 FROM json_each(${column}) AS item
+          WHERE item.type = 'text' AND trim(item.value) = ? COLLATE NOCASE)
+      ELSE ${column} IS NOT NULL AND trim(${column}) = ? COLLATE NOCASE
+    END
+  )`;
   for (const context of filters.contexts ?? []) {
-    conditions.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
-      WHERE item.type = 'text' AND item.value = ? COLLATE NOCASE)`);
-    params.push(context);
+    conditions.push(`(
+      EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
+        WHERE item.type = 'text' AND item.value = ? COLLATE NOCASE)
+      OR ${matchesContextChoice("context_with")}
+      OR ${matchesContextChoice("context_doing")}
+    )`);
+    params.push(context, context, context, context, context);
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
@@ -579,6 +592,32 @@ export async function getContextTagsFromMoods(): Promise<string[]> {
 
   for (const row of rows) {
     for (const tag of parseHistoryContextTags(row.context_tags)) {
+      const key = tag.toLowerCase();
+      if (!key || seen.has(key)) {
+        continue;
+      }
+      seen.set(key, tag);
+    }
+  }
+
+  return Array.from(seen.values());
+}
+
+/** All distinct context labels across Where, With, and Doing for History filtering. */
+export async function getHistoryContextChoicesFromMoods(): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Pick<MoodRow, "context_tags" | "context_with" | "context_doing">>(
+    "SELECT context_tags, context_with, context_doing FROM moods ORDER BY timestamp DESC, id DESC;"
+  );
+  const seen = new Map<string, string>();
+
+  for (const row of rows) {
+    const labels = [
+      ...parseHistoryContextTags(row.context_tags),
+      ...deserializeContextChoices(row.context_with),
+      ...deserializeContextChoices(row.context_doing),
+    ];
+    for (const tag of labels) {
       const key = tag.toLowerCase();
       if (!key || seen.has(key)) {
         continue;
