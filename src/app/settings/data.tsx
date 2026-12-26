@@ -135,8 +135,8 @@ export default function DataSettingsScreen() {
         setLoading(null);
         return;
       }
-      const fileContent = await FileSystem.readAsStringAsync(result.assets[0].uri);
-      const importPreview = dataPortabilityService.previewImportData(fileContent);
+      const { contents: fileContent, preview: importPreview } =
+        await dataPortabilityService.readImportFile(result.assets[0].uri);
       Alert.alert(
         "Replace Current Data?",
         `${dataPortabilityService.summarizeImportPreview(importPreview)} This cannot be undone unless you have a separate Data Export or Backup.`,

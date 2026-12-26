@@ -1,5 +1,6 @@
 import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import {
+  classifyBackupFile,
   createBackup,
   getAutomaticBackupsAllowed,
   getBackupFolder,
@@ -140,6 +141,12 @@ export const dataPortabilityService = {
       ...resolved,
       jsonData: await exportMoods(resolved.payload),
     };
+  },
+
+  async readImportFile(uri: string) {
+    const file = await classifyBackupFile(uri);
+    if (file.kind !== "good") throw new Error(file.message);
+    return file;
   },
 
   async importData(jsonData: string): Promise<DataImportResult> {

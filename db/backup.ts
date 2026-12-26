@@ -3,6 +3,7 @@ import { requireNativeModule } from "expo";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { exportMoods } from "./db";
+import { previewImportMoods, type ImportPreviewResult } from "./moods/importExport";
 import {
   BACKUP_INTERVAL_MS,
   WEEKS_TO_KEEP,
@@ -59,19 +60,14 @@ async function unusedBackupUri(directory: string, filename: string): Promise<str
   return uri;
 }
 
-function isBackupArray(contents: string): boolean {
-  try {
-    return Array.isArray(JSON.parse(contents));
-  } catch {
-    return false;
-  }
-}
+type SkippedReason = "damaged" | "unavailable";
+type SkippedBackups = Map<string, SkippedReason>;
+type BackupFileCheck =
+  | { kind: "good"; contents: string; preview: ImportPreviewResult }
+  | { kind: SkippedReason; message: string };
 
-type SkippedBackups = Map<string, "damaged" | "unavailable">;
-
-/** Only isolate existing files. Preparation, staging and publication still fail closed. */
-async function readIosBackup(uri: string, skipped: SkippedBackups): Promise<string | null> {
-  if (skipped.has(uri)) return null;
+/** Read and validate without touching the database. Only a restorable copy counts. */
+export async function classifyBackupFile(uri: string): Promise<BackupFileCheck> {
   let contents: string;
   try {
     contents = await FileSystem.readAsStringAsync(uri);
@@ -81,18 +77,27 @@ async function readIosBackup(uri: string, skipped: SkippedBackups): Promise<stri
     try {
       await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     } catch {
-      skipped.set(uri, "unavailable");
-      return null;
+      return { kind: "unavailable", message: "Cannot read this file right now. Check access and try again." };
     }
     try {
       contents = await FileSystem.readAsStringAsync(uri);
     } catch {
-      skipped.set(uri, "damaged");
-      return null;
+      return { kind: "damaged", message: "This file cannot be decoded as UTF-8." };
     }
   }
-  if (isBackupArray(contents)) return contents;
-  skipped.set(uri, "damaged");
+  try {
+    return { kind: "good", contents, preview: previewImportMoods(contents) };
+  } catch (error) {
+    return { kind: "damaged", message: error instanceof Error ? error.message : "Invalid backup data." };
+  }
+}
+
+// Keep the same decision for a skipped file throughout one scan. Retry next time.
+async function readIosBackup(uri: string, skipped: SkippedBackups): Promise<string | null> {
+  if (skipped.has(uri)) return null;
+  const file = await classifyBackupFile(uri);
+  if (file.kind === "good") return file.contents;
+  skipped.set(uri, file.kind);
   return null;
 }
 
@@ -111,14 +116,19 @@ async function migrateLegacyIosCacheBackupsIfNeeded(skipped: SkippedBackups): Pr
     // deleting the source. Search all same-day names, even if a suffix is free.
     const existing = await readBackupDirectory(DEFAULT_BACKUP_DIR);
     let verified = false;
+    let pendingComparison = false;
     for (const file of existing) {
       if (file.timestamp !== parsed.timestamp) continue;
       if (await readIosBackup(file.uri, skipped) === contents) {
         verified = true;
         break;
       }
+      if (skipped.get(file.uri) === "unavailable") pendingComparison = true;
     }
 
+    // A locked same-day file may already be the published copy. Leave the
+    // source in cache until we can confirm a match or a genuine difference.
+    if (!verified && pendingComparison) continue;
     if (!verified) {
       // Only this staging name may be reused after a crash. Expo's legacy
       // move/copy removes its destination first, so never use it to publish.

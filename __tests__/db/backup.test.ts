@@ -38,6 +38,7 @@ vi.mock("expo", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: mocks.getItem, setItem: mocks.setItem },
 }));
+vi.mock("../../db/client", () => ({ getDb: vi.fn() }));
 vi.mock("../../db/db", () => ({ exportMoods: mocks.exportMoods }));
 vi.mock("expo-file-system/legacy", () => ({
   documentDirectory: "file:///documents/",
