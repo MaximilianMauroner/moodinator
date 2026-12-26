@@ -31,6 +31,7 @@ import {
   pickMoodValue,
   startOfDay,
   type DatePresetId,
+  type DateRangeFilter,
   type MoodRangeDraft,
 } from "./filterModel";
 import {
@@ -137,12 +138,13 @@ export function HistoryFilterSheet() {
     }
     if (emotions.length) next.emotions = emotions;
     if (contexts.length) next.contexts = contexts;
-    const range =
+    const range: DateRangeFilter =
       datePreset === "custom"
         ? { startDate: startOfDay(customStart), endDate: endOfDay(customEnd) }
         : datePresetRange(datePreset, new Date());
     if (range.startDate !== undefined) next.startDate = range.startDate;
     if (range.endDate !== undefined) next.endDate = range.endDate;
+    if (range.relative) next.relative = true;
     void setFilters(next);
     setVisible(false);
   };

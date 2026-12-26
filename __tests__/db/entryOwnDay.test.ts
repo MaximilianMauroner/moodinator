@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportMoods } from "../../db/moods/importExport";
 import { getMoodsPaginated, getMoodsWithinRange } from "../../db/moods/repository";
+import { datePresetRange, endOfDay, startOfDay, type DatePresetId } from "../../src/features/history/filterModel";
 import { createMockDb } from "./mockClient";
 
 const db = createMockDb();
@@ -61,4 +62,92 @@ it("counts the last seven days from the recorded day and never drops an entry ju
   db.__addMood({ note: "just now", timestamp: now - HOUR, utc_offset_minutes: -540 });
   db.__addMood({ note: "future", timestamp: now + HOUR, utc_offset_minutes: 240 });
   expect((await getMoodsWithinRange({ preset: "week" })).map((entry) => entry.note)).toEqual(["just now", "first day"]);
+});
+
+describe("where the clock changes at midnight", () => {
+  // Santiago skips 00:00-01:00 on 6 September and repeats 23:00-24:00 on 4 April.
+  beforeEach(() => { process.env.TZ = "America/Santiago"; });
+  const add = (note: string, iso: string, offset: number | null) =>
+    db.__addMood({ note, timestamp: Date.parse(iso), utc_offset_minutes: offset });
+  const on = async (month: number, date: number) => {
+    const local = new Date(2026, month - 1, date);
+    const range = { startDate: startOfDay(local), endDate: endOfDay(local) };
+    const history = (await getMoodsPaginated({ limit: 20, offset: 0, filters: range })).data.map((entry) => entry.note);
+    expect((await getMoodsWithinRange(range)).map((entry) => entry.note)).toEqual(history);
+    return history;
+  };
+
+  it("finds an entry recorded in the hour this phone skipped", async () => {
+    add("last on the 5th", "2026-09-06T03:59:59.999Z", 240);
+    add("half past midnight", "2026-09-06T04:30:00Z", 240);
+    add("last on the 6th", "2026-09-07T03:59:59.999Z", 240);
+    add("first on the 7th", "2026-09-07T04:00:00Z", 240);
+    expect(await on(9, 5)).toEqual(["last on the 5th"]);
+    expect(await on(9, 6)).toEqual(["last on the 6th", "half past midnight"]);
+    expect(await on(9, 7)).toEqual(["first on the 7th"]);
+  });
+
+  it("finds entries from both runs of the hour that happens twice", async () => {
+    add("first 23:30", "2026-04-05T02:30:00Z", 180);
+    add("second 23:30", "2026-04-05T03:30:00Z", 240);
+    add("first on the 5th", "2026-04-05T04:00:00Z", 240);
+    expect(await on(4, 4)).toEqual(["second 23:30", "first 23:30"]);
+    expect(await on(4, 5)).toEqual(["first on the 5th"]);
+  });
+
+  it("compares entries without an offset by their time, as before", async () => {
+    add("before", "2026-09-06T03:59:59.999Z", null);
+    add("first", "2026-09-06T04:00:00Z", null);
+    expect(await on(9, 6)).toEqual(["first"]);
+  });
+
+  it("starts the last seven days at midnight, also when today is the day of the change", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 8, 6, 12));
+    add("before", "2026-08-31T03:59:00Z", 240);
+    add("first day, 00:30", "2026-08-31T04:30:00Z", 240);
+    expect((await getMoodsWithinRange({ preset: "week" })).map((entry) => entry.note)).toEqual(["first day, 00:30"]);
+  });
+});
+
+it("still takes bounds in the middle of a day", async () => {
+  const at = (hour: number, minute = 0) => new Date(2026, 5, 10, hour, minute).getTime();
+  // Recorded at 09:59, 10:00, 12:30 and 12:31 on June 10 in Tokyo.
+  for (const [hour, minute] of [[9, 59], [10, 0], [12, 30], [12, 31]]) {
+    db.__addMood({ note: `${hour}:${minute}`, timestamp: Date.UTC(2026, 5, 10, hour! - 9, minute), utc_offset_minutes: -540 });
+  }
+  expect((await getMoodsWithinRange({ startDate: at(10), endDate: at(12, 30) })).map((entry) => entry.note)).toEqual(["12:30", "10:0"]);
+});
+
+describe("relative choices in History", () => {
+  const shown = async (filters: ReturnType<typeof datePresetRange>) =>
+    (await getMoodsPaginated({ limit: 20, offset: 0, filters })).data.map((entry) => entry.note);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const noon = new Date(2026, 5, 10, 12).getTime();
+    vi.setSystemTime(noon);
+    // Made an hour ago, where it was already June 11.
+    db.__addMood({ note: "just now", timestamp: noon - HOUR, utc_offset_minutes: -540 });
+  });
+
+  it.each([["7d", 6], ["30d", 29], ["90d", 89]] as [DatePresetId, number][])(
+    "%s shows an entry just made in another time zone and starts on the recorded day", async (preset, daysBack) => {
+      // 00:30 on the first day in Tokyo, and 23:30 the day before.
+      const first = Date.UTC(2026, 5, 10 - daysBack, 0, 30) - 9 * HOUR;
+      db.__addMood({ note: "first day", timestamp: first, utc_offset_minutes: -540 });
+      db.__addMood({ note: "too old", timestamp: first - HOUR, utc_offset_minutes: -540 });
+      expect(await shown(datePresetRange(preset, new Date()))).toEqual(["just now", "first day"]);
+    });
+
+  it("agrees with the weekly and monthly export", async () => {
+    for (const [preset, range] of [["7d", "week"], ["30d", "month"]] as const) {
+      const exportedNotes = (JSON.parse(await exportMoods({ preset: range })) as { note: string }[]).map((entry) => entry.note);
+      expect(await shown(datePresetRange(preset, new Date()))).toEqual(exportedNotes);
+    }
+  });
+
+  it("uses the recorded day at both ends for hand-picked dates", async () => {
+    expect(await shown({ startDate: day(4).startDate, endDate: day(10).endDate })).toEqual([]);
+    expect(await shown({ startDate: day(4).startDate, endDate: day(11).endDate })).toEqual(["just now"]);
+  });
 });

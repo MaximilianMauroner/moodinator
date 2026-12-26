@@ -324,6 +324,11 @@ export type MoodHistoryFilters = {
   contexts?: string[];
   startDate?: number;
   endDate?: number;
+  /**
+   * Set for choices such as "Last 7 days". The range then ends at `endDate` as a
+   * moment in time, so an entry just made where it is already tomorrow is included.
+   */
+  relative?: boolean;
 };
 
 export type PaginationOptions = {
@@ -368,7 +373,10 @@ export async function getMoodsPaginated(
     }
   }
   for (const [operator, bound] of [[">=", filters.startDate], ["<=", filters.endDate]] as const) {
-    if (bound !== undefined) {
+    if (bound !== undefined && operator === "<=" && filters.relative) {
+      conditions.push("timestamp <= ?");
+      params.push(bound);
+    } else if (bound !== undefined) {
       const { sql, params: bounds } = recordedTimeCondition(operator, bound);
       conditions.push(sql);
       params.push(...bounds);

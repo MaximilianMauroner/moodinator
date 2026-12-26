@@ -25,7 +25,7 @@ export const DATE_PRESETS = (
   ["any", "7d", "30d", "90d", "year", "custom"] as const
 ).map((id) => ({ id, label: DATE_PRESET_LABELS[id] }));
 
-export type DateRangeFilter = Pick<MoodHistoryFilters, "startDate" | "endDate">;
+export type DateRangeFilter = Pick<MoodHistoryFilters, "startDate" | "endDate" | "relative">;
 
 export type MoodRange = { min: number; max: number };
 
@@ -60,11 +60,11 @@ function daysBefore(now: Date, days: number): Date {
 export function datePresetRange(id: DatePresetId, now: Date): DateRangeFilter {
   switch (id) {
     case "7d":
-      return { startDate: startOfDay(daysBefore(now, 6)), endDate: endOfDay(now) };
+      return { startDate: startOfDay(daysBefore(now, 6)), endDate: endOfDay(now), relative: true };
     case "30d":
-      return { startDate: startOfDay(daysBefore(now, 29)), endDate: endOfDay(now) };
+      return { startDate: startOfDay(daysBefore(now, 29)), endDate: endOfDay(now), relative: true };
     case "90d":
-      return { startDate: startOfDay(daysBefore(now, 89)), endDate: endOfDay(now) };
+      return { startDate: startOfDay(daysBefore(now, 89)), endDate: endOfDay(now), relative: true };
     case "year":
       return {
         startDate: startOfDay(new Date(now.getFullYear(), 0, 1)),
@@ -88,7 +88,8 @@ export function matchDatePreset(range: DateRangeFilter, now: Date): DatePresetId
     const candidate = datePresetRange(preset.id, now);
     if (
       candidate.startDate === range.startDate &&
-      candidate.endDate === range.endDate
+      candidate.endDate === range.endDate &&
+      candidate.relative === range.relative
     )
       return preset.id;
   }
@@ -227,6 +228,7 @@ export function removeFilter(
   if (chipId === "date") {
     delete next.startDate;
     delete next.endDate;
+    delete next.relative;
   } else if (chipId === "mood") {
     delete next.minMood;
     delete next.maxMood;
