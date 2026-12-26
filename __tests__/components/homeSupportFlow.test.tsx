@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   useRings: false,
   lastEntry: undefined as MoodEntry | undefined,
   blur: undefined as (() => void) | undefined,
+  alert: vi.fn(),
   support: vi.fn<(options: { onDecline?: () => void }) => void>(),
   store: {
     create: vi.fn<(input: MoodEntryInput) => Promise<MoodEntry>>(),
@@ -81,6 +82,7 @@ vi.mock("@/services/moodQueries", () => ({ moodQueries: { recent: () => ({}) } }
 vi.mock("@/hooks/usePullToRefresh", () => ({ usePullToRefresh: () => ({ refreshing: false, onRefresh: vi.fn() }) }));
 vi.mock("@/lib/haptics", () => ({ haptics: { commit: vi.fn(), reject: vi.fn() } }));
 vi.mock("@/lib/showCrisisSupportAlert", () => ({ showCrisisSupportAlert: mocks.support }));
+vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: mocks.alert } }));
 vi.mock("@/services/toastService", () => ({ toastService: { showKeptMood: vi.fn(), error: vi.fn() } }));
 
 import HomeScreen from "@/app/(tabs)/index";
@@ -233,4 +235,14 @@ it.each([9, 10])("saves the full severe check-in %s before support and offers Un
   expect(host("QuickDetail").props.visible).toBe(false);
   await vi.mocked(toastService.showKeptMood).mock.calls[0]![1]!();
   expect(mocks.store.remove).toHaveBeenCalledTimes(1);
+});
+
+// The app's own dialog closes when the app locks. The phone's dialog would stay above the lock screen.
+it("reports a failed save in the app's own dialog", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  mocks.store.create.mockRejectedValueOnce(new Error("disk full"));
+  await act(async () => { renderer = create(<HomeScreen />); });
+  await act(async () => host("DetailedPicker").props.onMoodPress(9));
+  expect(mocks.alert).toHaveBeenCalledExactlyOnceWith("Save failed", expect.any(String));
+  log.mockRestore();
 });
