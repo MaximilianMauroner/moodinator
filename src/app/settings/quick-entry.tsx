@@ -1,7 +1,7 @@
 import React, { useCallback } from "react";
 import { View, Text, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import type { QuickEntryPrefs } from "@/lib/entrySettings";
 import { SettingsPageHeader } from "@/features/settings/components/SettingsPageHeader";

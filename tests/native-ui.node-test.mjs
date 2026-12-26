@@ -1959,6 +1959,7 @@ function evaluateQaConfig(filename, workspace, env) {
       if (specifier === "expo/metro-config") return { getDefaultConfig: () => ({ resolver: {}, transformer: {} }) };
       if (specifier === "nativewind/metro") return { withNativeWind: (config) => config };
       if (specifier === "./scripts/qa-source-provenance") return require("../scripts/qa-source-provenance.js");
+      if (specifier === "./scripts/metro-material-symbols") return require("../scripts/metro-material-symbols.js");
       return require(specifier);
     },
   }, { filename });
