@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createMockDb } from "./mockClient";
+import { exportMoods, importMoods, previewImportMoods } from "../../db/moods/importExport";
+
+const mockDb = createMockDb();
+vi.mock("../../db/client", () => ({ getDb: async () => mockDb }));
+
 const fs = vi.hoisted(() => ({
   files: new Map<string, string | Uint8Array>(),
   denied: new Set<string>(),
@@ -167,8 +173,8 @@ describe("legacy iOS cache migration", () => {
 
 describe("isolated unreadable iOS backups", () => {
   const healthy = name.replace("01.json", "02.json");
-  const globe = '[{"note":"🌍"}]';
-  const cut = Buffer.from(globe).subarray(0, Buffer.byteLength('[{"note":"') + 2);
+  const globe = '[{"timestamp":1790812800000,"mood":3,"note":"🌍"}]';
+  const cut = Buffer.from(globe).subarray(0, Buffer.byteLength(globe.split('🌍')[0]) + 2);
 
   it.each(["cache", "destination", "multiple"])("keeps listing and writing after restart with damage in %s", async (scenario) => {
     fs.files.set(docs + healthy, other);
@@ -182,6 +188,14 @@ describe("isolated unreadable iOS backups", () => {
       const app = await launch();
       const info = await app.getBackupInfo();
       expect(info.files.map((file) => file.filename)).toContain(healthy);
+      for (const file of info.files) {
+        const contents = read(docs + file.filename);
+        expect(previewImportMoods(contents)).toEqual({ entryCount: 1 });
+        expect(await importMoods(contents)).toMatchObject({ imported: 1 });
+      }
+      const before = await exportMoods();
+      await expect(importMoods("[{")).rejects.toThrow();
+      expect(await exportMoods()).toBe(before);
       expect(info.files.some((file) => file.filename === name)).toBe(false);
       expect(info.damagedCount).toBe(scenario === "multiple" ? 3 : 1);
       expect(await app.createBackup()).toMatchObject({ success: true });
@@ -209,5 +223,64 @@ describe("isolated unreadable iOS backups", () => {
     expect(await app.createBackup()).toMatchObject({ success: true });
     fs.denied.clear();
     expect(await app.getBackupInfo()).toMatchObject({ count: 2, unavailableCount: 0 });
+  });
+});
+
+describe("restore validation during migration and retention", () => {
+  function seedEight() {
+    fs.files.clear();
+    for (let day = 1; day <= 8; day++) {
+      fs.files.set(docs + name.replace("01.json", `0${day}.json`), original);
+    }
+  }
+
+  it.each(['[{"note":"🌍"}]', '[{'])("retains eight restorable copies beside %s", async (invalid) => {
+    seedEight();
+    const bad = docs + name.replace("01.json", "08.json");
+    fs.files.set(bad, invalid);
+    const app = await launch();
+    expect(await app.createBackup()).toMatchObject({ success: true });
+    const info = await app.getBackupInfo();
+    expect(read(docs + name)).toBe(original);
+    expect(read(bad)).toBe(invalid);
+    expect(info).toMatchObject({ count: 8, damagedCount: 1 });
+    for (const file of info.files) expect(previewImportMoods(read(docs + file.filename)).entryCount).toBe(1);
+    const before = await exportMoods();
+    await expect(importMoods(invalid)).rejects.toThrow();
+    expect(await exportMoods()).toBe(before);
+  });
+
+  it("defers a locked published match and retires only the duplicate after restart", async () => {
+    fs.files.set(docs + name, original);
+    fs.files.set(docs + name.replace("01.json", "02.json"), other);
+    fs.denied.add(docs + name);
+    const info = await (await launch()).getBackupInfo();
+    expect(fs.copy).not.toHaveBeenCalled();
+    expect(read(cache + name)).toBe(original);
+    expect(info).toMatchObject({ count: 1, unavailableCount: 1 });
+    fs.denied.clear();
+    expect(await (await launch()).getBackupInfo()).toMatchObject({ count: 2, unavailableCount: 0 });
+    expect(fs.files.has(cache + name)).toBe(false);
+    expect(fs.files.size).toBe(2);
+  });
+
+  it("preserves a locked copy through retention until it is readable again", async () => {
+    seedEight();
+    fs.denied.add(docs + name);
+    const app = await launch();
+    expect(await app.createBackup()).toMatchObject({ success: true });
+    expect(await app.getBackupInfo()).toMatchObject({ count: 8, unavailableCount: 1 });
+    fs.denied.clear();
+    expect(await app.getBackupInfo()).toMatchObject({ count: 9, unavailableCount: 0 });
+    expect(await app.cleanupOldBackups()).toBe(1);
+    expect((await app.getBackupInfo()).count).toBe(8);
+  });
+
+  it("never moves or retires a cache array with an invalid entry", async () => {
+    const invalid = '[{"mood":3}]';
+    fs.files.set(cache + name, invalid);
+    expect(await (await launch()).getBackupInfo()).toMatchObject({ count: 0, damagedCount: 1 });
+    expect(read(cache + name)).toBe(invalid);
+    expect(fs.copy).not.toHaveBeenCalled();
   });
 });
