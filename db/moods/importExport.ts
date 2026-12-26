@@ -17,14 +17,6 @@ import {
 } from "./serialization";
 import { parseEmotionItem } from "./emotionUtils";
 
-function sanitizeBasedOnEntryId(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
-    return null;
-  }
-
-  return value;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -122,7 +114,8 @@ function normalizeReplacementImportEntries(parsed: unknown[]): {
       contextDoing: sanitizeContextChoices(rawMood.contextDoing),
       energy: sanitizeEnergy(rawMood.energy),
       moodScale: sanitizeImportedMoodScale(rawMood.moodScale),
-      basedOnEntryId: sanitizeBasedOnEntryId(rawMood.basedOnEntryId),
+      // Imported entries get new numbers, so the old one would name another entry.
+      basedOnEntryId: null,
     });
   }
 
@@ -252,7 +245,6 @@ export async function importOldBackup(jsonData: string): Promise<ImportResult> {
       const contextSource = mood?.contextTags ?? mood?.context ?? [];
       const contextTags = sanitizeImportedArray(contextSource);
       const energy = sanitizeEnergy(mood?.energy);
-      const basedOnEntryId = sanitizeBasedOnEntryId(mood?.basedOnEntryId);
       // Legacy backups did not carry moodScale; assume the current local scale.
       const moodScale = sanitizeImportedMoodScale(mood?.moodScale);
 
@@ -267,7 +259,7 @@ export async function importOldBackup(jsonData: string): Promise<ImportResult> {
         contextDoing: sanitizeContextChoices(mood.contextDoing),
         energy,
         moodScale,
-        basedOnEntryId,
+        basedOnEntryId: null,
       });
 
       result.imported++;
