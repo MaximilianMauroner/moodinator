@@ -83,4 +83,7 @@ it("filters history by With and Doing tags without polluting Where-only getConte
   expect((await query({ contexts: ["walking"] })).data.map((e) => e.id)).toEqual([withJson.id]);
   expect((await query({ contexts: ["friends"] })).data.map((e) => e.id)).toEqual([withPlain.id]);
   expect((await query({ contexts: ["cooking"] })).data.map((e) => e.id)).toEqual([withPlain.id]);
+
+  const paddedWhere = db.__addMood({ context_tags: '[" Home "]' });
+  expect((await query({ contexts: ["Home"] })).data.map((e) => e.id)).toEqual([paddedWhere.id]);
 });

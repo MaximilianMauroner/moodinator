@@ -119,3 +119,43 @@ it("uses local calendar dates in custom-range labels and exported CSV filename a
     else process.env.TZ = originalTz;
   }
 });
+
+it("does not show an export error if cleaning up the temporary CSV fails after sharing", async () => {
+  mocks.alert.mockReset();
+  mocks.writeAsStringAsync.mockReset().mockResolvedValue(undefined);
+  mocks.shareAsync.mockReset().mockResolvedValue(undefined);
+  mocks.deleteAsync.mockReset().mockRejectedValueOnce(new Error("unlink failed"));
+  mocks.getInRange.mockReset().mockResolvedValue([{ id: 1, mood: 3, timestamp: Date.parse("2026-06-10T12:00:00Z") }]);
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  try {
+    const exportButton = labelled("Export CSV for Therapist")!;
+    await act(async () => exportButton.props.onPress());
+    mocks.alert.mockClear();
+    await act(async () => {
+      await renderer.root.findByProps({ accessibilityLabel: "Export CSV for Therapist" }).props.onPress();
+    });
+    const confirmCall = mocks.alert.mock.calls[0]!;
+    mocks.alert.mockClear();
+    await act(async () => confirmCall[2]!.find((button) => button.text === "Create report")!.onPress!());
+
+    expect(mocks.shareAsync).toHaveBeenCalledTimes(1);
+    expect(mocks.alert).not.toHaveBeenCalledWith("Export failed", expect.anything());
+  } finally {
+    warnSpy.mockRestore();
+  }
+});
+
+it("parses fractional SQLite DATETIME strings as UTC regardless of local timezone", async () => {
+  const originalTz = process.env.TZ;
+  process.env.TZ = "Europe/Vienna";
+  try {
+    const { parseStoredTimestamp } = await import("../../db/moods/serialization");
+    expect(parseStoredTimestamp("2026-06-08 12:00:00.500")).toBe(Date.UTC(2026, 5, 8, 12, 0, 0, 500));
+    expect(parseStoredTimestamp("2026-06-08 12:00:00.5")).toBe(Date.UTC(2026, 5, 8, 12, 0, 0, 500));
+    expect(parseStoredTimestamp("2026-02-31 12:00:00.500")).toBeNull();
+  } finally {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
+});

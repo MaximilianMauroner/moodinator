@@ -235,7 +235,11 @@ export default function TherapyExportScreen() {
           );
         }
       } finally {
-        await FileSystem.deleteAsync(fileUri, { idempotent: true });
+        try {
+          await FileSystem.deleteAsync(fileUri, { idempotent: true });
+        } catch (cleanupError) {
+          console.warn("Therapy export cleanup failed:", cleanupError);
+        }
       }
     } catch (error) {
       console.error("Therapy export failed", error);

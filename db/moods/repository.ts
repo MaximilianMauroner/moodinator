@@ -400,7 +400,7 @@ export async function getMoodsPaginated(
   for (const context of filters.contexts ?? []) {
     conditions.push(`(
       EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
-        WHERE item.type = 'text' AND item.value = ? COLLATE NOCASE)
+        WHERE item.type = 'text' AND trim(item.value) = ? COLLATE NOCASE)
       OR ${matchesContextChoice("context_with")}
       OR ${matchesContextChoice("context_doing")}
     )`);
