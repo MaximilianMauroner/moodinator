@@ -6,6 +6,10 @@ const mocks = vi.hoisted(() => ({
   back: vi.fn(),
   alert: vi.fn<(title: string, message?: string, buttons?: { text: string; onPress?: () => void }[]) => void>(),
   getInRange: vi.fn(),
+  writeAsStringAsync: vi.fn(),
+  deleteAsync: vi.fn(),
+  isAvailableAsync: vi.fn(async () => true),
+  shareAsync: vi.fn(async () => {}),
 }));
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator", Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch",
@@ -19,8 +23,16 @@ vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("nativewind", () => ({ useColorScheme: () => ({ colorScheme: "light" }) }));
 vi.mock("@/components/ui/PrivateDateTimePicker", () => ({ PrivateDateTimePicker: "DatePicker" }));
-vi.mock("expo-file-system/legacy", () => ({}));
-vi.mock("expo-sharing", () => ({}));
+vi.mock("expo-file-system/legacy", () => ({
+  cacheDirectory: "file:///cache/",
+  EncodingType: { UTF8: "utf8" },
+  writeAsStringAsync: mocks.writeAsStringAsync,
+  deleteAsync: mocks.deleteAsync,
+}));
+vi.mock("expo-sharing", () => ({
+  isAvailableAsync: mocks.isAvailableAsync,
+  shareAsync: mocks.shareAsync,
+}));
 vi.mock("expo-clipboard", () => ({}));
 vi.mock("@/lib/therapyExportPrefs", () => ({
   getTherapyExportPrefs: vi.fn(async () => ({ fields: ["timestamp", "mood"] })),
@@ -72,4 +84,38 @@ it("names the back, date and export buttons, and says when a report is being mad
   await act(async () => exportButton().props.onPress());
   await act(async () => mocks.alert.mock.calls[0]![2]!.find((button) => button.text === "Create report")!.onPress!());
   expect(exportButton().props.accessibilityState).toEqual({ disabled: true, busy: true });
+});
+
+it("uses local calendar dates in custom-range labels and exported CSV filename after midnight", async () => {
+  const originalTz = process.env.TZ;
+  process.env.TZ = "Europe/Vienna";
+  vi.useFakeTimers();
+  // 2026-06-10 00:30 CEST (2026-06-09 22:30 UTC)
+  vi.setSystemTime(new Date("2026-06-09T22:30:00Z"));
+  mocks.alert.mockReset();
+  mocks.writeAsStringAsync.mockReset().mockResolvedValue(undefined);
+  mocks.deleteAsync.mockReset().mockResolvedValue(undefined);
+  mocks.getInRange.mockReset().mockResolvedValue([{ id: 1, mood: 3, timestamp: Date.parse("2026-06-09T22:30:00Z") }]);
+
+  try {
+    await act(async () => renderer.unmount());
+    await act(async () => { renderer = create(<TherapyExportScreen />); });
+    const custom = all("Pressable").filter((node) => node.props.accessibilityRole === "radio")[3]!;
+    await act(async () => custom.props.onPress());
+
+    const exportButton = labelled("Export CSV for Therapist")!;
+    await act(async () => exportButton.props.onPress());
+    expect(mocks.alert.mock.calls[0]?.[1]).toContain("2026-06-04 → 2026-06-10");
+
+    await act(async () => mocks.alert.mock.calls[0]![2]!.find((button) => button.text === "Create report")!.onPress!());
+    expect(mocks.writeAsStringAsync).toHaveBeenCalledWith(
+      "file:///cache/therapy-export-2026-06-04-to-2026-06-10.csv",
+      undefined,
+      expect.anything()
+    );
+  } finally {
+    vi.useRealTimers();
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
 });

@@ -20,7 +20,7 @@ import {
 } from "@db/db";
 import type { MoodDateRange } from "@db/moods/range";
 import type { Emotion } from "@db/types";
-import { endOfLocalDay } from "@/lib/localDay";
+import { endOfLocalDay, formatLocalDateSlug } from "@/lib/localDay";
 import { presetSyncService } from "@/services/presetSyncService";
 import { reconcileRemindersAfterMoodChange } from "./reminderReconciliation";
 import { InternalBackupDeleteError } from "./localDataErrors";
@@ -66,10 +66,6 @@ export type DataImportResult = ImportResult & {
   addedContexts: string[];
 };
 
-function formatDateSlug(date: Date) {
-  return date.toISOString().split("T")[0];
-}
-
 function resolveExportRangePayload(
   range: ExportRange,
   customStartDate: Date,
@@ -97,14 +93,14 @@ function buildExportFileName(request: ExportRequest): string {
   const now = request.now ?? new Date();
 
   if (request.range === "custom") {
-    return `moodinator-export-${formatDateSlug(request.customStartDate)}-to-${formatDateSlug(request.customEndDate)}.json`;
+    return `moodinator-export-${formatLocalDateSlug(request.customStartDate)}-to-${formatLocalDateSlug(request.customEndDate)}.json`;
   }
 
   if (request.range === "full") {
-    return `moodinator-export-full-${formatDateSlug(now)}.json`;
+    return `moodinator-export-full-${formatLocalDateSlug(now)}.json`;
   }
 
-  return `moodinator-export-${request.range}-${formatDateSlug(now)}.json`;
+  return `moodinator-export-${request.range}-${formatLocalDateSlug(now)}.json`;
 }
 
 export const dataPortabilityService = {

@@ -33,7 +33,7 @@ import {
   type MoodRangePreset,
 } from "@/services/moodService";
 import { buildTherapyExportCsv } from "@/services/therapyExportService";
-import { endOfLocalDay } from "@/lib/localDay";
+import { endOfLocalDay, formatLocalDateSlug } from "@/lib/localDay";
 import { getThemedColor } from "@/constants/colors";
 
 type RangeOption = MoodRangePreset | "custom";
@@ -110,7 +110,7 @@ const RANGE_OPTIONS: {
 ];
 
 function formatDateSlug(date: Date) {
-  return date.toISOString().split("T")[0];
+  return formatLocalDateSlug(date);
 }
 
 export default function TherapyExportScreen() {

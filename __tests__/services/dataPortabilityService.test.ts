@@ -96,6 +96,35 @@ describe("dataPortabilityService", () => {
       const request = dataPortabilityService.resolveExportRequest({ range: "custom", customStartDate: day, customEndDate: day });
       expect(request).toMatchObject({ ok: true, payload: { endDate: Date.parse(end) } });
     });
+
+    it("uses local calendar dates in export filenames after local midnight", () => {
+      process.env.TZ = "Europe/Vienna";
+      const customStartDate = new Date(2026, 5, 4, 0, 30);
+      const customEndDate = new Date(2026, 5, 10, 0, 30);
+      const now = new Date(2026, 5, 10, 0, 30);
+
+      const custom = dataPortabilityService.resolveExportRequest({
+        range: "custom",
+        customStartDate,
+        customEndDate,
+        now,
+      });
+      const full = dataPortabilityService.resolveExportRequest({
+        range: "full",
+        customStartDate,
+        customEndDate,
+        now,
+      });
+
+      expect(custom).toMatchObject({
+        ok: true,
+        fileName: "moodinator-export-2026-06-04-to-2026-06-10.json",
+      });
+      expect(full).toMatchObject({
+        ok: true,
+        fileName: "moodinator-export-full-2026-06-10.json",
+      });
+    });
   });
 
   it("rejects invalid custom export ranges before exporting", async () => {
