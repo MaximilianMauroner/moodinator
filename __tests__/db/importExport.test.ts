@@ -371,7 +371,7 @@ describe("Import/Export", () => {
       ["a boolean", true],
     ])("rejects a replacement import whose note is %s", async (_label, note) => {
       await expect(importMoods(JSON.stringify([{ mood: 3, note }]))).rejects.toThrow(
-        /Entry 0: Note must be text/
+        /Entry 1: Note must be text/
       );
       expect(mockDb.__getMoods()).toHaveLength(0);
     });
@@ -379,7 +379,7 @@ describe("Import/Export", () => {
     it("rejects a non-text legacy notes key too", async () => {
       await expect(
         importMoods(JSON.stringify([{ mood: 3, notes: { a: 1 } }]))
-      ).rejects.toThrow(/Entry 0: Note must be text/);
+      ).rejects.toThrow(/Entry 1: Note must be text/);
     });
 
     it("accepts a null or absent note", async () => {
@@ -422,13 +422,50 @@ describe("Import/Export", () => {
       expect(JSON.parse(await exportMoods()).map((mood: MoodEntry) => mood.timestamp).sort()).toEqual([...dates].sort());
     });
 
-    it.each([undefined, null, "2024-01-15T12:00:00Z", "", {}, true])(
+    it("reads the dates SQLite wrote in the first version's backups as UTC", async () => {
+      const zone = process.env.TZ;
+      process.env.TZ = "America/New_York";
+      try {
+        const data = JSON.stringify([
+          { id: 1, mood: 4, note: "first version", timestamp: "2024-02-29 23:30:05" },
+          { id: 2, mood: 6, note: "newer", timestamp: NOW },
+        ]);
+        expect(previewImportMoods(data)).toEqual({ entryCount: 2 });
+        await importMoods(data);
+      } finally {
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+      }
+      expect(mockDb.__getMoods().map((mood) => [mood.note, mood.timestamp])).toEqual(expect.arrayContaining([
+        ["first version", Date.UTC(2024, 1, 29, 23, 30, 5)], ["newer", NOW],
+      ]));
+    });
+
+    it("keeps the first and last date JavaScript can show", async () => {
+      await importMoods(JSON.stringify([{ mood: 5, timestamp: 8.64e15 }, { mood: 5, timestamp: -8.64e15 }]));
+      expect(mockDb.__getMoods()).toHaveLength(2);
+    });
+
+    it("counts entries from 1 in every message", () => {
+      const now = { timestamp: NOW };
+      const data = JSON.stringify(["text", now, { ...now, mood: 11 }, { ...now, mood: 5, note: 1 }, { mood: 5 }]);
+      expect(() => previewImportMoods(data)).toThrow("Import contains invalid entries: "
+        + "Entry 1: Entry must be an object; Entry 2: Missing mood value; "
+        + "Entry 3: Mood value must be an integer between 0 and 10; Entry 4: Note must be text; "
+        + "Entry 5: Date is missing or cannot be read");
+    });
+
+    it.each([
+      undefined, null, "2024-01-15T12:00:00Z", "", {}, true, 8.64e15 + 1, -8.64e15 - 1, 1e300, "1705320000000",
+      "2023-02-29 12:00:00", "2024-13-01 12:00:00", "2024-04-31 12:00:00", "2024-01-15 24:00:00", "2024-01-15 12:60:00",
+      "2024-01-15 12:00", "2024-01-15", " 2024-01-15 12:00:00", "2024-01-15 12:00:00\n", "2024-01-15 12:00:00.000",
+    ])(
       "refuses a backup with the date %j and keeps the current entries", async (timestamp) => {
         mockDb.__addMood({ mood: 9, timestamp: 1000 });
         const data = JSON.stringify([{ mood: 5, timestamp: NOW }, { mood: 5, timestamp }]);
 
-        expect(() => previewImportMoods(data)).toThrow("Entry 1: Date is missing or not a number");
-        await expect(importMoods(data)).rejects.toThrow("Entry 1: Date is missing or not a number");
+        expect(() => previewImportMoods(data)).toThrow("Entry 2: Date is missing or cannot be read");
+        await expect(importMoods(data)).rejects.toThrow("Entry 2: Date is missing or cannot be read");
         expect(mockDb.__getMoods()).toMatchObject([{ mood: 9, timestamp: 1000 }]);
       });
   });
