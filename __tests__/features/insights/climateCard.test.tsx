@@ -13,7 +13,7 @@ vi.mock("react-native", () => ({
   Platform: { select: () => undefined },
   useWindowDimensions: () => ({ width: 360, height: 800, scale: 3, fontScale: window.fontScale }),
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/components/ui/SurfaceCard", () => ({
   SurfaceCard: ({ children }: { children: React.ReactNode }) => children,
 }));

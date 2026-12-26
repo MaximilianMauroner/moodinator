@@ -60,7 +60,7 @@ vi.mock("react-native-reanimated", () => ({
   FadeIn: { duration: () => undefined },
   FadeOut: { duration: () => undefined },
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "light" }));
 vi.mock("@/components/entry/ThumbRings", () => ({ ThumbRings: "ThumbRings" }));
 vi.mock("react-native-safe-area-context", () => ({
