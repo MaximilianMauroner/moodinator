@@ -125,6 +125,19 @@ describe("letting go of the mood line", () => {
       expect(saved(0).mood).toBe(mood);
     });
 
+  it("saves the level under the finger when it moves and lifts before the screen updates", async () => {
+    await chooseMood(6);
+    await act(async () => byId("check-in-mood-strip").props.onLayout({ nativeEvent: { layout: { width: 330 } } }));
+    await act(async () => {
+      const pan = gesture();
+      pan.update({ x: 151 });
+      pan.end({ x: 149 }, true);
+      pan.finalize();
+    });
+    await press("Save check-in");
+    expect(saved(0).mood).toBe(6);
+  });
+
   it("chooses nothing when the slide is cancelled", async () => {
     await slide(149, 151, false);
     expect(byLabel("Save check-in")).toBeUndefined();
@@ -145,6 +158,49 @@ describe("letting go of the energy bars", () => {
       await slide(from, to);
       expect(saved(0).energy).toBe(energy);
     });
+
+  describe("before the screen updates", () => {
+    // Bars are 30 points wide: 4 lies between 120 and 150, 5 between 150 and 180.
+    const FOUR = 135, FIVE = 165;
+    const tap = (level: number) => byId(`energy-level-${level}`).props.onPress();
+    /** Runs everything in one act, so nothing renders in between. */
+    const together = (steps: (pan: Pan) => void) =>
+      act(async () => steps(gestureAround("check-in-energy-track")));
+    beforeEach(async () => {
+      await chooseMood(4);
+      byId("check-in-energy-track").props.onLayout({ nativeEvent: { layout: { width: 330 } } });
+      await act(async () => tap(4));
+    });
+
+    it("saves the level it lifts over, also when that is where it started", async () => {
+      await together((pan) => { pan.update({ x: FIVE }); pan.end({ x: FOUR }, true); });
+      await press("Save check-in");
+      expect(saved(0).energy).toBe(4);
+    });
+
+    it("follows a finger that moves back to where it started", async () => {
+      await together((pan) => { pan.update({ x: FIVE }); pan.update({ x: FOUR }); pan.end({ x: Number.NaN }, true); });
+      await press("Save check-in");
+      expect(saved(0).energy).toBe(4);
+    });
+
+    it.each([["Clear", () => byId("energy-clear").props.onPress()], ["a tap", () => tap(7)]])(
+      "takes a slide to the same level again after %s", async (_name, change) => {
+        await together((pan) => { pan.update({ x: FIVE }); change(); pan.update({ x: FIVE }); });
+        await press("Save check-in");
+        expect(saved(0).energy).toBe(5);
+      });
+
+    it("takes the same level again in the next check-in", async () => {
+      await together((pan) => { pan.update({ x: FIVE }); pan.end({ x: FIVE }, true); });
+      await press("Save check-in");
+      await chooseMood(4);
+      byId("check-in-energy-track").props.onLayout({ nativeEvent: { layout: { width: 330 } } });
+      await together((pan) => { pan.update({ x: FIVE }); pan.end({ x: FIVE }, true); });
+      await press("Save check-in");
+      expect(saved(1).energy).toBe(5);
+    });
+  });
 
   it("keeps the last shown level when the slide is cancelled", async () => {
     await slide(149, 151, false);

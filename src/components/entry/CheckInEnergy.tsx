@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useThemeColors } from "@/constants/colors";
@@ -18,16 +18,19 @@ export function CheckInEnergy({ value, onChange }: Props) {
   const { get, isDark } = useThemeColors();
   const width = useRef(0);
   const caption = [typography.bodySm, { color: get("textMuted") }];
+  /** The level chosen last. A gesture can report twice before `value` is rendered. */
+  const chosen = useRef(value);
+  useLayoutEffect(() => { chosen.current = value; });
   const select = (level: number | null) => {
-    haptics.tick();
+    if (level !== chosen.current) haptics.tick();
+    chosen.current = level;
     onChange(level);
   };
 
-  const follow = (x: number) => {
-    if (!width.current || !Number.isFinite(x)) return;
+  const levelUnder = (x: number) => {
+    if (!width.current || !Number.isFinite(x)) return null;
     const index = Math.floor((x / width.current) * levels.length);
-    const level = Math.max(0, Math.min(levels.length - 1, index));
-    if (level !== value) select(level);
+    return Math.max(0, Math.min(levels.length - 1, index));
   };
 
   // Leave vertical movement to Today's scroll view. A drag never toggles a level off.
@@ -35,10 +38,14 @@ export function CheckInEnergy({ value, onChange }: Props) {
     .runOnJS(true)
     .activeOffsetX([-6, 6])
     .failOffsetY([-10, 10])
-    .onUpdate(({ x }) => follow(x))
+    .onUpdate(({ x }) => {
+      const level = levelUnder(x);
+      if (level !== null && level !== chosen.current) select(level);
+    })
     // The finger can lift a little past the last move that was reported.
     .onEnd(({ x }, finished) => {
-      if (finished) follow(x);
+      const level = levelUnder(x);
+      if (finished && level !== null) select(level);
     });
 
   return (
