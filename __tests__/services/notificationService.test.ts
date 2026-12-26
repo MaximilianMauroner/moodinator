@@ -114,6 +114,11 @@ describe("notificationService scheduling persistence", () => {
     '[{"id":"a","hour":8,"minute":0,"enabled":true},null]',
     '[{"id":"a","hour":8,"minute":0}]',
     '[{"id":"a","hour":8,"minute":0,"enabled":true,"weekdays":[]}]',
+    '[{"id":"a","hour":99,"minute":0,"enabled":true}]',
+    '[{"id":"a","hour":8,"minute":0.5,"enabled":true}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"title":{}}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"body":{}}]',
+    '[{"id":"a","hour":8,"minute":0,"enabled":true,"unscheduledReason":{}}]',
   ])(
     "with an unreadable saved list %s",
     (corrupt) => {

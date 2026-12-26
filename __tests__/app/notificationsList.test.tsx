@@ -58,7 +58,7 @@ describe("reminders list", () => {
     expect(texts()).not.toContain("No repeating reminders yet");
     expect(texts()).toContain("Your saved reminders could not be read. Saving a new reminder will replace the entire list.");
     expect(addButton()).toHaveLength(1);
-    expect(renderer.root.findByProps({ href: "/notifications/new" }).findByProps({
+    expect(renderer.root.findByProps({ href: "/notifications/new?warned=1" }).findByProps({
       accessibilityLabel: "Add new reminder",
     })).toBe(addButton()[0]);
 

@@ -28,6 +28,7 @@ import { haptics } from "@/lib/haptics";
 import {
   getReminderScheduleResultWarning,
   getReminderScheduleWarning,
+  UNREADABLE_REMINDERS_WARNING,
 } from "@/lib/reminderSchedulePresentation";
 import { formatReminderTime } from "@/lib/reminderTimePresentation";
 import { useCalendars, useLocales } from "expo-localization";
@@ -37,7 +38,7 @@ import { ReminderSetupChoices, ReminderDayChoices } from "@/features/reminders/R
 
 export default function NotificationDetailScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, warned } = useLocalSearchParams<{ id: string; warned?: string }>();
   const { isDark, get } = useThemeColors();
   const [{ languageTag }] = useLocales();
   const [{ uses24hourClock }] = useCalendars();
@@ -54,6 +55,8 @@ export default function NotificationDetailScreen() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveInFlight = useRef(false);
+  // Whether the user knows that saving replaces a list that cannot be read.
+  const replacementWarned = useRef(warned === "1");
 
   const loadNotification = useCallback(async () => {
     try {
@@ -133,6 +136,16 @@ export default function NotificationDetailScreen() {
       let scheduleWarning: ReturnType<typeof getReminderScheduleWarning> = null;
       let permissionDenied = false;
       if (isNew) {
+        if (!replacementWarned.current && (await getAllNotifications()).kind === "unreadable") {
+          Alert.alert(UNREADABLE_REMINDERS_WARNING.title, UNREADABLE_REMINDERS_WARNING.message, [
+            { text: "Cancel", style: "cancel" },
+            { text: "Replace list", style: "destructive", onPress: () => {
+              replacementWarned.current = true;
+              void handleSave();
+            } },
+          ]);
+          return;
+        }
         const createdNotification = await addNotification({
           title: title.trim(),
           body: body.trim(),

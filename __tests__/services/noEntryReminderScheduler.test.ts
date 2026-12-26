@@ -250,6 +250,10 @@ describe('no-entry reminder scheduler', () => {
 
     it.each([
         '{"enabled":true,',
+        'null',
+        'false',
+        '42',
+        '"bad"',
         '{"hour":21,"minute":0,"status":"scheduled"}',
         '{"enabled":"true","hour":21,"minute":0,"status":"scheduled"}',
         '{"enabled":true,"hour":99,"minute":0,"status":"scheduled"}',

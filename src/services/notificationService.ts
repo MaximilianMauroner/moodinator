@@ -484,11 +484,12 @@ async function persistNotifications(notifications: NotificationConfig[]): Promis
 /** Whether the app can show and schedule a stored reminder. Fields added later may be missing. */
 function isReadableReminder(value: unknown): value is NotificationConfig {
     if (typeof value !== 'object' || value === null) return false;
-    const { id, hour, minute, enabled, weekdays, scheduledIds } = value as Record<string, unknown>;
-    if (typeof id !== 'string' || typeof hour !== 'number' || typeof minute !== 'number'
-        || typeof enabled !== 'boolean' || (scheduledIds != null && !Array.isArray(scheduledIds))) return false;
+    const { id, enabled, title, body, unscheduledReason, scheduledIds } = value as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof enabled !== 'boolean'
+        || [title, body, unscheduledReason].some((text) => text != null && typeof text !== 'string')
+        || (scheduledIds != null && !Array.isArray(scheduledIds))) return false;
     try {
-        normalizeReminderDays(weekdays as number[] | undefined);
+        validateReminder(value as NotificationConfig);
         return true;
     } catch {
         return false;

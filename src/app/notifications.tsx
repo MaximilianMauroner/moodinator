@@ -28,6 +28,7 @@ import { haptics } from "@/lib/haptics";
 import {
   getReminderScheduleResultWarning,
   getReminderScheduleWarning,
+  UNREADABLE_REMINDERS_WARNING,
 } from "@/lib/reminderSchedulePresentation";
 import { formatReminderDays } from "@/lib/reminderDays";
 import { formatReminderTime } from "@/lib/reminderTimePresentation";
@@ -212,15 +213,15 @@ function NotificationsScreenContent() {
                 className="text-lg font-semibold text-center mb-2"
                 style={{ color: get("text") }}
               >
-                Reminders unavailable
+                {UNREADABLE_REMINDERS_WARNING.title}
               </Text>
               <Text className="text-sm text-center leading-5" style={{ color: get("textMuted") }}>
-                Your saved reminders could not be read. Saving a new reminder will replace the entire list.
+                {UNREADABLE_REMINDERS_WARNING.message}
               </Text>
             </View>
           )}
 
-          <Link href="/notifications/new" asChild>
+          <Link href={unreadable ? "/notifications/new?warned=1" : "/notifications/new"} asChild>
             <Pressable
               onPress={() => haptics.tap()}
               className="rounded-2xl py-4 px-5 mb-5 flex-row items-center justify-center"

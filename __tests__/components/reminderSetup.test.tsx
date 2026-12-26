@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  id: "new", back: vi.fn(), alert: vi.fn(), openSettings: vi.fn(),
+  id: "new", warned: undefined as string | undefined, back: vi.fn(), alert: vi.fn(), openSettings: vi.fn(),
   getAllNotifications: vi.fn(), addNotification: vi.fn(), updateNotification: vi.fn(),
 }));
 vi.mock("react-native", () => ({
@@ -14,7 +14,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-router", () => {
   const router = { back: mocks.back };
-  return { useRouter: () => router, useLocalSearchParams: () => ({ id: mocks.id }) };
+  return { useRouter: () => router, useLocalSearchParams: () => ({ id: mocks.id, warned: mocks.warned }) };
 });
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
   mocks.id = "new";
+  mocks.warned = undefined;
   mocks.getAllNotifications.mockResolvedValue({ kind: "ok", notifications: [] });
   mocks.addNotification.mockImplementation(async (input) => ({ ...input, id: "saved", scheduleStatus: input.enabled ? "scheduled" : "disabled" }));
   mocks.updateNotification.mockResolvedValue({ status: "scheduled", notifications: [] });
@@ -111,6 +112,42 @@ describe("reminder setup", () => {
     expect(mocks.alert).toHaveBeenCalledWith("Error", "Failed to load notification");
     expect(mocks.back).toHaveBeenCalledTimes(1);
     expect(mocks.updateNotification).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a damaged list before the user has been warned", async () => {
+    mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
+    await render();
+    await choose("Morning,");
+    await act(async () => control("Save and enable reminder").props.onPress());
+    expect(mocks.addNotification).not.toHaveBeenCalled();
+    expect(mocks.back).not.toHaveBeenCalled();
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Reminders unavailable", expect.stringContaining("will replace the entire list"), expect.any(Array));
+
+    const actions = mocks.alert.mock.calls[0][2];
+    await act(async () => actions.find((action: { text: string }) => action.text === "Replace list").onPress());
+    expect(mocks.addNotification).toHaveBeenCalledOnce();
+    expect(mocks.back).toHaveBeenCalledOnce();
+  });
+
+  it("does not warn again when the list already showed the warning", async () => {
+    mocks.warned = "1";
+    mocks.getAllNotifications.mockResolvedValue({ kind: "unreadable" });
+    await render();
+    await choose("Morning,");
+    await act(async () => control("Save and enable reminder").props.onPress());
+    expect(mocks.addNotification).toHaveBeenCalledOnce();
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing while the list cannot be read at all", async () => {
+    mocks.getAllNotifications.mockRejectedValue(new Error("Storage busy"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render();
+    await choose("Morning,");
+    await act(async () => control("Save and enable reminder").props.onPress());
+    expect(mocks.addNotification).not.toHaveBeenCalled();
+    expect(mocks.alert).toHaveBeenCalledWith("Error", "Failed to save reminder");
   });
 
   it("creates only once when save is pressed twice before rendering or after a saved warning", async () => {

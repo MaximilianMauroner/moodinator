@@ -104,10 +104,9 @@ export function createNoEntryReminderScheduler(deps: NoEntryReminderDependencies
         if (raw === null) return { kind: 'ok', settings: defaults() };
         try {
             const value = JSON.parse(raw) as Partial<NoEntryReminderSettings> | null;
-            if (!value || typeof value !== 'object') return { kind: 'ok', settings: defaults() };
             // Every version stored these. Guessing one would cancel or move the
             // reminders still scheduled on the device.
-            if (typeof value.enabled !== 'boolean' || !validTime(value.hour as number, value.minute as number)) {
+            if (typeof value?.enabled !== 'boolean' || !validTime(value.hour as number, value.minute as number)) {
                 return { kind: 'unreadable' };
             }
             const statuses = ['disabled', 'scheduled', 'permission-denied', 'unavailable', 'failed', 'limited'];
