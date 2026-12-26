@@ -333,8 +333,8 @@ function AppAlertDialog({ request, dismiss, pressButton, inline = false }: {
 const styles = StyleSheet.create({
   inlineOverlay: {
     ...StyleSheet.absoluteFillObject,
-    zIndex: 10,
-    elevation: 10,
+    zIndex: 30,
+    elevation: 30,
   },
   overlay: {
     flex: 1,
