@@ -1,12 +1,14 @@
 import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import {
   classifyBackupFile,
+  clearInternalBackups,
   createBackup,
   getAutomaticBackupsAllowed,
   getBackupFolder,
   getBackupInfo,
   setAutomaticBackupsAllowed,
   setBackupFolder,
+  withBackupAccess,
   type BackupResult,
 } from "@db/backup";
 import {
@@ -21,7 +23,10 @@ import type { Emotion } from "@db/types";
 import { endOfLocalDay } from "@/lib/localDay";
 import { presetSyncService } from "@/services/presetSyncService";
 import { reconcileRemindersAfterMoodChange } from "./reminderReconciliation";
+import { InternalBackupDeleteError } from "./localDataErrors";
 import { useMoodsStore } from "@/shared/state/moodsStore";
+
+export { InternalBackupDeleteError } from "./localDataErrors";
 
 export type ExportRange = "week" | "month" | "custom" | "full";
 export type ExportRangePayload =
@@ -167,9 +172,25 @@ export const dataPortabilityService = {
   },
 
   async deleteLocalMoodData(): Promise<void> {
-    await clearMoodData();
+    let backupDeleteError: unknown = null;
+    await withBackupAccess(async (tools) => {
+      await clearMoodData();
+      try {
+        if (tools?.clearInternalBackups) {
+          await tools.clearInternalBackups();
+        } else {
+          await clearInternalBackups();
+        }
+      } catch (error) {
+        backupDeleteError = error;
+      }
+    });
     useMoodsStore.getState().invalidate();
     await reconcileRemindersAfterMoodChange();
+    if (backupDeleteError !== null) {
+      await useMoodsStore.getState().ensureFresh().catch(() => undefined);
+      throw new InternalBackupDeleteError(backupDeleteError);
+    }
     await useMoodsStore.getState().ensureFresh();
   },
 

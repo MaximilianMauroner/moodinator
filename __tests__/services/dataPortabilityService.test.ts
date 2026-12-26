@@ -4,11 +4,13 @@ const mocks = vi.hoisted(() => ({
   exportMoods: vi.fn(),
   importMoods: vi.fn(),
   classifyBackupFile: vi.fn(),
+  clearInternalBackups: vi.fn(),
   clearMoodData: vi.fn(),
   createBackup: vi.fn(),
   getBackupInfo: vi.fn(),
   getBackupFolder: vi.fn(),
   setBackupFolder: vi.fn(),
+  withBackupAccess: vi.fn((op: () => Promise<unknown>) => op()),
   addMissingFromHistory: vi.fn(),
   invalidate: vi.fn(),
   ensureFresh: vi.fn(),
@@ -34,10 +36,12 @@ vi.mock("@/services/presetSyncService", () => ({
 vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
 vi.mock("@db/backup", () => ({
   classifyBackupFile: mocks.classifyBackupFile,
+  clearInternalBackups: mocks.clearInternalBackups,
   createBackup: mocks.createBackup,
   getBackupInfo: mocks.getBackupInfo,
   getBackupFolder: mocks.getBackupFolder,
   setBackupFolder: mocks.setBackupFolder,
+  withBackupAccess: mocks.withBackupAccess,
 }));
 
 vi.mock("@/shared/state/moodsStore", () => ({
@@ -49,11 +53,12 @@ vi.mock("@/shared/state/moodsStore", () => ({
   },
 }));
 
-import { dataPortabilityService } from "../../src/services/dataPortabilityService";
+import { dataPortabilityService, InternalBackupDeleteError } from "../../src/services/dataPortabilityService";
 
 describe("dataPortabilityService", () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset());
+    mocks.withBackupAccess.mockImplementation((op: () => Promise<unknown>) => op());
   });
 
   it("resolves export ranges and file names", async () => {
@@ -170,15 +175,33 @@ describe("dataPortabilityService", () => {
     expect(mocks.importMoods).not.toHaveBeenCalled();
   });
 
-  it("deletes local mood data and refreshes mood history", async () => {
+  it("deletes local mood data and in-app backups and refreshes mood history", async () => {
     mocks.clearMoodData.mockResolvedValue(undefined);
+    mocks.clearInternalBackups.mockResolvedValue(undefined);
     mocks.ensureFresh.mockResolvedValue(undefined);
 
     await dataPortabilityService.deleteLocalMoodData();
 
+    expect(mocks.withBackupAccess).toHaveBeenCalledTimes(1);
     expect(mocks.clearMoodData).toHaveBeenCalledTimes(1);
+    expect(mocks.clearInternalBackups).toHaveBeenCalledTimes(1);
     expect(mocks.reconcileRemindersAfterMoodChange).toHaveBeenCalledTimes(1);
     expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureFresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws InternalBackupDeleteError after deleting mood data if clearing in-app backups fails", async () => {
+    mocks.clearMoodData.mockResolvedValue(undefined);
+    mocks.clearInternalBackups.mockRejectedValue(new Error("cannot unlink"));
+    mocks.ensureFresh.mockResolvedValue(undefined);
+
+    await expect(dataPortabilityService.deleteLocalMoodData()).rejects.toBeInstanceOf(
+      InternalBackupDeleteError
+    );
+
+    expect(mocks.clearMoodData).toHaveBeenCalledTimes(1);
+    expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+    expect(mocks.reconcileRemindersAfterMoodChange).toHaveBeenCalledTimes(1);
     expect(mocks.ensureFresh).toHaveBeenCalledTimes(1);
   });
 

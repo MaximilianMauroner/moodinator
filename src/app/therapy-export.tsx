@@ -208,32 +208,35 @@ export default function TherapyExportScreen() {
         encoding: FileSystem.EncodingType.UTF8,
       });
 
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(fileUri, {
-          mimeType: "text/csv",
-          dialogTitle: "Share Therapy Export",
-        });
-      } else {
-        Alert.alert(
-          "Copy sensitive data?",
-          "Sharing is unavailable. Copying puts the full report on your device clipboard, where other apps may be able to read it.",
-          [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: "Copy CSV",
-              onPress: () => {
-                void Clipboard.setStringAsync(csv).then(() => {
-                  Alert.alert("Copied", "The therapy CSV was copied to your clipboard.");
-                }).catch((error) => {
-                  console.error("Therapy export clipboard copy failed", error);
-                  Alert.alert("Copy failed", "We couldn't copy the therapy CSV. Please try again.");
-                });
+      try {
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(fileUri, {
+            mimeType: "text/csv",
+            dialogTitle: "Share Therapy Export",
+          });
+        } else {
+          Alert.alert(
+            "Copy sensitive data?",
+            "Sharing is unavailable. Copying puts the full report on your device clipboard, where other apps may be able to read it.",
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Copy CSV",
+                onPress: () => {
+                  void Clipboard.setStringAsync(csv).then(() => {
+                    Alert.alert("Copied", "The therapy CSV was copied to your clipboard.");
+                  }).catch((error) => {
+                    console.error("Therapy export clipboard copy failed", error);
+                    Alert.alert("Copy failed", "We couldn't copy the therapy CSV. Please try again.");
+                  });
+                },
               },
-            },
-          ]
-        );
+            ]
+          );
+        }
+      } finally {
+        await FileSystem.deleteAsync(fileUri, { idempotent: true });
       }
-      await FileSystem.deleteAsync(fileUri, { idempotent: true });
     } catch (error) {
       console.error("Therapy export failed", error);
       Alert.alert(

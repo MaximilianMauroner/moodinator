@@ -301,7 +301,7 @@ export default function DataSettingsScreen() {
         >
           <SettingRow
             label="Delete Mood Data"
-            subLabel="Permanently remove mood entries from this device"
+            subLabel="Permanently remove mood entries and in-app backups from this device"
             icon="trash-outline"
             destructive
             onPress={handleDeleteLocalMoodData}
