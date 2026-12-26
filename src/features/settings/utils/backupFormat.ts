@@ -1,9 +1,9 @@
 export function formatBackupDate(timestamp: number | null): string {
-  if (!timestamp) {
+  if (timestamp === null) {
     return "Never";
   }
-  const date = new Date(timestamp);
-  return date.toLocaleDateString();
+  // Backup names encode a UTC calendar day, not the local time of a write.
+  return `${new Date(timestamp).toISOString().slice(0, 10)} UTC`;
 }
 
 export function formatBackupFolderPath(uri: string | null): string {

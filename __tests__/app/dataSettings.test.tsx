@@ -1,3 +1,4 @@
+import { parseBackupFilename } from "../../db/backupPolicy";
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,17 +170,17 @@ describe("automatic backups on an iPhone", () => {
 });
 
 describe("sharing a saved backup from an iPhone", () => {
-  const files = [
-    { uri: "file:///documents/MoodinatorBackups/moodinator-backup-2026-10-08.json", timestamp: Date.parse("2026-10-08T12:00:00Z") },
-    { uri: "file:///documents/MoodinatorBackups/moodinator-backup-2026-10-01.json", timestamp: Date.parse("2026-10-01T12:00:00Z") },
-  ];
+  const files = ["2026-11-02", "2026-11-01 (1)", "2026-11-01", "2026-10-26", "2026-10-25", "2026-10-08", "2026-10-07"].map((day) => {
+    const filename = `moodinator-backup-${day}.json`;
+    return parseBackupFilename(filename, `file:///documents/MoodinatorBackups/${filename}`)!;
+  });
   const shareRows = () => renderer.root.findAll(
     (node) => (node.type as unknown) === "SettingRow" && String(node.props.label).startsWith("Share backup from")
   );
 
   async function openScreen() {
     mocks.getBackupInfo.mockReset();
-    mocks.getBackupInfo.mockResolvedValue({ count: 2, latestBackup: files[0].timestamp, files });
+    mocks.getBackupInfo.mockResolvedValue({ count: files.length, latestBackup: files[0].timestamp, files });
     await act(async () => {
       renderer = create(<DataSettingsScreen />);
     });
@@ -190,14 +191,21 @@ describe("sharing a saved backup from an iPhone", () => {
     mocks.isSharingAvailable.mockResolvedValue(true);
   });
 
-  it("shares the copy that was tapped", async () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["America/Los_Angeles", "Europe/Vienna", "Pacific/Kiritimati"])("shares the copy that was tapped in %s", async (zone) => {
+    vi.stubEnv("TZ", zone);
     mocks.share.mockResolvedValue(undefined);
     await openScreen();
-    expect(shareRows()).toHaveLength(2);
+    expect(shareRows()).toHaveLength(files.length);
+    expect(shareRows().map((row) => [row.props.label, row.props.subLabel])).toEqual(
+      files.map(({ filename }) => [`Share backup from ${filename.slice(18, 28)} UTC`, filename])
+    );
 
-    await act(async () => shareRows()[1].props.onPress());
-
-    expect(mocks.share).toHaveBeenCalledExactlyOnceWith(files[1].uri, expect.objectContaining({ mimeType: "application/json" }));
+    for (const [index, file] of files.entries()) {
+      await act(async () => shareRows()[index].props.onPress());
+      expect(mocks.share).toHaveBeenNthCalledWith(index + 1, file.uri, expect.objectContaining({ mimeType: "application/json" }));
+    }
     expect(mocks.alert).not.toHaveBeenCalled();
   });
 

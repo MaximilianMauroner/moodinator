@@ -1,6 +1,7 @@
 // These files change process.env.TZ. Node applies that to the whole process, and worker threads
 // cannot change it, so vitest.config.ts runs these files in processes of their own.
 export const timezoneTestFiles = [
+  "__tests__/app/dataSettings.test.tsx",
   "__tests__/components/dateTimePickerModal.test.tsx",
   "__tests__/db/importExport.test.ts",
   "__tests__/features/history/forecast.test.ts",

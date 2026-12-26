@@ -31,7 +31,7 @@ export type ExportRangePayload =
 export type BackupInfoSummary = {
   count: number;
   latestBackup: number | null;
-  files: { uri: string; timestamp: number }[];
+  files: { uri: string; filename: string; timestamp: number }[];
 };
 
 export type ManualBackupOutcome =
@@ -229,7 +229,7 @@ export const dataPortabilityService = {
     return {
       count: info.count,
       latestBackup: info.latestBackup,
-      files: info.files.map(({ uri, timestamp }) => ({ uri, timestamp })),
+      files: info.files.map(({ uri, filename, timestamp }) => ({ uri, filename, timestamp })),
     };
   },
 

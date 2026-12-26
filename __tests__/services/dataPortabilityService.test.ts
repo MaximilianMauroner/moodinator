@@ -212,6 +212,13 @@ describe("dataPortabilityService", () => {
     expect(mocks.reconcileRemindersAfterMoodChange).not.toHaveBeenCalled();
   });
 
+  it("keeps the original backup filename with its share URI", async () => {
+    const filename = "moodinator-backup-2026-11-01 (1).json";
+    const file = { filename, uri: `file:///documents/${filename}`, timestamp: Date.UTC(2026, 10, 1) };
+    mocks.getBackupInfo.mockResolvedValue({ count: 1, latestBackup: file.timestamp, files: [file] });
+    expect((await dataPortabilityService.getBackupInfo()).files).toEqual([file]);
+  });
+
   it("returns manual backup outcomes", async () => {
     mocks.createBackup.mockResolvedValueOnce({ success: true });
     await expect(dataPortabilityService.runBackupNow()).resolves.toEqual({

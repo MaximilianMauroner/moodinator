@@ -345,6 +345,7 @@ export default function DataSettingsScreen() {
               <SettingRow
                 key={file.uri}
                 label={`Share backup from ${formatBackupDate(file.timestamp)}`}
+                subLabel={file.filename}
                 icon="share-outline"
                 onPress={() => handleShareBackup(file.uri)}
                 isLast={index === backupInfo.files.length - 1}
