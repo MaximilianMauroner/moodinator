@@ -13,14 +13,14 @@ const mocks = vi.hoisted(() => {
     isLocked: false,
     lock: () => {},
   };
-  return { lockState, appStateListener: null as ((state: string) => void) | null };
+  return { previous: vi.fn(), registered: vi.fn(), choice: vi.fn(), save: vi.fn(), register: vi.fn(), protect: vi.fn(), lockState, appStateListener: null as ((state: string) => void) | null };
 });
 
 vi.mock("react-native", () => ({
   Modal: "Modal", View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView",
   ActivityIndicator: "ActivityIndicator",
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  Platform: { select: (values: Record<string, unknown>) => values.ios ?? values.default },
+  Platform: { OS: "ios", select: (values: Record<string, unknown>) => values.ios ?? values.default },
   useWindowDimensions: () => ({ width: 393, height: 851, fontScale: 1 }),
   AccessibilityInfo: { setAccessibilityFocus: vi.fn() },
   findNodeHandle: () => 42,
@@ -41,7 +41,10 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: "GestureHandlerRootView" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
+vi.mock("@db/backup", () => ({ keepExistingBackupsOutOfICloud: mocks.protect,
+  getAutomaticBackupChoice: mocks.choice, setAutomaticBackupsAllowed: mocks.save,
+  hasPreviousBackup: mocks.previous }));
+vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: mocks.register, isBackupTaskRegistered: mocks.registered }));
 vi.mock("@/features/appLock", () => ({ LockScreen: "LockScreen", useAppLockStore: () => mocks.lockState }));
 vi.mock("@/features/onboarding", () => ({
   OnboardingScreen: "OnboardingScreen",
@@ -71,6 +74,11 @@ beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  mocks.previous.mockResolvedValue(false);
+  mocks.registered.mockResolvedValue(true);
+  mocks.choice.mockResolvedValue(false);
+  mocks.protect.mockResolvedValue(undefined);
+  mocks.register.mockResolvedValue(undefined);
   mocks.lockState.isLocked = false;
   mocks.lockState.captureReady = true;
   mocks.lockState.captureError = null;
@@ -127,5 +135,49 @@ describe("root layout app alert behind App Lock", () => {
     expect(alertTitles()).toContain("App lock needs attention");
     expect(renderer.root.findAllByType("Text").map((node) => node.props.children).join(" "))
       .toContain("Capture protection could not be applied. Your private content remains hidden.");
+  });
+});
+
+describe("launch after an update", () => {
+  async function relaunch() {
+    await act(async () => renderer.unmount());
+    await act(async () => { renderer = create(<Layout />); });
+  }
+
+  it.each([["Turn On", true], ["Keep Off", false]] as const)("asks about a paused schedule and saves %s", async (label, allowed) => {
+    mocks.choice.mockResolvedValue(null);
+    await relaunch();
+    expect(alertTitles()).toContain("Automatic backups are paused");
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: label }).props.onPress());
+    expect(mocks.save).toHaveBeenCalledWith(allowed);
+    if (allowed) expect(mocks.register).toHaveBeenCalled();
+  });
+
+  it("leaves a fresh install off and asks before resuming after an earlier copy", async () => {
+    mocks.choice.mockResolvedValue(null);
+    mocks.registered.mockResolvedValue(false);
+    await relaunch();
+    expect(alertTitles()).not.toContain("Automatic backups are paused");
+    mocks.previous.mockResolvedValue(true);
+    await relaunch();
+    expect(alertTitles()).toContain("Automatic backups are paused");
+    expect(mocks.register).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("warns about existing copies and offers to retry exclusion", async () => {
+    mocks.protect.mockRejectedValueOnce(new Error("unavailable"));
+    await relaunch();
+    expect(alertTitles()).toContain("Backup protection unavailable");
+    mocks.protect.mockClear();
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Retry" }).props.onPress());
+    expect(mocks.protect).toHaveBeenCalledOnce();
+  });
+
+  it("warns when a saved schedule cannot be registered", async () => {
+    mocks.choice.mockResolvedValue(true);
+    mocks.register.mockRejectedValueOnce(new Error("unavailable"));
+    await relaunch();
+    expect(alertTitles()).toContain("Automatic backups unavailable");
   });
 });

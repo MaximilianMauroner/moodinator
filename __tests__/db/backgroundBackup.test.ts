@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 const {
   createBackupMock,
   checkBackupDueMock,
+  getAutomaticBackupsAllowedMock,
   cleanupOldBackupsMock,
   isTaskRegisteredAsyncMock,
   registerTaskAsyncMock,
@@ -10,6 +11,7 @@ const {
 } = vi.hoisted(() => ({
   createBackupMock: vi.fn(),
   checkBackupDueMock: vi.fn(),
+  getAutomaticBackupsAllowedMock: vi.fn(),
   cleanupOldBackupsMock: vi.fn(),
   isTaskRegisteredAsyncMock: vi.fn(),
   registerTaskAsyncMock: vi.fn(),
@@ -17,7 +19,7 @@ const {
 }));
 
 vi.mock("react-native", () => ({
-  Platform: { OS: "android" },
+  Platform: { OS: "ios" },
 }));
 
 vi.mock("expo-background-task", () => ({
@@ -30,7 +32,7 @@ vi.mock("expo-background-task", () => ({
     Restricted: 1,
     Available: 2,
   },
-  getStatusAsync: vi.fn(),
+  getStatusAsync: vi.fn(async () => 2),
   unregisterTaskAsync: vi.fn(),
 }));
 
@@ -40,14 +42,13 @@ vi.mock("expo-task-manager", () => ({
 }));
 
 vi.mock("expo-constants", () => ({
-  default: {
-    isDevice: true,
-  },
+  default: {},
 }));
 
 vi.mock("../../db/backup", () => ({
   createBackup: createBackupMock,
   checkBackupDue: checkBackupDueMock,
+  getAutomaticBackupsAllowed: getAutomaticBackupsAllowedMock,
   cleanupOldBackups: cleanupOldBackupsMock,
 }));
 
@@ -65,9 +66,26 @@ describe("runBackgroundBackupTask", () => {
   beforeEach(() => {
     createBackupMock.mockReset();
     checkBackupDueMock.mockReset();
+    getAutomaticBackupsAllowedMock.mockReset().mockResolvedValue(true);
     cleanupOldBackupsMock.mockReset();
     isTaskRegisteredAsyncMock.mockReset();
     registerTaskAsyncMock.mockReset();
+  });
+
+  test("makes no backup while automatic backups are off", async () => {
+    getAutomaticBackupsAllowedMock.mockResolvedValue(false);
+    checkBackupDueMock.mockResolvedValue({ kind: "due" });
+
+    expect(await runBackgroundBackupTask()).toBe(1);
+    expect(createBackupMock).not.toHaveBeenCalled();
+  });
+
+  test("makes no backup when the setting cannot be read", async () => {
+    getAutomaticBackupsAllowedMock.mockRejectedValue(new Error("AsyncStorage unavailable"));
+    checkBackupDueMock.mockResolvedValue({ kind: "due" });
+
+    expect(await runBackgroundBackupTask()).toBe(2);
+    expect(createBackupMock).not.toHaveBeenCalled();
   });
 
   test("returns Success and skips backup when no backup is due (throttled)", async () => {
@@ -141,7 +159,7 @@ describe("registerBackgroundBackupTask", () => {
   });
 
   test("registers the task when not already registered", async () => {
-    isTaskRegisteredAsyncMock.mockResolvedValue(false);
+    isTaskRegisteredAsyncMock.mockResolvedValueOnce(false).mockResolvedValue(true);
     registerTaskAsyncMock.mockResolvedValue(undefined);
 
     await registerBackgroundBackupTask();
@@ -160,43 +178,10 @@ describe("registerBackgroundBackupTask", () => {
     expect(registerTaskAsyncMock).not.toHaveBeenCalled();
   });
 
-  test("swallows registration errors so app boot keeps running", async () => {
+  test("reports a rejected or silently skipped registration", async () => {
     isTaskRegisteredAsyncMock.mockResolvedValue(false);
-    registerTaskAsyncMock.mockRejectedValue(new Error("native module missing"));
-
-    await expect(registerBackgroundBackupTask()).resolves.toBeUndefined();
-  });
-});
-
-describe("registerBackgroundBackupTask iOS simulator skip", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    isTaskRegisteredAsyncMock.mockReset();
-    registerTaskAsyncMock.mockReset();
-  });
-
-  test("logs and skips registration on iOS simulator", async () => {
-    vi.doMock("expo-constants", () => ({ default: { isDevice: false } }));
-    vi.doMock("react-native", () => ({
-      Platform: { OS: "ios" },
-    }));
-
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    const { registerBackgroundBackupTask: registerOnSimulator } = await import(
-      "../../db/backgroundBackup"
-    );
-    await registerOnSimulator();
-
-    const skipLogCall = logSpy.mock.calls.find((call) =>
-      String(call[0]).includes("Skipping background task registration on iOS simulator")
-    );
-    expect(skipLogCall).toBeDefined();
-    expect(isTaskRegisteredAsyncMock).not.toHaveBeenCalled();
-    expect(registerTaskAsyncMock).not.toHaveBeenCalled();
-
-    logSpy.mockRestore();
-    vi.doUnmock("expo-constants");
-    vi.doUnmock("react-native");
+    registerTaskAsyncMock.mockRejectedValueOnce(new Error("unavailable"));
+    await expect(registerBackgroundBackupTask()).rejects.toThrow();
+    await expect(registerBackgroundBackupTask()).rejects.toThrow();
   });
 });

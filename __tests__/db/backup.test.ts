@@ -12,16 +12,33 @@ const mocks = vi.hoisted(() => ({
   readDirectory: vi.fn(),
   readSafDirectory: vi.fn(),
   createSafFile: vi.fn(),
+  move: vi.fn(),
+  copy: vi.fn(),
   writeFile: vi.fn(),
   deleteFile: vi.fn(),
   deleteSafFile: vi.fn(),
   exportMoods: vi.fn(),
+  excludeFromBackup: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({ Platform: mocks.platform }));
+vi.mock("expo", () => ({
+  requireNativeModule: (name: string) => {
+    if (name !== "BackupExclusion" || mocks.platform.OS !== "ios") throw new Error(`No native module ${name}`);
+    return {
+      excludeFromBackup: mocks.excludeFromBackup,
+      moveWithoutReplacing: async (from: string, to: string) => {
+        if (mocks.files.has(to)) throw new Error("Destination exists");
+        mocks.files.set(to, mocks.files.get(from)!);
+        mocks.files.delete(from);
+      },
+    };
+  },
+}));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: mocks.getItem, setItem: mocks.setItem },
 }));
+vi.mock("../../db/client", () => ({ getDb: vi.fn() }));
 vi.mock("../../db/db", () => ({ exportMoods: mocks.exportMoods }));
 vi.mock("expo-file-system/legacy", () => ({
   documentDirectory: "file:///documents/",
@@ -30,6 +47,9 @@ vi.mock("expo-file-system/legacy", () => ({
   getInfoAsync: mocks.getInfo,
   makeDirectoryAsync: mocks.makeDirectory,
   readDirectoryAsync: mocks.readDirectory,
+  readAsStringAsync: async (uri: string) => mocks.files.get(uri),
+  moveAsync: mocks.move,
+  copyAsync: mocks.copy,
   writeAsStringAsync: mocks.writeFile,
   deleteAsync: mocks.deleteFile,
   StorageAccessFramework: {
@@ -39,7 +59,16 @@ vi.mock("expo-file-system/legacy", () => ({
   },
 }));
 
-import { checkBackupDue, cleanupOldBackups, createBackup, getBackupFolder, getBackupInfo } from "../../db/backup";
+import {
+  checkBackupDue,
+  cleanupOldBackups,
+  createBackup,
+  getAutomaticBackupsAllowed,
+  getBackupFolder,
+  getBackupInfo,
+  keepExistingBackupsOutOfICloud,
+  setAutomaticBackupsAllowed,
+} from "../../db/backup";
 
 const SELECTED_FOLDER = "content://provider/tree/primary%3ABackups";
 const PRIVATE_FOLDER = "file:///documents/MoodinatorBackups/";
@@ -154,6 +183,18 @@ describe("physical backup discovery and retention", () => {
     mocks.readSafDirectory.mockResolvedValue([uri, uri]);
 
     expect(await getBackupInfo()).toMatchObject({ count: 2 });
+  });
+
+  it("keeps an invalid provider file out of the count and retention", async () => {
+    const invalid = safUri("moodinator-backup-2026-10-07.json");
+    mocks.files.set(invalid, '[{"mood":3}]');
+    for (let day = 1; day <= 8; day++) {
+      mocks.files.set(safUri(`moodinator-backup-2026-09-0${day}.json`), JSON_DATA);
+    }
+    expect(await cleanupOldBackups()).toBe(0);
+    expect(await getBackupInfo()).toMatchObject({ count: 8, damagedCount: 1 });
+    expect(mocks.files.size).toBe(9);
+    expect(mocks.deleteSafFile).not.toHaveBeenCalled();
   });
 
   it("propagates folder discovery failures rather than reporting zero backups", async () => {
@@ -310,6 +351,92 @@ describe("backup destination and failure recovery", () => {
     expect(JSON.stringify(result)).not.toContain(nativeFailure.message);
     expect(mocks.settings.has("lastBackupTimestamp")).toBe(false);
     expect(await createBackup()).toMatchObject({ success: true });
+  });
+});
+
+describe("iPhone backups stay out of iCloud", () => {
+  beforeEach(() => {
+    mocks.platform.OS = "ios";
+    mocks.settings.delete("backupFolderUri");
+  });
+
+  it("blocks cache migration until exclusion succeeds and retries without losing the source", async () => {
+    vi.resetModules();
+    const backup = await import("../../db/backup");
+    const cache = "file:///cache/MoodinatorBackups/";
+    const name = "moodinator-backup-2026-10-01.json";
+    mocks.directories.add(cache);
+    mocks.files.set(cache + name, JSON_DATA);
+    mocks.excludeFromBackup.mockRejectedValueOnce(nativeFailure);
+    await expect(backup.getBackupInfo()).rejects.toThrow();
+    expect(mocks.move).not.toHaveBeenCalled();
+    expect(mocks.copy).not.toHaveBeenCalled();
+    expect(mocks.directories.has(PRIVATE_FOLDER)).toBe(true);
+    mocks.copy.mockImplementation(async ({ from, to }) => mocks.files.set(to, mocks.files.get(from)!));
+    expect(await backup.getBackupInfo()).toMatchObject({ count: 1 });
+    expect(mocks.excludeFromBackup.mock.invocationCallOrder[1]).toBeLessThan(mocks.copy.mock.invocationCallOrder[0]);
+    expect(mocks.files.has(cache + name)).toBe(false);
+    expect(mocks.files.get(PRIVATE_FOLDER + name)).toBe(JSON_DATA);
+  });
+
+  it("marks the folder before the first copy is written", async () => {
+    expect(await createBackup()).toMatchObject({ success: true });
+
+    expect(mocks.excludeFromBackup).toHaveBeenCalledWith(PRIVATE_FOLDER);
+    expect(mocks.makeDirectory.mock.invocationCallOrder[0]).toBeLessThan(mocks.excludeFromBackup.mock.invocationCallOrder[0]);
+    expect(mocks.excludeFromBackup.mock.invocationCallOrder[0]).toBeLessThan(mocks.writeFile.mock.invocationCallOrder[0]);
+  });
+
+  it("writes no copy when the folder cannot be marked", async () => {
+    mocks.excludeFromBackup.mockRejectedValue(nativeFailure);
+
+    expect(await createBackup()).toMatchObject({ success: false });
+    expect(mocks.writeFile).not.toHaveBeenCalled();
+    expect(mocks.settings.has("lastBackupTimestamp")).toBe(false);
+  });
+
+  it("marks copies from an earlier version when the app starts and keeps them", async () => {
+    mocks.directories.add(PRIVATE_FOLDER);
+    mocks.files.set(`${PRIVATE_FOLDER}moodinator-backup-2026-10-01.json`, JSON_DATA);
+
+    await keepExistingBackupsOutOfICloud();
+
+    expect(mocks.excludeFromBackup).toHaveBeenCalledExactlyOnceWith(PRIVATE_FOLDER);
+    expect(mocks.files.size).toBe(1);
+  });
+
+  it("does nothing at app start without a backup folder, or on Android", async () => {
+    await keepExistingBackupsOutOfICloud();
+    mocks.platform.OS = "android";
+    mocks.directories.add(PRIVATE_FOLDER);
+    await keepExistingBackupsOutOfICloud();
+
+    expect(mocks.excludeFromBackup).not.toHaveBeenCalled();
+    expect(mocks.makeDirectory).not.toHaveBeenCalled();
+  });
+
+  it("reports an exclusion failure to startup", async () => {
+    mocks.directories.add(PRIVATE_FOLDER);
+    mocks.excludeFromBackup.mockRejectedValue(nativeFailure);
+
+    await expect(keepExistingBackupsOutOfICloud()).rejects.toThrow();
+  });
+});
+
+describe("permission for automatic backups", () => {
+  it("is off on an iPhone until it is turned on, also after earlier automatic copies", async () => {
+    mocks.platform.OS = "ios";
+    mocks.settings.set("lastBackupTimestamp", "1");
+
+    expect(await getAutomaticBackupsAllowed()).toBe(false);
+    await setAutomaticBackupsAllowed(true);
+    expect(await getAutomaticBackupsAllowed()).toBe(true);
+    await setAutomaticBackupsAllowed(false);
+    expect(await getAutomaticBackupsAllowed()).toBe(false);
+  });
+
+  it("still depends only on the folder on Android", async () => {
+    expect(await getAutomaticBackupsAllowed()).toBe(true);
   });
 });
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, Platform, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
@@ -8,10 +8,11 @@ import * as FileSystem from "expo-file-system/legacy";
 import { SettingsPageHeader } from "@/features/settings/components/SettingsPageHeader";
 import { SettingsSection } from "@/features/settings/components/SettingsSection";
 import { SettingRow } from "@/features/settings/components/SettingRow";
+import { ToggleRow } from "@/features/settings/components/ToggleRow";
 import { ExportModal } from "@/features/settings/components/ExportModal";
 import { formatBackupDate, formatBackupFolderPath } from "@/features/settings/utils/backupFormat";
 import { confirmDeleteLocalMoodData } from "@/features/settings/utils/deleteLocalDataConfirmation";
-import { dataPortabilityService } from "@/services/dataPortabilityService";
+import { dataPortabilityService, type BackupInfoSummary } from "@/services/dataPortabilityService";
 import { Alert } from "@/components/ui/AppAlert";
 import { getThemedColor } from "@/constants/colors";
 
@@ -21,12 +22,16 @@ export default function DataSettingsScreen() {
 
   const [loading, setLoading] = useState<"import" | "backup" | "delete" | null>(null);
   const [exportModalVisible, setExportModalVisible] = useState(false);
-  const [backupInfo, setBackupInfo] = useState<{
-    count: number;
-    latestBackup: number | null;
-  } | null>(null);
+  const [backupInfo, setBackupInfo] = useState<BackupInfoSummary | null>(null);
   const [backupFolderUri, setBackupFolderUri] = useState<string | null>(null);
   const [backupError, setBackupError] = useState(false);
+  const [automaticBackups, setAutomaticBackups] = useState<boolean | "loading" | "error">("loading");
+  const updatingBackups = useRef(false);
+
+  const skipped = [
+    backupInfo?.damagedCount && `${backupInfo.damagedCount} damaged`,
+    backupInfo?.unavailableCount && `${backupInfo.unavailableCount} unavailable`,
+  ].filter(Boolean).join(", ");
 
   /** Returns false when the backup status could not be read. */
   const loadBackupInfo = useCallback(async () => {
@@ -48,6 +53,36 @@ export default function DataSettingsScreen() {
   useEffect(() => {
     loadBackupInfo();
   }, [loadBackupInfo]);
+
+  const loadAutomaticBackups = useCallback(async () => {
+    if (Platform.OS !== "ios" || updatingBackups.current) return;
+    updatingBackups.current = true;
+    setAutomaticBackups("loading");
+    try {
+      setAutomaticBackups(await dataPortabilityService.getAutomaticBackupsAllowed());
+    } catch {
+      setAutomaticBackups("error");
+    } finally {
+      updatingBackups.current = false;
+    }
+  }, []);
+
+  useEffect(() => { void loadAutomaticBackups(); }, [loadAutomaticBackups]);
+
+  const handleAutomaticBackupsChange = useCallback(async (allowed: boolean) => {
+    if (updatingBackups.current) return;
+    updatingBackups.current = true;
+    setAutomaticBackups("loading");
+    try {
+      await dataPortabilityService.setAutomaticBackupsAllowed(allowed);
+      setAutomaticBackups(allowed);
+    } catch {
+      setAutomaticBackups(automaticBackups);
+      Alert.alert("Not Saved", "Could not apply the automatic backup setting. Check background task availability and try again.");
+    } finally {
+      updatingBackups.current = false;
+    }
+  }, [automaticBackups]);
 
   const handleRunBackupNow = useCallback(async () => {
     try {
@@ -100,8 +135,8 @@ export default function DataSettingsScreen() {
         setLoading(null);
         return;
       }
-      const fileContent = await FileSystem.readAsStringAsync(result.assets[0].uri);
-      const importPreview = dataPortabilityService.previewImportData(fileContent);
+      const { contents: fileContent, preview: importPreview } =
+        await dataPortabilityService.readImportFile(result.assets[0].uri);
       Alert.alert(
         "Replace Current Data?",
         `${dataPortabilityService.summarizeImportPreview(importPreview)} This cannot be undone unless you have a separate Data Export or Backup.`,
@@ -189,7 +224,7 @@ export default function DataSettingsScreen() {
               {backupError ? "Could not read backups" : backupInfo
                 ? backupInfo.count > 0
                   ? `${backupInfo.count} backup${backupInfo.count === 1 ? "" : "s"} saved`
-                  : "No backups yet"
+                  : skipped ? "No readable backups" : "No backups yet"
                 : "Checking..."}
             </Text>
           </View>
@@ -197,8 +232,21 @@ export default function DataSettingsScreen() {
             <Text className="text-xs text-paper-700 dark:text-sand-400">
               {Platform.OS === "android"
                 ? "Select the backup folder again below, then retry."
-                : "Check available device storage and try again."}
+                : "Could not verify backup storage. Older copies may be included in device backups."}
             </Text>
+          )}
+          {backupError && Platform.OS === "ios" && (
+            <TouchableOpacity accessibilityRole="button" onPress={loadBackupInfo}>
+              <Text className="text-sm text-paper-700 dark:text-sand-400">Retry backup protection and listing</Text>
+            </TouchableOpacity>
+          )}
+          {Boolean(skipped) && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry skipped backups"
+              accessibilityHint={`Skipped backup files: ${skipped}. Files were left in place.`} onPress={loadBackupInfo}>
+              <Text className="text-sm text-paper-700 dark:text-sand-400" accessibilityRole="alert">
+                {`Skipped backup files: ${skipped}. Files were left in place. Tap to retry.`}
+              </Text>
+            </TouchableOpacity>
           )}
           {backupInfo?.latestBackup && (
             <Text className="text-xs text-paper-700 dark:text-sand-400">
@@ -253,7 +301,11 @@ export default function DataSettingsScreen() {
 
         <SettingsSection
           title="Periodic Backups"
-          footer="Backups are files saved on this device or in the folder you choose. The system may use network availability only to schedule background work; Moodinator does not upload your data."
+          footer={
+            Platform.OS === "ios"
+              ? "Backups are not encrypted. The app requests exclusion from iCloud and computer backups. Older copies may still be included. You may lose copies if you delete the app or lose this device. iOS decides when automatic backups run."
+              : "Backups are files saved on this device or in the folder you choose. The system may use network availability only to schedule background work; Moodinator does not upload your data."
+          }
         >
           {Platform.OS === "android" && (
             <SettingRow
@@ -261,10 +313,28 @@ export default function DataSettingsScreen() {
               subLabel={
                 backupFolderUri
                   ? `Location: ${formatBackupFolderPath(backupFolderUri)}`
-                  : "Select a folder for periodic backups"
+                  : "Choose a folder for automatic unencrypted backups. Its provider may sync them online."
               }
               icon="folder-outline"
               onPress={handleSelectBackupFolder}
+            />
+          )}
+          {Platform.OS === "ios" && automaticBackups === "loading" && (
+            <SettingRow label="Checking Automatic Backups…" />
+          )}
+          {Platform.OS === "ios" && automaticBackups === "error" && (
+            <>
+              <SettingRow label="Retry Automatic Backups" subLabel="Could not confirm the setting or schedule. Backups may still run." onPress={loadAutomaticBackups} />
+              <SettingRow label="Turn Off Automatic Backups" onPress={() => handleAutomaticBackupsChange(false)} />
+            </>
+          )}
+          {Platform.OS === "ios" && typeof automaticBackups === "boolean" && (
+            <ToggleRow
+              title="Automatic Backups"
+              description="Save a copy of your entries about once a week"
+              icon="time-outline"
+              value={automaticBackups}
+              onChange={handleAutomaticBackupsChange}
             />
           )}
           <SettingRow

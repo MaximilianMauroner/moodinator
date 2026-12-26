@@ -1,7 +1,11 @@
+import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import {
+  classifyBackupFile,
   createBackup,
+  getAutomaticBackupsAllowed,
   getBackupFolder,
   getBackupInfo,
+  setAutomaticBackupsAllowed,
   setBackupFolder,
   type BackupResult,
 } from "@db/backup";
@@ -9,7 +13,6 @@ import {
   clearMoodData,
   exportMoods,
   importMoods,
-  previewImportMoods,
   type ImportPreviewResult,
   type ImportResult,
 } from "@db/db";
@@ -27,6 +30,8 @@ export type ExportRangePayload =
   | undefined;
 
 export type BackupInfoSummary = {
+  damagedCount: number;
+  unavailableCount: number;
   count: number;
   latestBackup: number | null;
 };
@@ -137,6 +142,12 @@ export const dataPortabilityService = {
     };
   },
 
+  async readImportFile(uri: string) {
+    const file = await classifyBackupFile(uri);
+    if (file.kind !== "good") throw new Error(file.message);
+    return file;
+  },
+
   async importData(jsonData: string): Promise<DataImportResult> {
     const result = await importMoods(jsonData);
     useMoodsStore.getState().invalidate();
@@ -147,10 +158,6 @@ export const dataPortabilityService = {
       addedEmotions: syncResult.addedEmotions,
       addedContexts: syncResult.addedContexts,
     };
-  },
-
-  previewImportData(jsonData: string): ImportPreviewResult {
-    return previewImportMoods(jsonData);
   },
 
   summarizeImportPreview(preview: ImportPreviewResult): string {
@@ -224,9 +231,22 @@ export const dataPortabilityService = {
   async getBackupInfo(): Promise<BackupInfoSummary> {
     const info = await getBackupInfo();
     return {
+      damagedCount: info.damagedCount,
+      unavailableCount: info.unavailableCount,
       count: info.count,
       latestBackup: info.latestBackup,
     };
+  },
+
+  async getAutomaticBackupsAllowed(): Promise<boolean> {
+    const allowed = await getAutomaticBackupsAllowed();
+    if (allowed) await registerBackgroundBackupTask();
+    return allowed;
+  },
+
+  async setAutomaticBackupsAllowed(allowed: boolean): Promise<void> {
+    if (allowed) await registerBackgroundBackupTask();
+    await setAutomaticBackupsAllowed(allowed);
   },
 
   async getBackupFolder(): Promise<string | null> {
