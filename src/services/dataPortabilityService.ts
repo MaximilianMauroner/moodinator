@@ -34,6 +34,7 @@ export type BackupInfoSummary = {
   unavailableCount: number;
   count: number;
   latestBackup: number | null;
+  files: { uri: string; filename: string; timestamp: number }[];
 };
 
 export type ManualBackupOutcome =
@@ -235,6 +236,7 @@ export const dataPortabilityService = {
       unavailableCount: info.unavailableCount,
       count: info.count,
       latestBackup: info.latestBackup,
+      files: info.files.map(({ uri, filename, timestamp }) => ({ uri, filename, timestamp })),
     };
   },
 

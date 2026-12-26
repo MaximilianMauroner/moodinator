@@ -5,6 +5,7 @@ import { useColorScheme } from "nativewind";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
 import { SettingsPageHeader } from "@/features/settings/components/SettingsPageHeader";
 import { SettingsSection } from "@/features/settings/components/SettingsSection";
 import { SettingRow } from "@/features/settings/components/SettingRow";
@@ -97,6 +98,19 @@ export default function DataSettingsScreen() {
       setLoading(null);
     }
   }, [loadBackupInfo]);
+
+  const handleShareBackup = useCallback(async (uri: string) => {
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert("Sharing Unavailable", "This device cannot share files right now. Try again later.");
+        return;
+      }
+      await Sharing.shareAsync(uri, { mimeType: "application/json", UTI: "public.json" });
+    } catch (error) {
+      Alert.alert("Could Not Share Backup", "The backup could not be shared. Try again.");
+      console.error(error);
+    }
+  }, []);
 
   const handleSelectBackupFolder = useCallback(async () => {
     try {
@@ -361,6 +375,24 @@ export default function DataSettingsScreen() {
             }
           />
         </SettingsSection>
+
+        {Platform.OS === "ios" && backupInfo && backupInfo.files.length > 0 && (
+          <SettingsSection
+            title="Saved Backups"
+            footer="Shared copies are not encrypted. Save one to Files to restore it later with Import Data."
+          >
+            {backupInfo.files.map((file, index) => (
+              <SettingRow
+                key={file.uri}
+                label={`Share backup from ${formatBackupDate(file.timestamp)}`}
+                subLabel={file.filename}
+                icon="share-outline"
+                onPress={() => handleShareBackup(file.uri)}
+                isLast={index === backupInfo.files.length - 1}
+              />
+            ))}
+          </SettingsSection>
+        )}
       </ScrollView>
 
       <ExportModal visible={exportModalVisible} onClose={() => setExportModalVisible(false)} />
