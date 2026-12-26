@@ -200,6 +200,32 @@ describe("backup prompts on launch", () => {
     expect(mocks.count).not.toHaveBeenCalled();
   });
 
+  it("does not ask again if iOS cannot register after Turn On", async () => {
+    newUser(3);
+    mocks.register.mockRejectedValueOnce(new Error("unavailable"));
+    await relaunch();
+    await act(async () => renderer.root.findByProps({ accessibilityLabel: "Turn On" }).props.onPress());
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(false);
+    expect(alertTitles()).toEqual(["Automatic backups are paused"]);
+    await relaunch();
+    expect(alertTitles()).toEqual([]);
+  });
+
+  it("waits for unlock and respects a Settings change before the count returns", async () => {
+    newUser(3);
+    mocks.lockState.isLocked = true;
+    await relaunch();
+    expect(mocks.count).not.toHaveBeenCalled();
+    mocks.count.mockImplementationOnce(async () => {
+      mocks.choice.mockResolvedValue(false);
+      return 3;
+    });
+    mocks.lockState.isLocked = false;
+    await rerender();
+    expect(mocks.count).toHaveBeenCalledOnce();
+    expect(alertTitles()).toEqual([]);
+  });
+
   it("leaves Android on its existing folder-based schedule", async () => {
     newUser(5);
     mocks.platform = "android";

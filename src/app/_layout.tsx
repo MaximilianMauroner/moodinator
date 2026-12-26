@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { offerAutomaticBackups, startBackups } from "@/services/backupStartup";
+import { offerAutomaticBackups, shouldOfferAutomaticBackups, startBackups } from "@/services/backupStartup";
 import { LockScreen, useAppLockStore } from "@/features/appLock";
 import { OnboardingScreen, useOnboardingStore } from "@/features/onboarding";
 import { AppToaster } from "@/components/ui/AppToaster";
@@ -178,8 +178,10 @@ export default function Layout() {
     if (!backupInvitationPending || firstLaunch.current || blocksNavigator || modalOpen) return;
 
     let current = true;
-    void offerAutomaticBackups(() => current).finally(() => {
-      if (current) setBackupInvitationPending(false);
+    void shouldOfferAutomaticBackups().then((eligible) => {
+      if (!current) return;
+      setBackupInvitationPending(false);
+      if (eligible) offerAutomaticBackups();
     });
     return () => { current = false; };
   }, [backupInvitationPending, blocksNavigator, modalOpen, onboardingHydrated, hasCompletedOnboarding]);

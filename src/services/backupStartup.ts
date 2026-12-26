@@ -34,18 +34,21 @@ async function saveChoice(allowed: boolean) {
 
 const INVITATION_ENTRY_COUNT = 3;
 
-export async function offerAutomaticBackups(isCurrent: () => boolean) {
+export async function shouldOfferAutomaticBackups(): Promise<boolean> {
   try {
-    if (await getMoodCount() < INVITATION_ENTRY_COUNT) return;
     // Settings may have changed while another dialog was open.
-    if (await getAutomaticBackupChoice() !== null || !isCurrent()) return;
-    Alert.alert("Turn on automatic backups?",
-      "Save an unencrypted copy of your entries in this app about once a week. iOS decides when backups run. You can change this in Settings → Data & Backups.",
-      [{ text: "Keep Off", onPress: () => saveChoice(false) },
-        { text: "Turn On", onPress: () => saveChoice(true) }]);
+    return await getMoodCount() >= INVITATION_ENTRY_COUNT && await getAutomaticBackupChoice() === null;
   } catch {
     // An optional invitation can wait until the next launch.
+    return false;
   }
+}
+
+export function offerAutomaticBackups() {
+  Alert.alert("Turn on automatic backups?",
+    "Save an unencrypted copy of your entries in this app about once a week. iOS decides when backups run. You can change this in Settings → Data & Backups.",
+    [{ text: "Keep Off", onPress: () => saveChoice(false) },
+      { text: "Turn On", onPress: () => saveChoice(true) }]);
 }
 
 async function checkSchedule(onUndecided: () => void) {
