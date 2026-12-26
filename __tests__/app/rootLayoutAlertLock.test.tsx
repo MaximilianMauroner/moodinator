@@ -200,12 +200,13 @@ describe("backup prompts on launch", () => {
     expect(mocks.count).not.toHaveBeenCalled();
   });
 
-  it("does not ask again if iOS cannot register after Turn On", async () => {
+  it.each(["registration", "storage"])("stays off after Turn On fails during %s", async (failure) => {
     newUser(3);
-    mocks.register.mockRejectedValueOnce(new Error("unavailable"));
+    const failingStep = failure === "registration" ? mocks.register : mocks.save;
+    failingStep.mockRejectedValueOnce(new Error("unavailable"));
     await relaunch();
     await act(async () => renderer.root.findByProps({ accessibilityLabel: "Turn On" }).props.onPress());
-    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(false);
+    expect(mocks.save).toHaveBeenLastCalledWith(false);
     expect(alertTitles()).toEqual(["Automatic backups are paused"]);
     await relaunch();
     expect(alertTitles()).toEqual([]);

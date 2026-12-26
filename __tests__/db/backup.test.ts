@@ -424,11 +424,12 @@ describe("iPhone backups stay out of iCloud", () => {
 });
 
 describe("permission for automatic backups", () => {
-  it.each(["create", "exclude"])("does not enable iPhone backups when the folder cannot be prepared: %s", async (step) => {
+  it.each(["create", "exclude", "read"])("does not enable iPhone backups when the folder cannot be prepared: %s", async (step) => {
     mocks.platform.OS = "ios";
     mocks.settings.delete("backupFolderUri");
     if (step === "create") mocks.makeDirectory.mockRejectedValueOnce(nativeFailure);
-    else mocks.excludeFromBackup.mockRejectedValueOnce(nativeFailure);
+    else if (step === "exclude") mocks.excludeFromBackup.mockRejectedValueOnce(nativeFailure);
+    else mocks.readDirectory.mockRejectedValueOnce(nativeFailure);
 
     await expect(setAutomaticBackupsAllowed(true)).rejects.toBe(nativeFailure);
     expect(await getAutomaticBackupsAllowed()).toBe(false);

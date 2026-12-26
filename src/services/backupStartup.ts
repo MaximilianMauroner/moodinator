@@ -16,19 +16,13 @@ async function protectExistingCopies() {
 
 async function saveChoice(allowed: boolean) {
   try {
-    if (allowed) {
-      try {
-        await registerBackgroundBackupTask();
-      } catch (error) {
-        // Remember that the question was answered without claiming a schedule.
-        await setAutomaticBackupsAllowed(false);
-        throw error;
-      }
-    }
+    if (allowed) await registerBackgroundBackupTask();
     await setAutomaticBackupsAllowed(allowed);
   } catch {
+    // Remember the answer even if scheduling or folder protection failed.
+    if (allowed) await setAutomaticBackupsAllowed(false).catch(() => undefined);
     Alert.alert("Automatic backups are paused",
-      "Could not apply your choice. Try again in Settings → Data & Backups.");
+      "Could not apply your choice. Check device storage and background access, then try again in Settings → Data & Backups.");
   }
 }
 
