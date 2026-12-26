@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   exportMoods: vi.fn(),
   importMoods: vi.fn(),
-  previewImportMoods: vi.fn(),
+  classifyBackupFile: vi.fn(),
   clearMoodData: vi.fn(),
   createBackup: vi.fn(),
   getBackupInfo: vi.fn(),
@@ -22,7 +22,6 @@ vi.mock("../../src/services/reminderReconciliation", () => ({
 vi.mock("@db/db", () => ({
   exportMoods: mocks.exportMoods,
   importMoods: mocks.importMoods,
-  previewImportMoods: mocks.previewImportMoods,
   clearMoodData: mocks.clearMoodData,
 }));
 
@@ -34,6 +33,7 @@ vi.mock("@/services/presetSyncService", () => ({
 
 vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
 vi.mock("@db/backup", () => ({
+  classifyBackupFile: mocks.classifyBackupFile,
   createBackup: mocks.createBackup,
   getBackupInfo: mocks.getBackupInfo,
   getBackupFolder: mocks.getBackupFolder,
@@ -154,16 +154,20 @@ describe("dataPortabilityService", () => {
     expect(mocks.ensureFresh).not.toHaveBeenCalled(); // invalidate owns the refresh.
   });
 
-  it("previews imports for the destructive replacement prompt", () => {
-    mocks.previewImportMoods.mockReturnValue({ entryCount: 3 });
-
-    const preview = dataPortabilityService.previewImportData("[{\"mood\":3}]");
-
-    expect(preview).toEqual({ entryCount: 3 });
-    expect(mocks.previewImportMoods).toHaveBeenCalledWith("[{\"mood\":3}]");
-    expect(dataPortabilityService.summarizeImportPreview(preview)).toBe(
-      "The selected file contains 3 entries. Importing replaces your current local Moodinator data."
+  it("uses the checked contents and preview for the destructive replacement prompt", async () => {
+    const file = { kind: "good", contents: "[]", preview: { entryCount: 0 } };
+    mocks.classifyBackupFile.mockResolvedValue(file);
+    expect(await dataPortabilityService.readImportFile("file:///selected.json")).toEqual(file);
+    expect(mocks.classifyBackupFile).toHaveBeenCalledWith("file:///selected.json");
+    expect(dataPortabilityService.summarizeImportPreview(file.preview)).toBe(
+      "The selected file contains 0 entries. Importing replaces your current local Moodinator data."
     );
+  });
+
+  it.each(["damaged", "unavailable"])("rejects a %s file before replacement", async (kind) => {
+    mocks.classifyBackupFile.mockResolvedValue({ kind, message: "Cannot restore" });
+    await expect(dataPortabilityService.readImportFile("file:///selected.json")).rejects.toThrow("Cannot restore");
+    expect(mocks.importMoods).not.toHaveBeenCalled();
   });
 
   it("deletes local mood data and refreshes mood history", async () => {

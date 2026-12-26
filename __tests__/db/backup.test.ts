@@ -185,6 +185,18 @@ describe("physical backup discovery and retention", () => {
     expect(await getBackupInfo()).toMatchObject({ count: 2 });
   });
 
+  it("keeps an invalid provider file out of the count and retention", async () => {
+    const invalid = safUri("moodinator-backup-2026-10-07.json");
+    mocks.files.set(invalid, '[{"mood":3}]');
+    for (let day = 1; day <= 8; day++) {
+      mocks.files.set(safUri(`moodinator-backup-2026-09-0${day}.json`), JSON_DATA);
+    }
+    expect(await cleanupOldBackups()).toBe(0);
+    expect(await getBackupInfo()).toMatchObject({ count: 8, damagedCount: 1 });
+    expect(mocks.files.size).toBe(9);
+    expect(mocks.deleteSafFile).not.toHaveBeenCalled();
+  });
+
   it("propagates folder discovery failures rather than reporting zero backups", async () => {
     mocks.readSafDirectory.mockRejectedValue(nativeFailure);
 
