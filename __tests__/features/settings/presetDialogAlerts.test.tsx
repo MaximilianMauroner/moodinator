@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  platform: { OS: "ios" as "ios" | "android" },
   globalAlert: vi.fn(),
   modalAlert: vi.fn(),
   setEmotions: vi.fn(async () => {}),
@@ -17,7 +18,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   KeyboardAvoidingView: "KeyboardAvoidingView",
   Modal: "Modal",
-  Platform: { OS: "ios", select: (v: Record<string, unknown>) => v.ios ?? v.default },
+  Platform: {
+    get OS() {
+      return mocks.platform.OS;
+    },
+    select: (v: Record<string, unknown>) => v[mocks.platform.OS] ?? v.default,
+  },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   StyleSheet: {
@@ -122,6 +128,7 @@ let renderer: ReactTestRenderer;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  mocks.platform.OS = "ios";
   vi.clearAllMocks();
 });
 
@@ -176,14 +183,14 @@ describe("modal alerts on iOS", () => {
     );
   });
 
-  it("closes EmotionModal before prompting for historical updates after rename", async () => {
+  it("waits for EmotionModal onDismiss on iOS before prompting for historical updates", async () => {
+    mocks.platform.OS = "ios";
     mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
 
     await act(async () => {
       renderer = create(<EmotionsSettingsScreen />);
     });
 
-    // Open edit modal via onEdit prop on CustomJoy's chip.
     const customChip = renderer.root.find(
       (node) => node.props?.label === "CustomJoy" && typeof node.props?.onEdit === "function"
     );
@@ -191,10 +198,45 @@ describe("modal alerts on iOS", () => {
       customChip.props.onEdit();
     });
 
-    let modalWasVisibleWhenAlertCalled: boolean | null = null;
-    mocks.globalAlert.mockImplementation(() => {
-      const modals = renderer.root.findAllByType("Modal");
-      modalWasVisibleWhenAlertCalled = modals.some((m) => m.props.visible === true);
+    const input = renderer.root.findByType("TextInput");
+    await act(async () => {
+      input.props.onChangeText("CustomJoyRenamed");
+    });
+    await act(async () => {
+      await input.props.onSubmitEditing();
+    });
+
+    // Modal is closing, but native onDismiss has not fired yet — alert must wait.
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+
+    const emotionModal = renderer.root.findAllByType("Modal")[0];
+    expect(emotionModal.props.visible).toBe(false);
+    expect(typeof emotionModal.props.onDismiss).toBe("function");
+
+    await act(async () => {
+      emotionModal.props.onDismiss();
+    });
+
+    expect(mocks.globalAlert).toHaveBeenCalledWith(
+      "Update Past Entries?",
+      expect.stringContaining("2 past entries"),
+      expect.any(Array)
+    );
+  });
+
+  it("shows the historical update prompt on Android without waiting for onDismiss", async () => {
+    mocks.platform.OS = "android";
+    mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
+
+    await act(async () => {
+      renderer = create(<EmotionsSettingsScreen />);
+    });
+
+    const customChip = renderer.root.find(
+      (node) => node.props?.label === "CustomJoy" && typeof node.props?.onEdit === "function"
+    );
+    await act(async () => {
+      customChip.props.onEdit();
     });
 
     const input = renderer.root.findByType("TextInput");
@@ -210,6 +252,5 @@ describe("modal alerts on iOS", () => {
       expect.stringContaining("2 past entries"),
       expect.any(Array)
     );
-    expect(modalWasVisibleWhenAlertCalled).toBe(false);
   });
 });

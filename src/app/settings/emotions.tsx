@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { Platform } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import {
@@ -30,9 +31,6 @@ import {
 import { PresetSettingsScreen } from "@/features/settings/presets/PresetSettingsScreen";
 import { usePresetHistorySync } from "@/features/settings/presets/usePresetHistorySync";
 import { getThemedColor } from "@/constants/colors";
-
-const waitForModalClose = () =>
-  new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function promptHistoricalUpdate(options: {
   affectedMoodEntryCount: number;
@@ -83,6 +81,17 @@ export default function EmotionsSettingsScreen() {
   const [emotionPendingRemoval, setEmotionPendingRemoval] = useState<string | null>(
     null
   );
+  const dismissResolversRef = useRef<(() => void)[]>([]);
+  const handleModalDismiss = useCallback(() => {
+    const resolvers = dismissResolversRef.current.splice(0);
+    resolvers.forEach((resolve) => resolve());
+  }, []);
+  const waitForIosModalDismiss = useCallback(() => {
+    if (Platform.OS !== "ios") return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      dismissResolversRef.current.push(resolve);
+    });
+  }, []);
   const historySync = usePresetHistorySync("emotions");
 
   const presetModel = useMemo(
@@ -203,7 +212,11 @@ export default function EmotionsSettingsScreen() {
   }, []);
 
   const handleUpdateCategory = useCallback(
-    async (name: string, category: Emotion["category"]) => {
+    async (
+      name: string,
+      category: Emotion["category"],
+      waitForDismiss: Promise<void> = Promise.resolve()
+    ) => {
       const key = normalizePresetKey(name);
       if (
         !emotions.some(
@@ -219,10 +232,10 @@ export default function EmotionsSettingsScreen() {
       );
 
       try {
-        const preview = await emotionService.previewCategoryHistoricalUpdate(
-          name,
-          category
-        );
+        const [preview] = await Promise.all([
+          emotionService.previewCategoryHistoricalUpdate(name, category),
+          waitForDismiss,
+        ]);
         await promptHistoricalUpdate({
           affectedMoodEntryCount: preview.affectedMoodEntryCount,
           message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
@@ -241,11 +254,11 @@ export default function EmotionsSettingsScreen() {
       if (!emotionPendingMove) return;
 
       const targetName = emotionPendingMove.name;
+      const dismissed = waitForIosModalDismiss();
       setEmotionPendingMove(null);
-      await waitForModalClose();
-      await handleUpdateCategory(targetName, category);
+      await handleUpdateCategory(targetName, category, dismissed);
     },
-    [emotionPendingMove, handleUpdateCategory]
+    [emotionPendingMove, handleUpdateCategory, waitForIosModalDismiss]
   );
 
   const handleSelectAll = useCallback(
@@ -326,16 +339,16 @@ export default function EmotionsSettingsScreen() {
         );
 
         haptics.commit();
+        const dismissed = waitForIosModalDismiss();
         setIsModalVisible(false);
         setEditingEmotion(null);
-        await waitForModalClose();
 
         if (renamed) {
           try {
-            const preview = await emotionService.previewRenameHistoricalUpdate(
-              originalName,
-              trimmed
-            );
+            const [preview] = await Promise.all([
+              emotionService.previewRenameHistoricalUpdate(originalName, trimmed),
+              dismissed,
+            ]);
             await promptHistoricalUpdate({
               affectedMoodEntryCount: preview.affectedMoodEntryCount,
               message: `Apply this name change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
@@ -358,10 +371,10 @@ export default function EmotionsSettingsScreen() {
           }
         } else if (recategorized) {
           try {
-            const preview = await emotionService.previewCategoryHistoricalUpdate(
-              trimmed,
-              category
-            );
+            const [preview] = await Promise.all([
+              emotionService.previewCategoryHistoricalUpdate(trimmed, category),
+              dismissed,
+            ]);
             await promptHistoricalUpdate({
               affectedMoodEntryCount: preview.affectedMoodEntryCount,
               message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
@@ -383,7 +396,7 @@ export default function EmotionsSettingsScreen() {
         setEditingEmotion(null);
       }
     },
-    [emotions, presetModel, setEmotions]
+    [emotions, presetModel, setEmotions, waitForIosModalDismiss]
   );
 
   const handleCloseModal = useCallback(() => {
@@ -411,6 +424,7 @@ export default function EmotionsSettingsScreen() {
             isDark={isDark}
             isDuplicate={presetModel.hasDuplicate}
             onClose={handleCloseModal}
+            onDismiss={handleModalDismiss}
             onSave={handleSaveEmotion}
           />
           <RemoveEmotionDialog
@@ -426,6 +440,7 @@ export default function EmotionsSettingsScreen() {
             currentCategory={emotionPendingMove?.category ?? null}
             isDark={isDark}
             onCancel={handleCancelMoveEmotion}
+            onDismiss={handleModalDismiss}
             onSelectCategory={handleConfirmMoveEmotion}
           />
         </>

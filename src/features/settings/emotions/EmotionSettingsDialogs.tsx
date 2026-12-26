@@ -29,6 +29,7 @@ interface EmotionModalProps {
   isDark: boolean;
   isDuplicate?: (name: string, originalName?: string) => boolean;
   onClose: () => void;
+  onDismiss?: () => void;
   onSave: (
     name: string,
     category: Emotion["category"],
@@ -51,6 +52,7 @@ interface MoveEmotionDialogProps {
   currentCategory: Emotion["category"] | null;
   isDark: boolean;
   onCancel: () => void;
+  onDismiss?: () => void;
   onSelectCategory: (category: Emotion["category"]) => void;
 }
 
@@ -60,6 +62,7 @@ function EmotionModal({
   isDark,
   isDuplicate,
   onClose,
+  onDismiss,
   onSave,
 }: EmotionModalProps) {
   const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(visible);
@@ -139,6 +142,7 @@ function EmotionModal({
       animationType="none"
       onRequestClose={alertBack ?? onClose}
       onShow={handleModalShow}
+      onDismiss={onDismiss}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -574,18 +578,19 @@ function MoveEmotionDialog({
   currentCategory,
   isDark,
   onCancel,
+  onDismiss,
   onSelectCategory,
 }: MoveEmotionDialogProps) {
-  if (!emotionName || !currentCategory) return null;
-
   return (
     <PrivateModal
-      visible={visible}
+      visible={visible && Boolean(emotionName && currentCategory)}
       transparent
       animationType="none"
       onRequestClose={onCancel}
+      onDismiss={onDismiss}
       accessibilityViewIsModal
     >
+      {emotionName && currentCategory ? (
       <View style={styles.confirmOverlay}>
         <Pressable style={styles.confirmBackdrop} onPress={onCancel}>
           <Animated.View
@@ -738,6 +743,7 @@ function MoveEmotionDialog({
           </Pressable>
         </Animated.View>
       </View>
+      ) : null}
     </PrivateModal>
   );
 }
