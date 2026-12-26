@@ -42,6 +42,7 @@ vi.mock("@/lib/haptics", () => ({ haptics: { tick: vi.fn() } }));
 vi.mock("@/features/week/LandscapeSky", () => ({ LandscapeSky: "LandscapeSky" }));
 vi.mock("@/services/moodService", () => ({ moodService: mocks }));
 
+import { EntryRow } from "@/components/home/TodayOverview";
 import { DayEntries } from "@/features/week/DayEntries";
 import { useWeekLandscape } from "@/features/week/useWeekLandscape";
 import { WeekLandscape } from "@/features/week/WeekLandscape";
@@ -162,6 +163,8 @@ function hiddenAbove(node: ReturnType<typeof byLabel>): boolean {
 const saysEmpty = () => /no check-ins/i.test(text().replace(/\s+/g, " "))
   || daySigns().some((node) => String(node.props.accessibilityLabel).includes("no entries"));
 
+const rows = () => renderer.root.findAllByType(EntryRow);
+
 /** Holds the next read of entries until it is answered or fails. */
 function holdNextRead() {
   let finish!: (works: boolean) => void;
@@ -197,7 +200,10 @@ describe("a week that is not read yet", () => {
     expect(saysEmpty()).toBe(false);
     expect(state.weekStatus).toBe("loading");
     expect(text()).toContain("Loading");
+    // The shorter read already brings in the newest day of week 4.
+    expect(rows()).toHaveLength(0);
     await answer(true);
+    expect(rows()).toHaveLength(1);
     expect(state.weekStatus).toBe("loaded");
     expect(text()).not.toContain("Loading");
     expect(state.selected.entries).toHaveLength(1);
@@ -211,9 +217,21 @@ describe("a week that is not read yet", () => {
     await answer(false);
     expect(saysEmpty()).toBe(false);
     expect(state.weekStatus).toBe("failed");
+    expect(rows()).toHaveLength(0);
     await settle(() => byLabel("These check-ins could not load. Try again")!.props.onPress());
     expect(state.weekStatus).toBe("loaded");
     expect(state.selected.entries).toHaveLength(1);
+  });
+
+  it("keeps today's question while the first read runs and when it fails", async () => {
+    const answer = holdNextRead();
+    await render();
+    for (const status of ["loading", "failed"]) {
+      expect(state.weekStatus).toBe(status);
+      expect(text()).toContain("How are you\nfeeling?");
+      expect(text()).not.toMatch(/Loading|Could not/);
+      if (status === "loading") await answer(false);
+    }
   });
 
   it("does not touch the weeks that are already read, while more load or fail", async () => {

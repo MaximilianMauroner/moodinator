@@ -44,7 +44,7 @@ export function DayEntries({ day, isToday, status, onRetry, onOpen, onShowToday 
         )}
       </View>
       <View style={{ backgroundColor: get("surface"), borderRadius: 20, paddingHorizontal: 16, paddingVertical: 4 }}>
-        {entries.map((entry, index) => (
+        {status === "loaded" && entries.map((entry, index) => (
           <EntryRow key={entry.id} entry={entry} last={index === entries.length - 1} onOpen={onOpen} />
         ))}
         {status === "loading" && (

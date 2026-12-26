@@ -159,7 +159,9 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
   }, [selectDay]);
 
   const sky = skyOf(selected, selected.dayKey === today.dayKey, shownMood);
-  const words = weekStatus === "loaded" || shownMood !== null ? SKY_HEADINGS[sky] : UNKNOWN_HEADINGS[weekStatus];
+  // Today keeps its question from the start, also before its entries are read.
+  const words = week === 0 || weekStatus === "loaded" || shownMood !== null
+    ? SKY_HEADINGS[sky] : UNKNOWN_HEADINGS[weekStatus];
   const layerHeight = LANDSCAPE.height + DRAFT_LIFT.far;
   const [farthest, far] = useMemo(() => farHillPaths(width, layerHeight), [layerHeight, width]);
   const farStyle = useAnimatedStyle(() => {
