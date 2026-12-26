@@ -17,6 +17,16 @@ const moods = vi.hoisted(() => ({ getInRange: vi.fn(), clearAll: vi.fn(), invali
 vi.mock('../../src/shared/state/moodsStore', () => ({ useMoodsStore: { getState: () => ({ invalidate: moods.invalidate }) } }));
 vi.mock('expo-notifications', () => mocks);
 vi.mock('expo-localization', () => ({ getCalendars: () => [{ timeZone: 'Etc/UTC' }] }));
+vi.mock('expo', () => ({ requireNativeModule: vi.fn() }));
+vi.mock('expo-file-system/legacy', () => ({
+    documentDirectory: 'file:///documents/',
+    cacheDirectory: 'file:///cache/',
+    getInfoAsync: vi.fn(async () => ({ exists: false })),
+    readDirectoryAsync: vi.fn(async () => []),
+    deleteAsync: vi.fn(async () => undefined),
+}));
+vi.mock('../../db/client', () => ({ getDb: vi.fn() }));
+vi.mock('../../db/db', () => ({ exportMoods: vi.fn(async () => '[]') }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('../../src/services/moodService', () => ({ moodService: moods }));
 
