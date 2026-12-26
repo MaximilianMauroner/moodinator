@@ -186,7 +186,7 @@ describe("automatic backups on an iPhone", () => {
     await act(async () => automaticBackupsRow().props.onChange(true));
 
     expect(automaticBackupsRow().props.value).toBe(false);
-    expect(mocks.alert).toHaveBeenCalledExactlyOnceWith("Not Saved", expect.any(String));
+    expect(mocks.alert).toHaveBeenCalledExactlyOnceWith("Automatic backups are paused", expect.any(String));
   });
 
   it("is not shown on Android", async () => {

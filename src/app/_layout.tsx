@@ -1,16 +1,16 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, AppState, AppStateStatus, ActivityIndicator, Pressable } from "react-native";
 import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { startBackups } from "@/services/backupStartup";
+import { offerAutomaticBackups, shouldOfferAutomaticBackups, startBackups } from "@/services/backupStartup";
 import { LockScreen, useAppLockStore } from "@/features/appLock";
 import { OnboardingScreen, useOnboardingStore } from "@/features/onboarding";
 import { AppToaster } from "@/components/ui/AppToaster";
 import { AppAlertProvider } from "@/components/ui/AppAlert";
-import { NavigatorHiddenProvider } from "@/components/ui/PrivateModal";
+import { NavigatorHiddenProvider, useModalOpen } from "@/components/ui/PrivateModal";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import { useColorScheme } from "@/hooks/useColorScheme";
 import { runAppBootstrap, type AppBootstrapStatus } from "@/services/bootstrapService";
@@ -165,9 +165,26 @@ export default function Layout() {
     return () => subscription.remove();
   }, [lock]);
 
+  const modalOpen = useModalOpen();
+  const firstLaunch = useRef(false);
+  const [backupInvitationPending, setBackupInvitationPending] = useState(false);
   useEffect(() => {
-    startBackups();
+    startBackups(() => setBackupInvitationPending(true));
   }, []);
+
+  useEffect(() => {
+    // Completing onboarding must not make this same launch eligible.
+    if (onboardingHydrated && !hasCompletedOnboarding) firstLaunch.current = true;
+    if (!backupInvitationPending || firstLaunch.current || blocksNavigator || modalOpen) return;
+
+    let current = true;
+    void shouldOfferAutomaticBackups().then((eligible) => {
+      if (!current) return;
+      setBackupInvitationPending(false);
+      if (eligible) offerAutomaticBackups();
+    });
+    return () => { current = false; };
+  }, [backupInvitationPending, blocksNavigator, modalOpen, onboardingHydrated, hasCompletedOnboarding]);
 
   useEffect(() => {
     let isMounted = true;
