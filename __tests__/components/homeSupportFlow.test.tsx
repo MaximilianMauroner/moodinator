@@ -37,7 +37,7 @@ vi.mock("react-native", () => ({
 vi.mock("@/components/entry/CalmCheckIn", () => ({ CalmCheckIn: "CalmCheckIn" }));
 vi.mock("@/components/entry/CheckInDock", () => ({ CheckInDock: "CheckInDock" }));
 vi.mock("@/components/entry/WeatherMoodGrid", () => ({ WeatherMoodGrid: "WeatherPicker" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@react-navigation/bottom-tabs", () => ({ useBottomTabBarHeight: () => 56 }));
 vi.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: "GestureRoot" }));
 vi.mock("react-native-safe-area-context", () => ({

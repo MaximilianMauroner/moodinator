@@ -20,7 +20,7 @@ vi.mock("expo-router", async () => {
   };
 });
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/components/ui/IconSymbol", () => ({ IconSymbol: "IconSymbol" }));
 vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("@/components/ErrorBoundary", () => ({ ErrorBoundary: ({ children }: { children: React.ReactNode }) => children }));

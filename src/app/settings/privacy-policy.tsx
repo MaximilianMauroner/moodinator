@@ -19,7 +19,7 @@ export default function PrivacyPolicyScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text className="text-xs text-paper-700 dark:text-sand-400 mb-4">
-          Last Updated: November 7, 2026
+          Last Updated: December 26, 2026
         </Text>
 
         <Section title="Introduction">
@@ -42,7 +42,7 @@ export default function PrivacyPolicyScreen() {
 
           <Subtitle>Local-First, No Account</Subtitle>
           <Paragraph>
-            New entries retain the UTC offset at their recorded time so calendar days remain stable when you travel. Exports and backups include this offset. Older entries without a recorded offset use the current device timezone. Moodinator processes and stores this information locally. It has no account system, cloud synchronization, advertising, or analytics, and there is no developer-operated server for your mood data. We do not receive your mood data or app settings. The only information we receive is a problem report that you write and send.
+            New entries retain the UTC offset at their recorded time so calendar days remain stable when you travel. Exports and backups include this offset. Older entries without a recorded offset use the current device timezone. Moodinator processes and stores this information locally. It has no account system, cloud synchronization, advertising, or usage tracking, and there is no developer-operated server for your mood data. We do not receive your mood data or app settings. The only information we receive is a problem report that you write and send.
           </Paragraph>
         </Section>
 
@@ -90,7 +90,7 @@ export default function PrivacyPolicyScreen() {
 
         <Section title="Sharing and Sale">
           <Paragraph>
-            We do not operate servers that receive your mood data or settings, and we do not sell your data. Moodinator does not use advertising or analytics. Data can leave through a deliberate export, share, copy, import, support action, or problem report; when an OS-scheduled periodic backup runs after storage is available; or through platform backup or transfer behavior outside our control.
+            We do not operate servers that receive your mood data or settings, and we do not sell your data. Moodinator does not use advertising or usage tracking. Data can leave through a deliberate export, share, copy, import, support action, or problem report; when an OS-scheduled periodic backup runs after storage is available; or through platform backup or transfer behavior outside our control.
           </Paragraph>
         </Section>
 
@@ -132,7 +132,7 @@ export default function PrivacyPolicyScreen() {
           </Text>
           <BulletList
             items={[
-              "No account, analytics, or ads, and no developer server for your mood data",
+              "No account, usage tracking, or ads, and no developer server for your mood data",
               "Problem reports hold only what you type and the app and system versions",
               "Working mood database is encrypted with SQLCipher",
               "JSON and CSV exports and JSON backups are readable plaintext",

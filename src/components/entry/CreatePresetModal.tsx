@@ -7,7 +7,7 @@ import {
     KeyboardAvoidingView,
     Platform,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { colors, useThemeColors } from "@/constants/colors";
 import { haptics } from "@/lib/haptics";

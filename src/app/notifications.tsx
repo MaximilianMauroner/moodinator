@@ -19,7 +19,7 @@ import {
   StoredNotifications,
 } from "@/hooks/useNotifications";
 import { IconSymbol } from "@/components/ui/IconSymbol";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Alert } from "@/components/ui/AppAlert";
 import { createScreenErrorFallback } from "@/components/ScreenErrorFallback";

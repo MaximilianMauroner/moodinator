@@ -41,7 +41,7 @@ vi.mock("react-native", () => ({
   useColorScheme: () => "dark",
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
 
 let renderer: ReactTestRenderer;
