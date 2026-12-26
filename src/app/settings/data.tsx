@@ -12,7 +12,7 @@ import { ToggleRow } from "@/features/settings/components/ToggleRow";
 import { ExportModal } from "@/features/settings/components/ExportModal";
 import { formatBackupDate, formatBackupFolderPath } from "@/features/settings/utils/backupFormat";
 import { confirmDeleteLocalMoodData } from "@/features/settings/utils/deleteLocalDataConfirmation";
-import { dataPortabilityService } from "@/services/dataPortabilityService";
+import { dataPortabilityService, type BackupInfoSummary } from "@/services/dataPortabilityService";
 import { Alert } from "@/components/ui/AppAlert";
 import { getThemedColor } from "@/constants/colors";
 
@@ -22,10 +22,11 @@ export default function DataSettingsScreen() {
 
   const [loading, setLoading] = useState<"import" | "backup" | "delete" | null>(null);
   const [exportModalVisible, setExportModalVisible] = useState(false);
-  const [backupInfo, setBackupInfo] = useState<{
-    count: number;
-    latestBackup: number | null;
-  } | null>(null);
+  const [backupInfo, setBackupInfo] = useState<BackupInfoSummary | null>(null);
+  const skipped = [
+    backupInfo?.damagedCount && `${backupInfo.damagedCount} damaged`,
+    backupInfo?.unavailableCount && `${backupInfo.unavailableCount} unavailable`,
+  ].filter(Boolean).join(", ");
   const [backupFolderUri, setBackupFolderUri] = useState<string | null>(null);
   const [backupError, setBackupError] = useState(false);
   const [automaticBackups, setAutomaticBackups] = useState<boolean | "loading" | "error">("loading");
@@ -222,7 +223,7 @@ export default function DataSettingsScreen() {
               {backupError ? "Could not read backups" : backupInfo
                 ? backupInfo.count > 0
                   ? `${backupInfo.count} backup${backupInfo.count === 1 ? "" : "s"} saved`
-                  : "No backups yet"
+                  : skipped ? "No readable backups" : "No backups yet"
                 : "Checking..."}
             </Text>
           </View>
@@ -236,6 +237,14 @@ export default function DataSettingsScreen() {
           {backupError && Platform.OS === "ios" && (
             <TouchableOpacity accessibilityRole="button" onPress={loadBackupInfo}>
               <Text className="text-sm text-paper-700 dark:text-sand-400">Retry backup protection and listing</Text>
+            </TouchableOpacity>
+          )}
+          {Boolean(skipped) && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry skipped backups"
+              accessibilityHint={`Skipped backup files: ${skipped}. Files were left in place.`} onPress={loadBackupInfo}>
+              <Text className="text-sm text-paper-700 dark:text-sand-400" accessibilityRole="alert">
+                {`Skipped backup files: ${skipped}. Files were left in place. Tap to retry.`}
+              </Text>
             </TouchableOpacity>
           )}
           {backupInfo?.latestBackup && (

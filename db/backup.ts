@@ -67,7 +67,36 @@ function isBackupArray(contents: string): boolean {
   }
 }
 
-async function migrateLegacyIosCacheBackupsIfNeeded(): Promise<void> {
+type SkippedBackups = Map<string, "damaged" | "unavailable">;
+
+/** Only isolate existing files. Preparation, staging and publication still fail closed. */
+async function readIosBackup(uri: string, skipped: SkippedBackups): Promise<string | null> {
+  if (skipped.has(uri)) return null;
+  let contents: string;
+  try {
+    contents = await FileSystem.readAsStringAsync(uri);
+  } catch {
+    // Expo reports invalid UTF-8 and I/O failures alike. Check raw access,
+    // then retry text once in case the first read failed transiently.
+    try {
+      await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+    } catch {
+      skipped.set(uri, "unavailable");
+      return null;
+    }
+    try {
+      contents = await FileSystem.readAsStringAsync(uri);
+    } catch {
+      skipped.set(uri, "damaged");
+      return null;
+    }
+  }
+  if (isBackupArray(contents)) return contents;
+  skipped.set(uri, "damaged");
+  return null;
+}
+
+async function migrateLegacyIosCacheBackupsIfNeeded(skipped: SkippedBackups): Promise<void> {
   const cache = LEGACY_IOS_CACHE_BACKUP_DIR;
   if (!cache || cache === DEFAULT_BACKUP_DIR || !(await FileSystem.getInfoAsync(cache)).exists) return;
 
@@ -75,8 +104,8 @@ async function migrateLegacyIosCacheBackupsIfNeeded(): Promise<void> {
     const source = cache + name;
     const parsed = parseBackupFilename(name, source);
     if (!parsed) continue;
-    const contents = await FileSystem.readAsStringAsync(source);
-    if (!isBackupArray(contents)) throw new Error("Unreadable legacy backup");
+    const contents = await readIosBackup(source, skipped);
+    if (contents === null) continue;
 
     // A previous launch may have published a suffixed copy but stopped before
     // deleting the source. Search all same-day names, even if a suffix is free.
@@ -84,12 +113,9 @@ async function migrateLegacyIosCacheBackupsIfNeeded(): Promise<void> {
     let verified = false;
     for (const file of existing) {
       if (file.timestamp !== parsed.timestamp) continue;
-      const saved = await FileSystem.readAsStringAsync(file.uri);
-      if (saved === contents) {
+      if (await readIosBackup(file.uri, skipped) === contents) {
         verified = true;
-      } else if (file.filename === name && !isBackupArray(saved)) {
-        // Preserve an interrupted old copy outside the list and retention set.
-        await backupExclusion().moveWithoutReplacing(file.uri, file.uri + ".incomplete");
+        break;
       }
     }
 
@@ -178,7 +204,7 @@ export async function getBackupFolder(): Promise<string | null> {
 }
 
 /** Checks the requested destination without changing it on failure. */
-async function ensureBackupDirectory(backupDir: string): Promise<void> {
+async function ensureBackupDirectory(backupDir: string, skipped: SkippedBackups = new Map()): Promise<void> {
   if (backupDir.startsWith("content://")) {
     await FileSystem.StorageAccessFramework.readDirectoryAsync(backupDir);
     return;
@@ -191,7 +217,7 @@ async function ensureBackupDirectory(backupDir: string): Promise<void> {
   if (backupDir === DEFAULT_BACKUP_DIR) {
     // Do not write or migrate into an unmarked folder.
     await excludeDefaultBackupsFromICloud();
-    await migrateLegacyIosCacheBackupsIfNeeded();
+    await migrateLegacyIosCacheBackupsIfNeeded(skipped);
   }
 }
 
@@ -334,9 +360,9 @@ async function readBackupDirectory(backupDir: string): Promise<BackupFileSummary
 }
 
 /** Counts each physical URI, including same-day copies and private legacy files. */
-async function getBackupFiles(): Promise<BackupFileSummary[]> {
+async function getBackupFiles(skipped: SkippedBackups = new Map()): Promise<BackupFileSummary[]> {
   const backupDir = getBackupDirectory(await getBackupFolder());
-  if (Platform.OS === "ios") await ensureBackupDirectory(DEFAULT_BACKUP_DIR);
+  if (Platform.OS === "ios") await ensureBackupDirectory(DEFAULT_BACKUP_DIR, skipped);
   const directories = backupDir === DEFAULT_BACKUP_DIR
     ? [backupDir]
     : [backupDir, DEFAULT_BACKUP_DIR];
@@ -347,6 +373,7 @@ async function getBackupFiles(): Promise<BackupFileSummary[]> {
     const files = await readBackupDirectory(directory);
     for (const file of files) {
       if (!seenUris.has(file.uri)) {
+        if (Platform.OS === "ios" && await readIosBackup(file.uri, skipped) === null) continue;
         backupFiles.push(file);
         seenUris.add(file.uri);
       }
@@ -396,13 +423,16 @@ export function getBackupInfo() {
 }
 
 async function readBackupInfo(): Promise<{
+  damagedCount: number;
+  unavailableCount: number;
   count: number;
   latestBackup: number | null;
   totalSize: number;
   files: Array<{ filename: string; timestamp: number; size: number }>;
   backupDirectory: string;
 }> {
-  const backupFiles = await getBackupFiles();
+  const skipped: SkippedBackups = new Map();
+  const backupFiles = await getBackupFiles(skipped);
   const backupDir = getBackupDirectory(await getBackupFolder());
   let totalSize = 0;
   const files = [];
@@ -419,7 +449,10 @@ async function readBackupInfo(): Promise<{
     files.push({ filename: file.filename, timestamp: file.timestamp, size });
   }
 
+  const damagedCount = [...skipped.values()].filter((reason) => reason === "damaged").length;
   return {
+    damagedCount,
+    unavailableCount: skipped.size - damagedCount,
     count: backupFiles.length,
     latestBackup: backupFiles[0]?.timestamp ?? null,
     totalSize,

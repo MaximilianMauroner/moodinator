@@ -30,6 +30,8 @@ export type ExportRangePayload =
   | undefined;
 
 export type BackupInfoSummary = {
+  damagedCount: number;
+  unavailableCount: number;
   count: number;
   latestBackup: number | null;
 };
@@ -227,6 +229,8 @@ export const dataPortabilityService = {
   async getBackupInfo(): Promise<BackupInfoSummary> {
     const info = await getBackupInfo();
     return {
+      damagedCount: info.damagedCount,
+      unavailableCount: info.unavailableCount,
       count: info.count,
       latestBackup: info.latestBackup,
     };
