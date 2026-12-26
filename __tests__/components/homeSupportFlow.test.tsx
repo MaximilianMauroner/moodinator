@@ -56,7 +56,7 @@ vi.mock("@/components/home", () => ({
 }));
 vi.mock("@/features/week/useWeekLandscape", () => {
   const today = { dayKey: "2026-10-04", date: new Date(2026, 9, 4), entries: [], lightest: null, heaviest: null, average: null };
-  return { useWeekLandscape: () => ({ today, selected: today, loaded: true, error: null, reload: vi.fn(), showToday: vi.fn() }) };
+  return { useWeekLandscape: () => ({ today, selected: today, week: 0, weekStatus: "loaded", loaded: true, error: null, reload: vi.fn(), showToday: vi.fn() }) };
 });
 vi.mock("@/features/week/WeekLandscape", () => ({ WeekLandscape: "WeekLandscape" }));
 vi.mock("@/features/week/DayEntries", () => ({ DayEntries: "DayEntries" }));

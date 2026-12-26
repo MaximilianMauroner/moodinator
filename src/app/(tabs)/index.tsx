@@ -190,9 +190,11 @@ function HomeScreenContent() {
       progressBackgroundColor={getThemedColor("surface", isDark)}
     />
   );
+  // An older week that is not read yet says so itself. Its failed read is not about today.
+  const olderWeekUnknown = calm && landscape.week > 0 && landscape.weekStatus !== "loaded";
   const todaySummary = (
     <>
-      {landscape.error && !latest ? (
+      {landscape.error && !latest && !olderWeekUnknown ? (
         <EmptyState
           icon="warning-outline"
           tone="coral"
@@ -203,12 +205,12 @@ function HomeScreenContent() {
         />
       ) : calm ? (
         <DayEntries day={landscape.selected} isToday={landscape.selected === today}
-          onOpen={modals.openDateModal} onShowToday={landscape.showToday} />
+          status={landscape.weekStatus} onRetry={reloadDays} onOpen={modals.openDateModal} onShowToday={landscape.showToday} />
       ) : (
         <TodayNow latest={latest} loaded={landscape.loaded} onOpen={modals.openDateModal} />
       )}
       {!calm && <EarlierToday entries={earlier} onOpen={modals.openDateModal} onShowAll={showHistory} />}
-      {landscape.error && latest ? (
+      {landscape.error && latest && !olderWeekUnknown ? (
         <EmptyState
           icon="warning-outline"
           tone="coral"

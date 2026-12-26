@@ -1,6 +1,6 @@
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MoodEntry } from "@db/types";
 
 const mocks = vi.hoisted(() => ({ getInRange: vi.fn(), getHistorySummary: vi.fn() }));
@@ -22,6 +22,7 @@ vi.mock("react-native-reanimated", async () => {
   return {
     default: { View: "View", Text: "Text", ScrollView, createAnimatedComponent: (component: unknown) => component },
     Easing: { inOut: () => undefined, out: () => undefined },
+    FadeInDown: { duration: () => undefined },
     interpolateColor: () => "#000", useAnimatedProps: (props: () => unknown) => props(), useAnimatedStyle: (style: () => unknown) => style(),
     useAnimatedScrollHandler: (handler: unknown) => handler,
     useSharedValue: (value: unknown) => ReactModule.useRef({ value }).current,
@@ -41,6 +42,7 @@ vi.mock("@/lib/haptics", () => ({ haptics: { tick: vi.fn() } }));
 vi.mock("@/features/week/LandscapeSky", () => ({ LandscapeSky: "LandscapeSky" }));
 vi.mock("@/services/moodService", () => ({ moodService: mocks }));
 
+import { DayEntries } from "@/features/week/DayEntries";
 import { useWeekLandscape } from "@/features/week/useWeekLandscape";
 import { WeekLandscape } from "@/features/week/WeekLandscape";
 import { invalidateMoodQueries } from "@/services/moodQueryCache";
@@ -59,7 +61,13 @@ let renderer: ReactTestRenderer;
 
 function Week() {
   state = useWeekLandscape();
-  return <WeekLandscape state={state} draftMood={null} />;
+  return (
+    <>
+      <WeekLandscape state={state} draftMood={null} />
+      <DayEntries day={state.selected} isToday={state.selected === state.today} status={state.weekStatus}
+        onRetry={state.reload} onOpen={() => undefined} onShowToday={state.showToday} />
+    </>
+  );
 }
 const settle = (action?: () => void) => act(async () => {
   action?.();
@@ -97,15 +105,15 @@ it("says that older weeks could not load, and brings them back on retry", async 
   await render();
   expect(state.weekCount).toBe(1);
   expect(byLabel("Earlier week")!.props.disabled).toBe(true);
-  expect(byLabel("Try loading older weeks again")).toBeDefined();
+  expect(byLabel("Older weeks could not load. Try again")).toBeDefined();
 
   let answer!: () => void;
   mocks.getHistorySummary.mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve({ days: entries }); }));
-  await settle(() => byLabel("Try loading older weeks again")!.props.onPress());
+  await settle(() => byLabel("Older weeks could not load. Try again")!.props.onPress());
   // This week stays on screen while the retry runs.
   expect(state.ready).toBe(true);
   await settle(answer);
-  expect(byLabel("Try loading older weeks again")).toBeUndefined();
+  expect(byLabel("Older weeks could not load. Try again")).toBeUndefined();
   expect(state.weekCount).toBe(9);
   expect(byLabel("Earlier week")!.props.disabled).toBe(false);
 });
@@ -122,7 +130,7 @@ it("shows no warning while the history is known", async () => {
   mocks.getHistorySummary.mockRejectedValueOnce(new Error("database busy"));
   await settle(invalidateMoodQueries);
   expect(state.weekCount).toBe(9);
-  expect(byLabel("Try loading older weeks again")).toBeUndefined();
+  expect(byLabel("Older weeks could not load. Try again")).toBeUndefined();
 });
 
 it.each([
@@ -138,4 +146,97 @@ it.each([
   await settle(invalidateMoodQueries); // As every save does.
   expect(lastSpan()).toBe(first);
   expect(state.today.entries).toHaveLength(1);
+});
+
+const flatten = (node: unknown): string => typeof node === "string" ? node : Array.isArray(node) ? node.map(flatten).join(" ")
+  : node && typeof node === "object" && "children" in node ? flatten((node as { children: unknown }).children ?? "") : "";
+const text = () => flatten(renderer.toJSON());
+/** The signs of the days in the week on screen. Neighbouring weeks are hidden from screen readers. */
+const daySigns = () => renderer.root.findAll((node) => typeof node.type === "string"
+  && String(node.props.testID).startsWith("week-day-")
+  && !hiddenAbove(node));
+function hiddenAbove(node: ReturnType<typeof byLabel>): boolean {
+  for (let up = node?.parent; up; up = up.parent) if (up.props.accessibilityElementsHidden) return true;
+  return false;
+}
+const saysEmpty = () => /no check-ins/i.test(text().replace(/\s+/g, " "))
+  || daySigns().some((node) => String(node.props.accessibilityLabel).includes("no entries"));
+
+/** Holds the next read of entries until it is answered or fails. */
+function holdNextRead() {
+  let finish!: (works: boolean) => void;
+  const answered = new Promise<boolean>((resolve) => { finish = resolve; });
+  const read = mocks.getInRange.getMockImplementation()!;
+  mocks.getInRange.mockImplementationOnce(async (range: unknown) => {
+    if (!(await answered)) throw new Error("database busy");
+    return read(range);
+  });
+  return (works: boolean) => settle(() => finish(works));
+}
+
+describe("a week that is not read yet", () => {
+  beforeEach(() => { entries = Array.from({ length: 200 }, (_, day) => entry(day)); });
+  const returnAndPageBack = async () => {
+    await settle(() => state.showWeek(10));
+    await settle(() => state.showToday());
+    const answer = holdNextRead();
+    for (let week = 1; week <= 4; week++) await settle(() => byLabel("Earlier week")!.props.onPress());
+    return answer;
+  };
+
+  it.each([
+    ["after returning to today", returnAndPageBack],
+    ["on the first trip back", async () => {
+      const answer = holdNextRead();
+      await settle(() => state.showWeek(20));
+      return answer;
+    }],
+  ])("is shown as loading and not as empty %s", async (_name, go) => {
+    await render();
+    const answer = await go();
+    expect(saysEmpty()).toBe(false);
+    expect(state.weekStatus).toBe("loading");
+    expect(text()).toContain("Loading");
+    await answer(true);
+    expect(state.weekStatus).toBe("loaded");
+    expect(text()).not.toContain("Loading");
+    expect(state.selected.entries).toHaveLength(1);
+    expect(daySigns()).toHaveLength(7);
+    expect(saysEmpty()).toBe(false);
+  });
+
+  it("offers a retry when the read fails, and shows the days after it", async () => {
+    await render();
+    const answer = await returnAndPageBack();
+    await answer(false);
+    expect(saysEmpty()).toBe(false);
+    expect(state.weekStatus).toBe("failed");
+    await settle(() => byLabel("These check-ins could not load. Try again")!.props.onPress());
+    expect(state.weekStatus).toBe("loaded");
+    expect(state.selected.entries).toHaveLength(1);
+  });
+
+  it("does not touch the weeks that are already read, while more load or fail", async () => {
+    await render();
+    const answer = holdNextRead();
+    const seen: number[] = [];
+    for (const week of [1, 2, 3]) {
+      await settle(() => state.showWeek(week));
+      seen.push(state.selected.entries.length, daySigns().length);
+      expect(state.weekStatus).toBe("loaded");
+    }
+    await answer(false);
+    expect([state.weekStatus, state.selected.entries.length, daySigns().length]).toEqual(["loaded", 1, 7]);
+    expect(seen).toEqual([1, 7, 1, 7, 1, 7]);
+    await settle(() => state.showToday());
+    expect(state.today.entries).toHaveLength(1);
+  });
+
+  it("still says so when a week that was read has no check-ins", async () => {
+    entries = [entry(0), entry(60)];
+    await render();
+    await settle(() => state.showWeek(5));
+    expect(state.weekStatus).toBe("loaded");
+    expect(saysEmpty()).toBe(true);
+  });
 });

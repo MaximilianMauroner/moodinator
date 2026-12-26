@@ -21,9 +21,12 @@ export function useWeekLandscape() {
   const [week, setWeek] = useState(0);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
 
-  const [held, setHeld] = useState(recent.entries);
+  /** The latest entries that were read, and how many weeks that read covered. */
+  const [{ entries: held, weeks: heldWeeks }, setHeld] = useState({ entries: recent.entries, weeks: 0 });
   const [everLoaded, setEverLoaded] = useState(recent.loaded);
-  if (recent.loaded && held !== recent.entries) setHeld(recent.entries);
+  if (recent.loaded && (held !== recent.entries || heldWeeks !== loadedWeeks)) {
+    setHeld({ entries: recent.entries, weeks: loadedWeeks });
+  }
   if (recent.loaded && !everLoaded) setEverLoaded(true);
   const summaryAnswered = summary.data !== undefined || summary.error !== null;
   const [everSummarized, setEverSummarized] = useState(summaryAnswered);
@@ -70,6 +73,10 @@ export function useWeekLandscape() {
     week: shownWeek,
     weekCount,
     selected: selected ?? days[0]!,
+    /** Whether the days of the week on screen are known. Until then they must not be called empty. */
+    weekStatus: shownWeek < heldWeeks ? "loaded" as const : recent.error ? "failed" as const : "loading" as const,
+    /** Weeks that were read, counted back from this one. */
+    knownWeeks: heldWeeks,
     /** The first entries and the length of the history are known. */
     ready: everLoaded && everSummarized,
     loaded: recent.loaded,
