@@ -73,6 +73,7 @@ export interface MoodServiceInterface {
   ) => Promise<{ updated: number }>;
   getEmotionNames: () => Promise<string[]>;
   getContextTags: () => Promise<string[]>;
+  getHistoryContextTags: () => Promise<string[]>;
 }
 
 /**
