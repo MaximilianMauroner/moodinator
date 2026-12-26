@@ -7,6 +7,7 @@ import { updateMoodTimestampOrThrow } from "@/lib/moodEntryPersistence";
 
 const nativePlatform = vi.hoisted(() => ({ OS: "ios" }));
 const alertMock = vi.hoisted(() => vi.fn());
+const modalAlertMock = vi.hoisted(() => vi.fn());
 const dateFeedback = vi.hoisted(() => ({
   commit: vi.fn(),
   reject: vi.fn(),
@@ -28,7 +29,15 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: alertMock } }));
+vi.mock("@/components/ui/AppAlert", () => ({
+  Alert: { alert: alertMock },
+  useModalAlert: () => ({
+    alert: modalAlertMock,
+    alertView: null,
+    hasAlert: false,
+    onRequestClose: undefined,
+  }),
+}));
 vi.mock("@/lib/haptics", () => ({
   haptics: { ...dateFeedback, tap: vi.fn() },
 }));
@@ -250,7 +259,8 @@ describe("DateTimePickerModal timestamp round trips", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(dateFeedback.commit).not.toHaveBeenCalled();
     expect(dateFeedback.reject).toHaveBeenCalledTimes(1);
-    expect(alertMock).toHaveBeenCalledWith(
+    expect(alertMock).not.toHaveBeenCalled();
+    expect(modalAlertMock).toHaveBeenCalledWith(
       "Error",
       "Could not update this entry's date and time.",
     );
@@ -527,7 +537,8 @@ describe("DateTimePickerModal timestamp round trips", () => {
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(dateFeedback.commit).toHaveBeenCalledTimes(1);
-      expect(alertMock).not.toHaveBeenCalledWith(
+      expect(alertMock).not.toHaveBeenCalled();
+      expect(modalAlertMock).not.toHaveBeenCalledWith(
         "Error",
         "Could not update this entry's date and time.",
       );

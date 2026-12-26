@@ -14,7 +14,6 @@ import {
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import { useColorScheme } from "@/hooks/useColorScheme";
 import { haptics } from "@/lib/haptics";
-import { Alert } from "@/components/ui/AppAlert";
 import {
   AddContextModal,
   RemoveContextDialog,
@@ -150,10 +149,6 @@ export default function ContextsSettingsScreen() {
       if (!trimmed) return;
 
       const result = presetModel.addCustom(trimmed);
-      if (!result.ok && result.reason === "duplicate") {
-        Alert.alert("Duplicate Context", "This context already exists.");
-        return;
-      }
       if (!result.ok) return;
 
       await setContexts(result.values);
@@ -194,6 +189,7 @@ export default function ContextsSettingsScreen() {
           <AddContextModal
             visible={isAddModalVisible}
             isDark={isDark}
+            isDuplicate={(name) => presetModel.hasDuplicate(name)}
             onClose={handleCloseAddModal}
             onSave={handleAddContext}
           />

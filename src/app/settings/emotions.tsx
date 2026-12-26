@@ -31,6 +31,9 @@ import { PresetSettingsScreen } from "@/features/settings/presets/PresetSettings
 import { usePresetHistorySync } from "@/features/settings/presets/usePresetHistorySync";
 import { getThemedColor } from "@/constants/colors";
 
+const waitForModalClose = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 async function promptHistoricalUpdate(options: {
   affectedMoodEntryCount: number;
   message: string;
@@ -237,8 +240,10 @@ export default function EmotionsSettingsScreen() {
     async (category: Emotion["category"]) => {
       if (!emotionPendingMove) return;
 
-      await handleUpdateCategory(emotionPendingMove.name, category);
+      const targetName = emotionPendingMove.name;
       setEmotionPendingMove(null);
+      await waitForModalClose();
+      await handleUpdateCategory(targetName, category);
     },
     [emotionPendingMove, handleUpdateCategory]
   );
@@ -300,10 +305,7 @@ export default function EmotionsSettingsScreen() {
         : null;
 
       // Check for duplicates (excluding the original name if renaming)
-      const isDuplicate = presetModel.hasDuplicate(trimmed, originalName);
-
-      if (isDuplicate) {
-        Alert.alert("Duplicate", "This emotion already exists.");
+      if (presetModel.hasDuplicate(trimmed, originalName)) {
         return;
       }
 
@@ -322,6 +324,11 @@ export default function EmotionsSettingsScreen() {
               : e
           )
         );
+
+        haptics.commit();
+        setIsModalVisible(false);
+        setEditingEmotion(null);
+        await waitForModalClose();
 
         if (renamed) {
           try {
@@ -371,11 +378,10 @@ export default function EmotionsSettingsScreen() {
         const result = presetModel.addCustom({ name: trimmed, category, energy });
         if (!result.ok) return;
         await setEmotions(result.values);
+        haptics.commit();
+        setIsModalVisible(false);
+        setEditingEmotion(null);
       }
-
-      haptics.commit();
-      setIsModalVisible(false);
-      setEditingEmotion(null);
     },
     [emotions, presetModel, setEmotions]
   );
@@ -403,6 +409,7 @@ export default function EmotionsSettingsScreen() {
             visible={isModalVisible}
             editingEmotion={editingEmotion}
             isDark={isDark}
+            isDuplicate={presetModel.hasDuplicate}
             onClose={handleCloseModal}
             onSave={handleSaveEmotion}
           />

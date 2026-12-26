@@ -5,6 +5,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Animated, { FadeIn, FadeInUp, FadeOut, SlideOutDown } from "react-native-reanimated";
 import type { Emotion } from "@db/types";
 import { PrivateModal } from "@/components/ui/PrivateModal";
+import { useModalAlert } from "@/components/ui/AppAlert";
 import { haptics } from "@/lib/haptics";
 import {
   EMOTION_ENERGY_BAND_LABELS,
@@ -26,6 +27,7 @@ interface EmotionModalProps {
     isNew: boolean;
   } | null;
   isDark: boolean;
+  isDuplicate?: (name: string, originalName?: string) => boolean;
   onClose: () => void;
   onSave: (
     name: string,
@@ -56,9 +58,11 @@ function EmotionModal({
   visible,
   editingEmotion,
   isDark,
+  isDuplicate,
   onClose,
   onSave,
 }: EmotionModalProps) {
+  const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(visible);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Emotion["category"]>("positive");
   const [energy, setEnergy] = useState<EmotionEnergyBand>("neutral");
@@ -115,14 +119,14 @@ function EmotionModal({
   }, []);
 
   const handleSave = () => {
-    if (!name.trim()) return;
-    onSave(
-      name,
-      category,
-      energy,
-      editingEmotion?.isNew ? undefined : editingEmotion?.name
-    );
-    setName("");
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const originalName = editingEmotion?.isNew ? undefined : editingEmotion?.name;
+    if (isDuplicate?.(trimmed, originalName)) {
+      alert("Duplicate", "This emotion already exists.");
+      return;
+    }
+    onSave(trimmed, category, energy, originalName);
   };
 
   const cardBg = isDark ? "rgba(46,64,56,0.95)" : "#FFFFFF";
@@ -133,7 +137,7 @@ function EmotionModal({
       visible={visible}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={alertBack ?? onClose}
       onShow={handleModalShow}
     >
       <KeyboardAvoidingView
@@ -141,7 +145,12 @@ function EmotionModal({
         keyboardVerticalOffset={Platform.OS === "ios" ? insets.bottom + 12 : 0}
         style={styles.modalOverlay}
       >
-        <Pressable style={styles.modalBackdrop} onPress={onClose}>
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={onClose}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
+        >
           <Animated.View
             entering={FadeIn.duration(200)}
             exiting={FadeOut.duration(150)}
@@ -152,6 +161,8 @@ function EmotionModal({
         <Animated.View
           entering={FadeInUp.duration(180)}
           exiting={SlideOutDown.duration(180)}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
           style={[styles.modalCard, { backgroundColor: cardBg }]}
         >
           <ScrollView
@@ -423,6 +434,7 @@ function EmotionModal({
             </View>
           </ScrollView>
         </Animated.View>
+        {alertView}
       </KeyboardAvoidingView>
     </PrivateModal>
   );

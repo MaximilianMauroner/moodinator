@@ -9,7 +9,7 @@ import { PrivateDateTimePicker } from "@/components/ui/PrivateDateTimePicker";
 import { getMoodRatingDisplay } from "@/constants/moodScaleInterpretation";
 import { useThemeColors, colors, getThemedColor } from "@/constants/colors";
 import { haptics } from "@/lib/haptics";
-import { Alert } from "@/components/ui/AppAlert";
+import { useModalAlert } from "@/components/ui/AppAlert";
 import { commitThenRunPostCommitEffects } from "@/lib/moodEntryPersistence";
 import {
   getEntryLocalDateParts,
@@ -117,6 +117,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
   onDelete,
 }) => {
   const { isDark, get, getCategoryColors } = useThemeColors();
+  const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(visible);
   // Scale with the system font size so large text puts date and time on separate rows.
   const pickerBasis = 120 * useWindowDimensions().fontScale;
   const recordedOffset = mood ? getRecordedOffset(mood) !== undefined : false;
@@ -215,7 +216,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
   const handleSave = async () => {
     if (!mood || saving || saveStateRef.current !== "idle") return;
     if (!wallClockParts) {
-      Alert.alert("Date and time needed", "Choose a date and time before saving this entry.");
+      alert("Date and time needed", "Choose a date and time before saving this entry.");
       return;
     }
 
@@ -242,7 +243,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
     } catch {
       saveStateRef.current = "idle";
       haptics.reject();
-      Alert.alert("Error", "Could not update this entry's date and time.");
+      alert("Error", "Could not update this entry's date and time.");
     } finally {
       setSaving(false);
     }
@@ -270,15 +271,20 @@ export const DateTimePickerModal: React.FC<Props> = ({
         transparent
         visible={visible}
         animationType="fade"
-        onRequestClose={() => {
-          if (!saving) onClose();
-        }}
+        onRequestClose={
+          alertBack ??
+          (() => {
+            if (!saving) onClose();
+          })
+        }
       >
         <View
           className="flex-1 justify-center items-center px-4"
           style={{ backgroundColor: colors.overlay }}
         >
           <View
+            accessibilityElementsHidden={hasAlert}
+            importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
             className="rounded-3xl w-full max-w-sm overflow-hidden"
             style={{
               maxHeight: "90%",
@@ -685,6 +691,7 @@ export const DateTimePickerModal: React.FC<Props> = ({
               />
             )}
           </View>
+          {alertView}
         </View>
       </PrivateModal>
     </SafeAreaView>
