@@ -75,6 +75,12 @@ export function datePresetRange(id: DatePresetId, now: Date): DateRangeFilter {
   }
 }
 
+/** One calendar day, as the custom choice stores it. */
+export function dayFilter(date: Date): DateRangeFilter {
+  const nextDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  return { startDate: startOfDay(date), endDate: nextDay.getTime() - 1 };
+}
+
 /** Dates the custom pickers start on when no range is stored yet. */
 export function defaultCustomRange(now: Date): { start: Date; end: Date } {
   return { start: daysBefore(now, 29), end: new Date(now) };

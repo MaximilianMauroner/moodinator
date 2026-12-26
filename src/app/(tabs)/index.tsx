@@ -26,6 +26,8 @@ import { DetailedMoodButtonSelector, EarlierToday, HomeHeader, TodayNow } from "
 import { getThemedColor, useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 
+import { dayFilter } from "@/features/history/filterModel";
+import type { ForecastDay } from "@/features/history/forecast";
 import { DayEntries } from "@/features/week/DayEntries";
 import { useWeekLandscape } from "@/features/week/useWeekLandscape";
 import { WeekLandscape } from "@/features/week/WeekLandscape";
@@ -78,6 +80,7 @@ function HomeScreenContent() {
   }, []);
 
   const refreshMoods = useMoodsStore((state) => state.refreshMoods);
+  const setHistoryFilters = useMoodsStore((state) => state.setFilters);
   const createMood = useMoodsStore((state) => state.create);
   const updateMood = useMoodsStore((state) => state.update);
   const removeMood = useMoodsStore((state) => state.remove);
@@ -173,6 +176,10 @@ function HomeScreenContent() {
   );
 
   const showHistory = useCallback(() => router.navigate("/history"), [router]);
+  const showDayInHistory = useCallback((day: ForecastDay) => {
+    void setHistoryFilters(dayFilter(day.date));
+    showHistory();
+  }, [setHistoryFilters, showHistory]);
 
   // iOS draws the tab bar over the scene, so the dock pads for it there.
   const dockBottomPadding = 12 + (Platform.OS === "ios" ? tabBarHeight : 0);
@@ -205,7 +212,8 @@ function HomeScreenContent() {
         />
       ) : calm ? (
         <DayEntries day={landscape.selected} isToday={landscape.selected === today}
-          status={landscape.weekStatus} onRetry={reloadDays} onOpen={modals.openDateModal} onShowToday={landscape.showToday} />
+          status={landscape.weekStatus} onRetry={reloadDays} onOpen={modals.openDateModal}
+          onShowAll={showDayInHistory} onShowToday={landscape.showToday} />
       ) : (
         <TodayNow latest={latest} loaded={landscape.loaded} onOpen={modals.openDateModal} />
       )}

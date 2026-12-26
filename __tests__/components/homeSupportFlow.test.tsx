@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   lastEntry: undefined as MoodEntry | undefined,
   blur: undefined as (() => void) | undefined,
   support: vi.fn<(options: { onDecline?: () => void }) => void>(),
+  navigate: vi.fn(),
   store: {
+    setFilters: vi.fn(async () => {}),
     create: vi.fn<(input: MoodEntryInput) => Promise<MoodEntry>>(),
     refreshMoods: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
@@ -23,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-router", () => ({
-  useRouter: () => ({ navigate: vi.fn() }),
+  useRouter: () => ({ navigate: mocks.navigate }),
   useFocusEffect: (effect: () => (() => void) | void) => { mocks.blur = effect() || undefined; },
 }));
 vi.mock("react-native", () => ({
@@ -104,6 +106,18 @@ beforeEach(() => {
 afterEach(async () => {
   if (renderer) await act(async () => renderer.unmount());
   vi.useRealTimers();
+});
+
+it("opens History on the day whose list was shortened", async () => {
+  mocks.detailedLabels = false;
+  mocks.energy = true;
+  await act(async () => { renderer = create(<HomeScreen />); });
+  const day = { dayKey: "2026-10-02", date: new Date(2026, 9, 2) };
+  await act(async () => host("DayEntries").props.onShowAll(day));
+  expect(mocks.store.setFilters).toHaveBeenCalledExactlyOnceWith({
+    startDate: new Date(2026, 9, 2).getTime(), endDate: new Date(2026, 9, 3).getTime() - 1,
+  });
+  expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith("/history");
 });
 
 it.each(["DetailedPicker", "WeatherPicker"])("does not resume an old severe follow-up while a newer %s form is being filled", async (picker) => {

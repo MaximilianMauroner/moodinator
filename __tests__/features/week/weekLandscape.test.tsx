@@ -74,7 +74,7 @@ function Today({ mood = null }: { mood?: number | null }) {
     <>
       <WeekLandscape state={state} draftMood={mood} />
       <DayEntries day={state.selected} isToday={state.selected === state.today}
-        status={state.weekStatus} onRetry={state.reload} onOpen={vi.fn()} onShowToday={state.showToday} />
+        status={state.weekStatus} onRetry={state.reload} onOpen={vi.fn()} onShowAll={vi.fn()} onShowToday={state.showToday} />
     </>
   );
 }
