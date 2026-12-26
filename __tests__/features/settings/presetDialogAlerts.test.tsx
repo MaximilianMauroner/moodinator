@@ -123,6 +123,7 @@ function PressableButton(props: { testID: string; onPress: () => void }) {
 
 import EmotionsSettingsScreen from "@/app/settings/emotions";
 import ContextsSettingsScreen from "@/app/settings/contexts";
+import { NavigatorHiddenProvider } from "@/components/ui/PrivateModal";
 
 let renderer: ReactTestRenderer;
 
@@ -386,5 +387,221 @@ describe("modal alerts on iOS", () => {
     expect(mocks.modalAlert).not.toHaveBeenCalled();
     expect(mocks.globalAlert).not.toHaveBeenCalled();
     expect(mocks.applyRename).not.toHaveBeenCalled();
+  });
+
+  it("ignores a double tap on Save and Move so setEmotions and preview run only once", async () => {
+    mocks.platform.OS = "ios";
+    mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
+    mocks.previewCategory.mockResolvedValue({ affectedMoodEntryCount: 2 });
+    let resolveSave!: () => void;
+    mocks.setEmotions.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveSave = resolve; })
+    );
+
+    await act(async () => {
+      renderer = create(<EmotionsSettingsScreen />);
+    });
+
+    const customChip = renderer.root.find(
+      (node) => node.props?.label === "CustomJoy" && typeof node.props?.onEdit === "function"
+    );
+    await act(async () => {
+      customChip.props.onEdit();
+    });
+
+    const input = renderer.root.findByType("TextInput");
+    await act(async () => {
+      input.props.onChangeText("CustomJoyRenamed");
+    });
+
+    let p1!: Promise<void> | void;
+    let p2!: Promise<void> | void;
+    await act(async () => {
+      p1 = input.props.onSubmitEditing();
+      p2 = input.props.onSubmitEditing();
+    });
+    await act(async () => {
+      resolveSave();
+      await Promise.all([p1, p2]);
+    });
+
+    expect(mocks.setEmotions).toHaveBeenCalledTimes(1);
+    expect(mocks.previewRename).toHaveBeenCalledTimes(1);
+    expect(mocks.modalAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+
+    // Answer Future Only to close EmotionModal.
+    const buttons = mocks.modalAlert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => {
+      buttons.find((b) => b.text === "Future Only")!.onPress?.();
+    });
+
+    // Also test double tap on MoveEmotionDialog.
+    mocks.setEmotions.mockClear();
+    mocks.modalAlert.mockClear();
+    let resolveMove!: () => void;
+    mocks.setEmotions.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveMove = resolve; })
+    );
+    await act(async () => {
+      customChip.props.onLongPress();
+    });
+    const moveDialog = renderer.root.findAllByType("Modal")[1];
+    const negativeOption = moveDialog.findAllByType("Pressable").find((p) =>
+      p.findAllByType("Text").some((t) => t.props.children === "Negative")
+    )!;
+    let m1!: Promise<void> | void;
+    let m2!: Promise<void> | void;
+    await act(async () => {
+      m1 = negativeOption.props.onPress();
+      m2 = negativeOption.props.onPress();
+    });
+    await act(async () => {
+      resolveMove();
+      await Promise.all([m1, m2]);
+    });
+
+    expect(mocks.setEmotions).toHaveBeenCalledTimes(1);
+    expect(mocks.previewCategory).toHaveBeenCalledTimes(1);
+    expect(mocks.modalAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+  });
+
+  it("closes the dialog when App Lock hides it while saving, both with and without past entries", async () => {
+    mocks.platform.OS = "ios";
+    mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 2 });
+    let resolveSave!: () => void;
+    mocks.setEmotions.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveSave = resolve; })
+    );
+
+    await act(async () => {
+      renderer = create(
+        <NavigatorHiddenProvider value={false}>
+          <EmotionsSettingsScreen />
+        </NavigatorHiddenProvider>
+      );
+    });
+
+    const customChip = renderer.root.find(
+      (node) => node.props?.label === "CustomJoy" && typeof node.props?.onEdit === "function"
+    );
+    await act(async () => {
+      customChip.props.onEdit();
+    });
+
+    const input = renderer.root.findByType("TextInput");
+    await act(async () => {
+      input.props.onChangeText("CustomJoyRenamed");
+    });
+
+    let savePromise!: Promise<void> | void;
+    await act(async () => {
+      savePromise = input.props.onSubmitEditing();
+    });
+
+    // App Lock hides the navigator while save is in flight.
+    await act(async () => {
+      renderer.update(
+        <NavigatorHiddenProvider value={true}>
+          <EmotionsSettingsScreen />
+        </NavigatorHiddenProvider>
+      );
+    });
+
+    await act(async () => {
+      resolveSave();
+      await savePromise;
+    });
+
+    // Unlocking App Lock must NOT re-present EmotionModal alongside the global alert.
+    await act(async () => {
+      renderer.update(
+        <NavigatorHiddenProvider value={false}>
+          <EmotionsSettingsScreen />
+        </NavigatorHiddenProvider>
+      );
+    });
+
+    expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(false);
+    expect(mocks.modalAlert).not.toHaveBeenCalled();
+    expect(mocks.globalAlert).toHaveBeenCalledWith(
+      "Update Past Entries?",
+      expect.stringContaining("2 past entries"),
+      expect.any(Array)
+    );
+
+    // Also verify affectedMoodEntryCount === 0 closes the dialog under App Lock.
+    mocks.globalAlert.mockClear();
+    mocks.previewRename.mockResolvedValue({ affectedMoodEntryCount: 0 });
+    let resolveSave2!: () => void;
+    mocks.setEmotions.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { resolveSave2 = resolve; })
+    );
+    await act(async () => {
+      customChip.props.onEdit();
+    });
+    const input2 = renderer.root.findByType("TextInput");
+    await act(async () => {
+      input2.props.onChangeText("CustomJoyRenamed2");
+    });
+    let savePromise2!: Promise<void> | void;
+    await act(async () => {
+      savePromise2 = input2.props.onSubmitEditing();
+    });
+    await act(async () => {
+      renderer.update(
+        <NavigatorHiddenProvider value={true}>
+          <EmotionsSettingsScreen />
+        </NavigatorHiddenProvider>
+      );
+    });
+    await act(async () => {
+      resolveSave2();
+      await savePromise2;
+    });
+    await act(async () => {
+      renderer.update(
+        <NavigatorHiddenProvider value={false}>
+          <EmotionsSettingsScreen />
+        </NavigatorHiddenProvider>
+      );
+    });
+    expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(false);
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+  });
+
+  it("shows an inline error and keeps the dialog and typed text when setEmotions fails, then allows retry", async () => {
+    mocks.platform.OS = "ios";
+    mocks.setEmotions.mockRejectedValueOnce(new Error("storage full"));
+
+    await act(async () => {
+      renderer = create(<EmotionsSettingsScreen />);
+    });
+
+    await act(async () => {
+      renderer.root.findByProps({ testID: "add-preset-btn" }).props.onPress();
+    });
+
+    const input = renderer.root.findByType("TextInput");
+    await act(async () => {
+      input.props.onChangeText("BrandNew");
+    });
+    await act(async () => {
+      await input.props.onSubmitEditing();
+    });
+
+    expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(true);
+    expect(renderer.root.findByType("TextInput").props.value).toBe("BrandNew");
+    expect(mocks.modalAlert).toHaveBeenCalledWith("Error", "Could not save emotion.");
+    expect(mocks.globalAlert).not.toHaveBeenCalled();
+
+    // Saving lock must be released after failure so a retry succeeds.
+    mocks.setEmotions.mockResolvedValueOnce(undefined);
+    await act(async () => {
+      await renderer.root.findByType("TextInput").props.onSubmitEditing();
+    });
+    expect(mocks.setEmotions).toHaveBeenCalledTimes(2);
+    expect(renderer.root.findAllByType("Modal")[0].props.visible).toBe(false);
   });
 });

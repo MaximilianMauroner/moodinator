@@ -45,7 +45,7 @@ function promptHistoricalUpdate(options: {
 }) {
   if (!options.isMounted()) return;
   if (options.affectedMoodEntryCount === 0) {
-    if (options.isModalOpen()) options.closeModal();
+    options.closeModal();
     return;
   }
 
@@ -57,13 +57,14 @@ function promptHistoricalUpdate(options: {
         onPress: async () => {
           try {
             await options.apply();
-            if (options.isModalOpen()) options.closeModal();
+            options.closeModal();
           } catch {
             if (options.isModalOpen()) {
               options.modalAlert("Error", options.fallbackMessage, [
                 { text: "OK", onPress: options.closeModal },
               ]);
             } else if (options.isMounted()) {
+              options.closeModal();
               Alert.alert("Error", options.fallbackMessage);
             }
           }
@@ -73,6 +74,7 @@ function promptHistoricalUpdate(options: {
     return;
   }
 
+  options.closeModal();
   Alert.alert("Update Past Entries?", options.message, [
     { text: "Future Only", style: "cancel" },
     {
@@ -123,8 +125,10 @@ export default function EmotionsSettingsScreen() {
   }, []);
   const emotionModalSessionRef = useRef(0);
   const emotionModalVisibleRef = useRef(false);
+  const savingEmotionSessionRef = useRef<number | null>(null);
   const moveDialogSessionRef = useRef(0);
   const moveDialogVisibleRef = useRef(false);
+  const movingEmotionSessionRef = useRef<number | null>(null);
   const historySync = usePresetHistorySync("emotions");
 
   const presetModel = useMemo(
@@ -237,6 +241,7 @@ export default function EmotionsSettingsScreen() {
       haptics.tap();
       moveDialogSessionRef.current += 1;
       moveDialogVisibleRef.current = true;
+      movingEmotionSessionRef.current = null;
       setEmotionPendingMove({ name, category });
     },
     []
@@ -245,6 +250,7 @@ export default function EmotionsSettingsScreen() {
   const handleCancelMoveEmotion = useCallback(() => {
     moveDialogSessionRef.current += 1;
     moveDialogVisibleRef.current = false;
+    movingEmotionSessionRef.current = null;
     setEmotionPendingMove(null);
   }, []);
 
@@ -252,8 +258,11 @@ export default function EmotionsSettingsScreen() {
     async (category: Emotion["category"], modalAlert: ModalAlertFn) => {
       if (!emotionPendingMove) return;
 
-      const targetName = emotionPendingMove.name;
       const session = moveDialogSessionRef.current;
+      if (movingEmotionSessionRef.current === session) return;
+      movingEmotionSessionRef.current = session;
+
+      const targetName = emotionPendingMove.name;
       const isModalOpen = () =>
         mountedRef.current &&
         moveDialogVisibleRef.current &&
@@ -263,43 +272,61 @@ export default function EmotionsSettingsScreen() {
         if (!mountedRef.current || moveDialogSessionRef.current !== session) return;
         moveDialogSessionRef.current += 1;
         moveDialogVisibleRef.current = false;
+        movingEmotionSessionRef.current = null;
         setEmotionPendingMove(null);
       };
 
-      const key = normalizePresetKey(targetName);
-      if (
-        !emotions.some(
-          (e) => normalizePresetKey(e.name) === key && e.category !== category
-        )
-      ) {
-        closeMoveDialog();
-        return;
-      }
-
-      await setEmotions(
-        emotions.map((e) =>
-          normalizePresetKey(e.name) === key ? { ...e, category } : e
-        )
-      );
-
       try {
-        const preview = await emotionService.previewCategoryHistoricalUpdate(
-          targetName,
-          category
-        );
-        promptHistoricalUpdate({
-          affectedMoodEntryCount: preview.affectedMoodEntryCount,
-          message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
-          apply: () =>
-            emotionService.applyCategoryHistoricalUpdate(targetName, category),
-          fallbackMessage: "Category saved for future entries only.",
-          isMounted: () => mountedRef.current,
-          isModalOpen,
-          modalAlert,
-          closeModal: closeMoveDialog,
-        });
-      } catch {
-        if (isModalOpen()) closeMoveDialog();
+        const key = normalizePresetKey(targetName);
+        if (
+          !emotions.some(
+            (e) => normalizePresetKey(e.name) === key && e.category !== category
+          )
+        ) {
+          closeMoveDialog();
+          return;
+        }
+
+        try {
+          await setEmotions(
+            emotions.map((e) =>
+              normalizePresetKey(e.name) === key ? { ...e, category } : e
+            )
+          );
+        } catch {
+          haptics.reject();
+          if (isModalOpen()) {
+            modalAlert("Error", "Could not save emotion.");
+          } else if (mountedRef.current) {
+            closeMoveDialog();
+            Alert.alert("Error", "Could not save emotion.");
+          }
+          return;
+        }
+
+        try {
+          const preview = await emotionService.previewCategoryHistoricalUpdate(
+            targetName,
+            category
+          );
+          promptHistoricalUpdate({
+            affectedMoodEntryCount: preview.affectedMoodEntryCount,
+            message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
+            apply: () =>
+              emotionService.applyCategoryHistoricalUpdate(targetName, category),
+            fallbackMessage: "Category saved for future entries only.",
+            isMounted: () => mountedRef.current,
+            isModalOpen,
+            modalAlert,
+            closeModal: closeMoveDialog,
+          });
+        } catch {
+          closeMoveDialog();
+        }
+      } finally {
+        if (movingEmotionSessionRef.current === session) {
+          movingEmotionSessionRef.current = null;
+        }
       }
     },
     [emotionPendingMove, emotions, setEmotions]
@@ -330,6 +357,7 @@ export default function EmotionsSettingsScreen() {
       haptics.tap();
       emotionModalSessionRef.current += 1;
       emotionModalVisibleRef.current = true;
+      savingEmotionSessionRef.current = null;
       setEditingEmotion({ name: "", category, energy: "neutral", isNew: true });
       setIsModalVisible(true);
     },
@@ -345,6 +373,7 @@ export default function EmotionsSettingsScreen() {
       haptics.tap();
       emotionModalSessionRef.current += 1;
       emotionModalVisibleRef.current = true;
+      savingEmotionSessionRef.current = null;
       setEditingEmotion({ ...emotion, isNew: false });
       setIsModalVisible(true);
     },
@@ -363,6 +392,9 @@ export default function EmotionsSettingsScreen() {
       if (!trimmed) return;
 
       const session = emotionModalSessionRef.current;
+      if (savingEmotionSessionRef.current === session) return;
+      savingEmotionSessionRef.current = session;
+
       const isModalOpen = () =>
         mountedRef.current &&
         emotionModalVisibleRef.current &&
@@ -372,97 +404,126 @@ export default function EmotionsSettingsScreen() {
         if (!mountedRef.current || emotionModalSessionRef.current !== session) return;
         emotionModalSessionRef.current += 1;
         emotionModalVisibleRef.current = false;
+        savingEmotionSessionRef.current = null;
         setIsModalVisible(false);
         setEditingEmotion(null);
       };
 
-      const normalizedOld = originalName
-        ? normalizePresetKey(originalName)
-        : null;
+      try {
+        const normalizedOld = originalName
+          ? normalizePresetKey(originalName)
+          : null;
 
-      // Check for duplicates (excluding the original name if renaming)
-      if (presetModel.hasDuplicate(trimmed, originalName)) {
-        return;
-      }
+        // Check for duplicates (excluding the original name if renaming)
+        if (presetModel.hasDuplicate(trimmed, originalName)) {
+          return;
+        }
 
-      if (originalName && normalizedOld) {
-        const originalEmotion = emotions.find(
-          (emotion) => normalizePresetKey(emotion.name) === normalizedOld
-        );
-        const renamed = normalizePresetKey(trimmed) !== normalizedOld;
-        const recategorized = originalEmotion?.category !== category;
+        if (originalName && normalizedOld) {
+          const originalEmotion = emotions.find(
+            (emotion) => normalizePresetKey(emotion.name) === normalizedOld
+          );
+          const renamed = normalizePresetKey(trimmed) !== normalizedOld;
+          const recategorized = originalEmotion?.category !== category;
 
-        // Renaming existing emotion
-        await setEmotions(
-          emotions.map((e) =>
-            normalizePresetKey(e.name) === normalizedOld
-              ? { name: trimmed, category, energy }
-              : e
-          )
-        );
-
-        haptics.commit();
-
-        if (renamed) {
+          // Renaming existing emotion
           try {
-            const preview = await emotionService.previewRenameHistoricalUpdate(
-              originalName,
-              trimmed
+            await setEmotions(
+              emotions.map((e) =>
+                normalizePresetKey(e.name) === normalizedOld
+                  ? { name: trimmed, category, energy }
+                  : e
+              )
             );
-            promptHistoricalUpdate({
-              affectedMoodEntryCount: preview.affectedMoodEntryCount,
-              message: `Apply this name change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
-              apply: async () => {
-                await emotionService.applyRenameHistoricalUpdate(
-                  originalName,
-                  trimmed
-                );
-                if (recategorized) {
-                  await emotionService.applyCategoryHistoricalUpdate(
-                    trimmed,
-                    category
-                  );
-                }
-              },
-              fallbackMessage: "Emotion saved for future entries only.",
-              isMounted: () => mountedRef.current,
-              isModalOpen,
-              modalAlert,
-              closeModal: closeEmotionModal,
-            });
           } catch {
-            if (isModalOpen()) closeEmotionModal();
+            haptics.reject();
+            if (isModalOpen()) {
+              modalAlert("Error", "Could not save emotion.");
+            } else if (mountedRef.current) {
+              closeEmotionModal();
+              Alert.alert("Error", "Could not save emotion.");
+            }
+            return;
           }
-        } else if (recategorized) {
-          try {
-            const preview = await emotionService.previewCategoryHistoricalUpdate(
-              trimmed,
-              category
-            );
-            promptHistoricalUpdate({
-              affectedMoodEntryCount: preview.affectedMoodEntryCount,
-              message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
-              apply: () =>
-                emotionService.applyCategoryHistoricalUpdate(trimmed, category),
-              fallbackMessage: "Category saved for future entries only.",
-              isMounted: () => mountedRef.current,
-              isModalOpen,
-              modalAlert,
-              closeModal: closeEmotionModal,
-            });
-          } catch {
-            if (isModalOpen()) closeEmotionModal();
+
+          haptics.commit();
+
+          if (renamed) {
+            try {
+              const preview = await emotionService.previewRenameHistoricalUpdate(
+                originalName,
+                trimmed
+              );
+              promptHistoricalUpdate({
+                affectedMoodEntryCount: preview.affectedMoodEntryCount,
+                message: `Apply this name change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
+                apply: async () => {
+                  await emotionService.applyRenameHistoricalUpdate(
+                    originalName,
+                    trimmed
+                  );
+                  if (recategorized) {
+                    await emotionService.applyCategoryHistoricalUpdate(
+                      trimmed,
+                      category
+                    );
+                  }
+                },
+                fallbackMessage: "Emotion saved for future entries only.",
+                isMounted: () => mountedRef.current,
+                isModalOpen,
+                modalAlert,
+                closeModal: closeEmotionModal,
+              });
+            } catch {
+              closeEmotionModal();
+            }
+          } else if (recategorized) {
+            try {
+              const preview = await emotionService.previewCategoryHistoricalUpdate(
+                trimmed,
+                category
+              );
+              promptHistoricalUpdate({
+                affectedMoodEntryCount: preview.affectedMoodEntryCount,
+                message: `Apply this category change to ${preview.affectedMoodEntryCount} past ${preview.affectedMoodEntryCount === 1 ? "entry" : "entries"}?`,
+                apply: () =>
+                  emotionService.applyCategoryHistoricalUpdate(trimmed, category),
+                fallbackMessage: "Category saved for future entries only.",
+                isMounted: () => mountedRef.current,
+                isModalOpen,
+                modalAlert,
+                closeModal: closeEmotionModal,
+              });
+            } catch {
+              closeEmotionModal();
+            }
+          } else {
+            closeEmotionModal();
           }
         } else {
-          if (isModalOpen()) closeEmotionModal();
+          // Adding new emotion
+          const result = presetModel.addCustom({ name: trimmed, category, energy });
+          if (!result.ok) return;
+          try {
+            await setEmotions(result.values);
+          } catch {
+            haptics.reject();
+            if (isModalOpen()) {
+              modalAlert("Error", "Could not save emotion.");
+            } else if (mountedRef.current) {
+              closeEmotionModal();
+              Alert.alert("Error", "Could not save emotion.");
+            }
+            return;
+          }
+          haptics.commit();
+          closeEmotionModal();
         }
-      } else {
-        // Adding new emotion
-        const result = presetModel.addCustom({ name: trimmed, category, energy });
-        if (!result.ok) return;
-        await setEmotions(result.values);
-        haptics.commit();
-        if (isModalOpen()) closeEmotionModal();
+      } finally {
+        if (savingEmotionSessionRef.current === session) {
+          savingEmotionSessionRef.current = null;
+        }
       }
     },
     [emotions, presetModel, setEmotions]
@@ -471,6 +532,7 @@ export default function EmotionsSettingsScreen() {
   const handleCloseModal = useCallback(() => {
     emotionModalSessionRef.current += 1;
     emotionModalVisibleRef.current = false;
+    savingEmotionSessionRef.current = null;
     setIsModalVisible(false);
     setEditingEmotion(null);
   }, []);
