@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useFocusEffect, useRouter } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -7,6 +7,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { createScreenErrorFallback } from "@/components/ScreenErrorFallback";
+import { Alert } from "@/components/ui/AppAlert";
 import { DateTimePickerModal } from "@/components/DateTimePickerModal";
 import {
   DetailedMoodEntryModal,
@@ -362,6 +363,8 @@ function HomeScreenContent() {
         initialMood={modals.editingInitialValues?.mood ?? modals.pendingMood}
         emotionOptions={entrySettings.emotionOptions}
         contextOptions={entrySettings.contextOptions}
+        contextWithOptions={entrySettings.contextWithOptions}
+        contextDoingOptions={entrySettings.contextDoingOptions}
         fieldConfig={entrySettings.detailedFieldConfig}
         initialValues={modals.editingInitialValues}
         currentEntryId={modals.editingEntry?.id}

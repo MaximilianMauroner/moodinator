@@ -28,7 +28,6 @@ export type MoodEntryStepId = "mood" | "emotions" | "details";
 export const DEFAULT_MOOD_ENTRY_ENERGY = 5;
 
 export type MoodEntryBackAction =
-  | "ignore"
   | "dismissKeyboard"
   | "closePreset"
   | "previousStep"
@@ -51,7 +50,8 @@ export function getNotesPlaceholder(mood: number): string {
 export function resolveMoodEntryBackAction(
   state: MoodEntryBackState
 ): MoodEntryBackAction {
-  if (state.isSaving) return "ignore";
+  // The answers are locked while saving, so every way back leaves the sheet.
+  if (state.isSaving) return "closeEntry";
   if (state.isPresetModalOpen) return "closePreset";
   if (state.isNotesKeyboardActive) return "dismissKeyboard";
   return state.isFirstStep ? "closeEntry" : "previousStep";

@@ -25,6 +25,12 @@ import type { MoodEntry, MoodScaleSnapshot } from "@db/types";
 interface SameAsYesterdayButtonProps {
   onCopy: (entry: MoodEntry) => void;
   excludeEntryId?: number;
+  disabled?: boolean;
+  /**
+   * Changes when the form opens, closes, or saves. An entry still loading then
+   * belongs to the earlier form and is dropped.
+   */
+  formVersion?: React.RefObject<number>;
 }
 
 // Get readable time ago string
@@ -53,6 +59,8 @@ const getTimeAgo = (timestamp: number | null): string => {
 export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
   onCopy,
   excludeEntryId,
+  disabled = false,
+  formVersion,
 }) => {
   const { isDark, get } = useThemeColors();
   const linkColor = isDark ? get("primary") : colors.positive.textDark.light;
@@ -63,6 +71,8 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
   const [previewEntry, setPreviewEntry] = useState<MoodEntry | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const longPressTriggeredRef = useRef(false);
+  /** Set at once, so a second tap before the button renders as disabled does nothing. */
+  const loadingRef = useRef(false);
 
   // Reanimated shared values for preview modal
   const overlayOpacity = useSharedValue(0);
@@ -104,12 +114,16 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
       return;
     }
 
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    const version = formVersion?.current;
     setLoading(true);
     setNoEntry(false);
     setReadError(false);
 
     try {
       const lastEntry = await fetchLastEntry();
+      if (formVersion?.current !== version) return;
 
       if (lastEntry) {
         onCopy(lastEntry);
@@ -121,19 +135,27 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
       setReadError(true);
       haptics.reject();
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleLongPress = async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     longPressTriggeredRef.current = true;
     haptics.tap();
+    const version = formVersion?.current;
     setLoading(true);
     setNoEntry(false);
     setReadError(false);
 
     try {
       const lastEntry = await fetchLastEntry();
+      if (formVersion?.current !== version) {
+        longPressTriggeredRef.current = false;
+        return;
+      }
 
       if (lastEntry) {
         setPreviewEntry(lastEntry);
@@ -148,6 +170,7 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
       setReadError(true);
       haptics.reject();
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
   };
@@ -189,13 +212,13 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
     return (
       <Pressable
         onPress={handleRetry}
-        disabled={loading}
+        disabled={disabled || loading}
         className={QUIET_BUTTON}
-        style={{ minHeight: 48, maxWidth: "100%", opacity: loading ? 0.6 : 1 }}
+        style={{ minHeight: 48, maxWidth: "100%", opacity: disabled || loading ? 0.6 : 1 }}
         accessibilityRole="button"
         accessibilityLabel="Retry copying last entry"
         accessibilityHint="The previous entry could not be loaded. Tap to try again."
-        accessibilityState={{ disabled: loading }}
+        accessibilityState={{ disabled: disabled || loading }}
       >
         <Ionicons
           name="refresh-outline"
@@ -246,13 +269,13 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
         onPress={handlePress}
         onLongPress={handleLongPress}
         delayLongPress={400}
-        disabled={loading}
+        disabled={disabled || loading}
         className={QUIET_BUTTON}
-        style={{ minHeight: 48, maxWidth: "100%", opacity: loading ? 0.6 : 1 }}
+        style={{ minHeight: 48, maxWidth: "100%", opacity: disabled || loading ? 0.6 : 1 }}
         accessibilityRole="button"
         accessibilityLabel="Copy last entry"
         accessibilityHint="Tap to copy the previous entry into this draft. Long press to preview it."
-        accessibilityState={{ disabled: loading, busy: loading }}
+        accessibilityState={{ disabled: disabled || loading, busy: loading }}
       >
         <View style={{ width: 20, height: 20, marginRight: 6, alignItems: "center", justifyContent: "center" }}>
           {loading ? (

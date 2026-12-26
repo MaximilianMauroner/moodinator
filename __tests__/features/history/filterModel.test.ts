@@ -29,8 +29,12 @@ describe("date presets", () => {
     expect(range).toEqual({
       startDate: new Date(2026, 1, 19).getTime(),
       endDate: new Date(2026, 2, 20, 23, 59, 59, 999).getTime(),
+      relative: true,
     });
     expect(matchDatePreset(range, NOW)).toBe("30d");
+    // The same dates picked by hand end by recorded day, so they are not the preset.
+    expect(matchDatePreset({ startDate: range.startDate, endDate: range.endDate }, NOW)).toBe("custom");
+    expect(removeFilter({ ...range, text: "tea" }, "date")).toEqual({ text: "tea" });
   });
 
   test("empty is any time and a hand-picked range is custom", () => {

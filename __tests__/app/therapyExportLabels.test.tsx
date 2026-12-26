@@ -1,0 +1,75 @@
+import React from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  back: vi.fn(),
+  alert: vi.fn<(title: string, message?: string, buttons?: { text: string; onPress?: () => void }[]) => void>(),
+  getInRange: vi.fn(),
+}));
+vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator", Pressable: "Pressable", ScrollView: "ScrollView", Switch: "Switch",
+  Text: "Text", TouchableOpacity: "TouchableOpacity", View: "View",
+  Platform: { OS: "android" }, StyleSheet: { create: <T,>(styles: T) => styles },
+}));
+vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
+vi.mock("expo-router", () => ({ useRouter: () => ({ back: mocks.back }) }));
+vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: mocks.alert } }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
+vi.mock("nativewind", () => ({ useColorScheme: () => ({ colorScheme: "light" }) }));
+vi.mock("@/components/ui/PrivateDateTimePicker", () => ({ PrivateDateTimePicker: "DatePicker" }));
+vi.mock("expo-file-system/legacy", () => ({}));
+vi.mock("expo-sharing", () => ({}));
+vi.mock("expo-clipboard", () => ({}));
+vi.mock("@/lib/therapyExportPrefs", () => ({
+  getTherapyExportPrefs: vi.fn(async () => ({ fields: ["timestamp", "mood"] })),
+  saveTherapyExportPrefs: vi.fn(async () => {}),
+}));
+vi.mock("@/services/moodService", () => ({ moodService: { getInRange: mocks.getInRange } }));
+vi.mock("@/services/therapyExportService", () => ({ buildTherapyExportCsv: vi.fn() }));
+vi.mock("@/constants/colors", () => ({ getThemedColor: () => "#000" }));
+
+import TherapyExportScreen from "@/app/therapy-export";
+
+let renderer: ReactTestRenderer;
+const all = (type: string) => renderer.root.findAll((node) => (node.type as unknown) === type);
+const labelled = (label: string) => renderer.root.findAll(
+  (node) => typeof node.type === "string" && node.props.accessibilityLabel === label)[0];
+
+beforeEach(async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  await act(async () => { renderer = create(<TherapyExportScreen />); });
+});
+afterEach(async () => { await act(async () => renderer.unmount()); });
+
+it("names every field switch", () => {
+  expect(all("Switch").map((node) => [node.props.accessibilityLabel, node.props.value])).toEqual([
+    ["Timestamp", true], ["Mood Rating", true], ["Emotions", false],
+    ["Context Tags", false], ["Energy Level", false], ["Notes", false],
+  ]);
+});
+
+it("says which time range is chosen", async () => {
+  const ranges = () => all("Pressable").filter((node) => node.props.accessibilityRole === "radio");
+  const chosen = () => ranges().map((node) => node.props.accessibilityState.selected);
+  expect(chosen()).toEqual([true, false, false, false]);
+  await act(async () => ranges()[2]!.props.onPress());
+  expect(chosen()).toEqual([false, false, true, false]);
+});
+
+it("names the back, date and export buttons, and says when a report is being made", async () => {
+  expect(labelled("Back to Settings")?.props.accessibilityRole).toBe("button");
+  const custom = all("Pressable").filter((node) => node.props.accessibilityRole === "radio")[3]!;
+  await act(async () => custom.props.onPress());
+  const today = new Date().toLocaleDateString();
+  expect(labelled("Start Date")?.props.accessibilityRole).toBe("button");
+  expect(labelled("End Date")?.props).toMatchObject({ accessibilityRole: "button", accessibilityValue: { text: today } });
+
+  const exportButton = () => labelled("Export CSV for Therapist")!;
+  expect(exportButton().props).toMatchObject({ accessibilityRole: "button", accessibilityState: { disabled: false, busy: false } });
+  mocks.getInRange.mockReturnValue(new Promise(() => {}));
+  await act(async () => exportButton().props.onPress());
+  await act(async () => mocks.alert.mock.calls[0]![2]!.find((button) => button.text === "Create report")!.onPress!());
+  expect(exportButton().props.accessibilityState).toEqual({ disabled: true, busy: true });
+});

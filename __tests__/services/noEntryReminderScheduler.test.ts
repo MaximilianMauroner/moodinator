@@ -26,7 +26,8 @@ function harness() {
         getAccess: vi.fn(async () => ({ ok: true as const, notifications: native })),
         getModule: vi.fn(async () => native),
         getOrdinaryReminders: vi.fn(async () => state.ordinary),
-        getEntryTimestamps: vi.fn(async (start: Date, end: Date) => state.entries.filter((timestamp) => timestamp >= +start && timestamp < +end)),
+        getEntries: vi.fn(async (start: Date, end: Date): Promise<{ timestamp: number }[]> => state.entries
+            .filter((timestamp) => timestamp >= +start && timestamp < +end).map((timestamp) => ({ timestamp }))),
         now: () => state.now,
         getTimeZone: () => state.timeZone,
     };
@@ -123,7 +124,7 @@ describe('no-entry reminder scheduler', () => {
     it('does not backfill today when an entry read crosses the selected time', async () => {
         const h = harness();
         h.state.now = new Date(2026, 8, 26, 20, 59);
-        h.deps.getEntryTimestamps.mockImplementationOnce(async () => {
+        h.deps.getEntries.mockImplementationOnce(async () => {
             h.state.now = new Date(2026, 8, 26, 21);
             return [];
         });
@@ -242,16 +243,24 @@ describe('no-entry reminder scheduler', () => {
 
     it('reports DB/native enumeration failures without claiming an upcoming horizon', async () => {
         const h = harness();
-        h.deps.getEntryTimestamps.mockRejectedValueOnce(new Error('DB unavailable'));
+        h.deps.getEntries.mockRejectedValueOnce(new Error('DB unavailable'));
         expect(await h.scheduler.save(enabled)).toMatchObject({ status: 'failed', scheduledThroughDayKey: null, message: 'DB unavailable' });
         h.native.getAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('OS unavailable'));
         expect(await h.scheduler.reconcile()).toMatchObject({ status: 'failed', scheduledThroughDayKey: null, message: 'OS unavailable' });
     });
 
-    it('keeps unreadable settings and their native requests until the user saves a choice again', async () => {
+    it.each([
+        '{"enabled":true,',
+        'null',
+        'false',
+        '42',
+        '"bad"',
+        '{"hour":21,"minute":0,"status":"scheduled"}',
+        '{"enabled":"true","hour":21,"minute":0,"status":"scheduled"}',
+        '{"enabled":true,"hour":99,"minute":0,"status":"scheduled"}',
+    ])('keeps unreadable settings %s and their native requests until the user saves a choice again', async (corrupt) => {
         const h = harness();
         await h.scheduler.save(enabled);
-        const corrupt = '{"enabled":true,';
         h.stored.set(NO_ENTRY_REMINDER_SETTINGS_KEY, corrupt);
         const scheduled = [...h.requests.keys()];
 
