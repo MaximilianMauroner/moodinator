@@ -19,7 +19,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { PrivateModal } from "@/components/ui/PrivateModal";
-import { useModalAlert } from "@/components/ui/AppAlert";
+import { Alert, useModalAlert } from "@/components/ui/AppAlert";
 import { getInterpretedMoodRating, getMoodRatingDisplay } from "@/constants/moodScaleInterpretation";
 import { useThemeColors, colors } from "@/constants/colors";
 import { fontFamilies, typography } from "@/constants/typography";
@@ -52,6 +52,7 @@ import {
     type MoodEntryFormValues,
     type MoodEntryStepId,
 } from "./entry/moodEntryDraft";
+import { editorOpened, whenNoEditorIsOpen } from "./entry/openEditors";
 import { useHasNote, useNoteDraft, useNoteText, type NoteDraft } from "./entry/noteDraft";
 
 export type { MoodEntryFieldConfig, MoodEntryFormValues } from "./entry/moodEntryDraft";
@@ -163,6 +164,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     const notesScrollTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
     const saveInFlightRef = useRef(false);
     const mountedRef = useRef(true);
+    const formVersionRef = useRef(0);
 
     // ── Form state
     const [mood, setMood] = useState(initialMood);
@@ -314,12 +316,14 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
 
     // ── Reset on open
     useEffect(() => {
+        mountedRef.current = true;
         return () => {
             mountedRef.current = false;
         };
     }, []);
 
     useEffect(() => {
+        formVersionRef.current += 1;
         if (visible) {
             const draft = initialDraft;
             setMood(draft.mood);
@@ -359,11 +363,28 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         [steps.length]
     );
 
+    useEffect(() => (visible ? editorOpened() : undefined), [visible]);
+
+    /**
+     * Wraps every change to the answers. A change made while saving would not be in
+     * the saved entry. The sheet takes no touches then, but a screen reader or a
+     * second finger can still get through.
+     */
+    const unlessSaving = <Args extends unknown[]>(change: (...args: Args) => void) =>
+        (...args: Args) => {
+            if (!saveInFlightRef.current) change(...args);
+        };
+
     // ── Save
     const handleSave = useCallback(async () => {
         if (saveInFlightRef.current) return;
         saveInFlightRef.current = true;
+        const version = ++formVersionRef.current;
+        // The sheet can be closed, or show another entry, before the save is done.
+        const isStillOpen = () => mountedRef.current && formVersionRef.current === version;
         setIsSaving(true);
+        // The header with Close is hidden while the keyboard is up.
+        Keyboard.dismiss();
 
         try {
             const draft = {
@@ -380,9 +401,21 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                 hasCopiedEntry ? draft : buildMoodEntrySubmitValues(draft, fieldConfig)
             );
         } catch (error) {
-            saveInFlightRef.current = false;
-            if (mountedRef.current) setIsSaving(false);
             console.error("Failed to save mood entry:", error);
+            if (!isStillOpen()) {
+                whenNoEditorIsOpen(() => {
+                    runPostCommitEffect("Save failure haptic", () => haptics.reject());
+                    Alert.alert(
+                        "Save failed",
+                        "The entry you closed while it was saving was not saved. Please enter your changes again."
+                    );
+                });
+                return;
+            }
+            saveInFlightRef.current = false;
+            // Drops a copy that started during the save.
+            formVersionRef.current += 1;
+            setIsSaving(false);
             runPostCommitEffect("Save failure haptic", () => haptics.reject());
             alert(
                 "Save failed",
@@ -393,24 +426,31 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
 
         const offersCrisisSupport =
             shouldOfferCrisisSupport(mood) && mood !== supportShownForMood;
-        if (offersCrisisSupport) {
-            runPostCommitEffect("Crisis haptic", () => haptics.reject());
-        } else {
-            runPostCommitEffect("Save haptic", () => haptics.commit());
-            runPostCommitEffect(
-                "Save acknowledgement",
-                () => toastService.success(
-                    successMessage ?? (title === "Edit Entry" ? "Entry updated" : "Entry saved"),
-                ),
-            );
-        }
+        const acknowledge = () => {
+            if (offersCrisisSupport) {
+                runPostCommitEffect("Crisis haptic", () => haptics.reject());
+            } else {
+                runPostCommitEffect("Save haptic", () => haptics.commit());
+                runPostCommitEffect(
+                    "Save acknowledgement",
+                    () => toastService.success(
+                        successMessage ?? (title === "Edit Entry" ? "Entry updated" : "Entry saved"),
+                    ),
+                );
+            }
+        };
+        const offerSupport = () => runPostCommitEffect("Crisis support prompt", showCrisisSupportAlert);
 
-        runPostCommitEffect("Save close", onClose);
-        if (offersCrisisSupport) {
-            setTimeout(() => {
-                runPostCommitEffect("Crisis support prompt", showCrisisSupportAlert);
-            }, 250);
+        if (!isStillOpen()) {
+            whenNoEditorIsOpen(() => {
+                acknowledge();
+                if (offersCrisisSupport) offerSupport();
+            });
+            return;
         }
+        acknowledge();
+        runPostCommitEffect("Save close", onClose);
+        if (offersCrisisSupport) setTimeout(offerSupport, 250);
     }, [
         alert,
         basedOnEntryId,
@@ -449,7 +489,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     }, [handleNext, handleSave, primaryActionSaves]);
 
     const closeWithConfirmation = useCallback(() => {
-        if (!isDirty()) {
+        // The changes are being saved, so there is nothing to discard.
+        if (saveInFlightRef.current || !isDirty()) {
             onClose();
             return;
         }
@@ -465,7 +506,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     }, [alert, isDirty, onClose]);
 
     const handleBack = useCallback(() => {
-        if (isFirstStep) {
+        if (isFirstStep || saveInFlightRef.current) {
             haptics.tap();
             closeWithConfirmation();
         } else {
@@ -648,8 +689,6 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         });
 
         switch (backAction) {
-            case "ignore":
-                return;
             case "closePreset":
                 closeCreatePresetModal();
                 return;
@@ -689,7 +728,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
     }, [createPresetModal, handleCreateContextTag, handleCreateEmotion]);
 
     // ── Step content renderers
-    const renderMoodStep = () => <WeatherMoodGrid selected={mood} onPress={setMood} />;
+    const renderMoodStep = () => <WeatherMoodGrid selected={mood} onPress={unlessSaving(setMood)} />;
 
     const renderAddPresetButton = ({
         onPress,
@@ -721,7 +760,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
 
     const addEmotionAction = onCreateEmotion
         ? renderAddPresetButton({
-              onPress: openCreateEmotionModal,
+              onPress: unlessSaving(openCreateEmotionModal),
               color: get("primaryBg"),
               textColor: get("primary"),
               label: "Add new emotion",
@@ -740,7 +779,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
             <EmotionPicker
                 options={emotionOptions}
                 selected={emotions}
-                onChange={setEmotions}
+                onChange={unlessSaving(setEmotions)}
                 maxSelections={3}
                 action={singlePage ? undefined : addEmotionAction}
             />
@@ -781,7 +820,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                     action={
                         onCreateContextTag
                             ? renderAddPresetButton({
-                                  onPress: openCreateContextModal,
+                                  onPress: unlessSaving(openCreateContextModal),
                                   color: isDark
                                       ? colors.dusk.bgSelected.dark
                                       : colors.dusk.bgSelected.light,
@@ -805,7 +844,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                 bgColor={ctxColors.bg}
                                 borderColor={ctxColors.border ?? ctxColors.bg}
                                 textColor={ctxColors.text}
-                                onPress={() => toggleContext(ctx)}
+                                onPress={unlessSaving(() => toggleContext(ctx))}
                             />
                         );
                     })}
@@ -833,7 +872,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                     energy !== null ? `${energy}/10` : undefined
                                 }
                             />
-                            <EnergySlider value={energy} onChange={setEnergy} />
+                            <EnergySlider value={energy} onChange={unlessSaving(setEnergy)} />
                         </View>
                     </>
                 )}
@@ -854,7 +893,8 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                             )}
                             <NotesInput
                                 note={note}
-                                onChangeText={handleNoteChange}
+                                editable={!isSaving}
+                                onChangeText={unlessSaving(handleNoteChange)}
                                 placeholder={notesPlaceholder}
                                 placeholderTextColor={get("textMuted")}
                                 onFocus={() => {
@@ -981,6 +1021,14 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         )
     );
 
+    // Close and Cancel stay outside, so a slow save can always be left.
+    const lockWhileSaving = {
+        testID: "entry-lockable",
+        pointerEvents: isSaving ? "none" : "auto",
+        accessibilityElementsHidden: isSaving,
+        importantForAccessibility: isSaving ? "no-hide-descendants" : "auto",
+    } as const;
+
     return (
         <PrivateModal
             visible={visible}
@@ -1056,7 +1104,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                 </View>
 
                                 {singlePage ? (
-                                    <View className="px-4 pb-3">
+                                    <View {...lockWhileSaving} className="px-4 pb-3">
                                         <View className="flex-row items-start gap-3">
                                             <Ionicons
                                                 name={getMoodWeatherIcon(mood)}
@@ -1073,17 +1121,17 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                                     Add detail if you like, then tap Done.
                                                 </Text>
                                                 <View className="items-start -ml-2">
-                                                    <SameAsYesterdayButton onCopy={handleCopyYesterday} excludeEntryId={currentEntryId} />
+                                                    <SameAsYesterdayButton onCopy={unlessSaving(handleCopyYesterday)} disabled={isSaving} excludeEntryId={currentEntryId} formVersion={formVersionRef} />
                                                 </View>
                                             </View>
                                         </View>
                                     </View>
                                 ) : (
-                                    <>
+                                    <View {...lockWhileSaving}>
                                     <View className="px-4 pb-3">
                                         <MoodAdjustRow
                                             mood={mood}
-                                            onAdjust={setMood}
+                                            onAdjust={unlessSaving(setMood)}
                                             isDark={isDark}
                                         />
                                     </View>
@@ -1105,16 +1153,17 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                         </Animated.Text>
                                         {/* The text button's padding sits in the gutter so its text lines up with the margin. */}
                                         <View className="-mr-2">
-                                            <SameAsYesterdayButton onCopy={handleCopyYesterday} excludeEntryId={currentEntryId} />
+                                            <SameAsYesterdayButton onCopy={unlessSaving(handleCopyYesterday)} disabled={isSaving} excludeEntryId={currentEntryId} formVersion={formVersionRef} />
                                         </View>
                                     </View>
-                                    </>
+                                    </View>
                                 )}
                             </View>
                         </>
                     )}
 
                     {/* ── Step content ────────────────────────────────────── */}
+                    <View {...lockWhileSaving} style={{ flex: 1 }}>
                     {singlePage ? renderSinglePage() : (
                     <PagerView
                         ref={pagerRef}
@@ -1127,6 +1176,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                         {steps.map(renderStepPage)}
                     </PagerView>
                     )}
+                    </View>
 
                         <View
                             style={{
@@ -1156,7 +1206,6 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                     onPressOut={() => {
                                         backBtnScale.value = withSpring(1, { damping: 14, stiffness: 350 });
                                     }}
-                                    disabled={isSaving}
                                     className="rounded-2xl py-4 items-center flex-row justify-center gap-1.5"
                                     style={{
                                         backgroundColor: isDark
@@ -1168,9 +1217,9 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                             : "rgba(229, 217, 191, 0.6)",
                                     }}
                                     accessibilityRole="button"
-                                    accessibilityLabel={isFirstStep ? "Cancel" : "Go back"}
+                                    accessibilityLabel={isSaving ? "Close" : isFirstStep ? "Cancel" : "Go back"}
                                 >
-                                    {!isFirstStep && (
+                                    {!isFirstStep && !isSaving && (
                                         <Ionicons
                                             name="chevron-back"
                                             size={14}
@@ -1184,7 +1233,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                             color: get("textMuted"),
                                         }}
                                     >
-                                        {isFirstStep ? "Cancel" : "Back"}
+                                        {isSaving ? "Close" : isFirstStep ? "Cancel" : "Back"}
                                     </Text>
                                 </Pressable>
                             </Animated.View>
