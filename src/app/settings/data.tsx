@@ -23,14 +23,15 @@ export default function DataSettingsScreen() {
   const [loading, setLoading] = useState<"import" | "backup" | "delete" | null>(null);
   const [exportModalVisible, setExportModalVisible] = useState(false);
   const [backupInfo, setBackupInfo] = useState<BackupInfoSummary | null>(null);
-  const skipped = [
-    backupInfo?.damagedCount && `${backupInfo.damagedCount} damaged`,
-    backupInfo?.unavailableCount && `${backupInfo.unavailableCount} unavailable`,
-  ].filter(Boolean).join(", ");
   const [backupFolderUri, setBackupFolderUri] = useState<string | null>(null);
   const [backupError, setBackupError] = useState(false);
   const [automaticBackups, setAutomaticBackups] = useState<boolean | "loading" | "error">("loading");
   const updatingBackups = useRef(false);
+
+  const skipped = [
+    backupInfo?.damagedCount && `${backupInfo.damagedCount} damaged`,
+    backupInfo?.unavailableCount && `${backupInfo.unavailableCount} unavailable`,
+  ].filter(Boolean).join(", ");
 
   /** Returns false when the backup status could not be read. */
   const loadBackupInfo = useCallback(async () => {
