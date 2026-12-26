@@ -106,7 +106,7 @@ module.exports = {
         schema: [],
         messages: {
           noEmoji:
-            "Use Ionicons from @expo/vector-icons instead of emoji characters in UI code.",
+            "Use Ionicons from @expo/vector-icons/Ionicons instead of emoji characters in UI code.",
         },
       },
       create(context) {

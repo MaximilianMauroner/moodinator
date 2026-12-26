@@ -1,6 +1,7 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 const path = require("path");
+const { withoutMaterialSymbols } = require("./scripts/metro-material-symbols");
 
 const config = getDefaultConfig(__dirname);
 
@@ -39,6 +40,7 @@ config.transformer = {
 // share the same context singletons at runtime.
 config.resolver = {
   ...config.resolver,
+  resolveRequest: withoutMaterialSymbols(config.resolver?.resolveRequest),
   extraNodeModules: {
     ...(config.resolver?.extraNodeModules ?? {}),
     "@react-navigation/bottom-tabs": path.resolve(__dirname, "node_modules/@react-navigation/bottom-tabs"),
