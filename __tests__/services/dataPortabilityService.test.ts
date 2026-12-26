@@ -32,6 +32,7 @@ vi.mock("@/services/presetSyncService", () => ({
   },
 }));
 
+vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
 vi.mock("@db/backup", () => ({
   createBackup: mocks.createBackup,
   getBackupInfo: mocks.getBackupInfo,

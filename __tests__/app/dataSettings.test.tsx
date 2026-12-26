@@ -131,6 +131,19 @@ describe("automatic backups on an iPhone", () => {
     platform.OS = "ios";
   });
 
+  it("shows a retry instead of off after a failed read and serializes changes", async () => {
+    mocks.getAutomaticBackupsAllowed.mockRejectedValueOnce(new Error("read failed")).mockResolvedValue(true);
+    await openScreen();
+    expect(renderer.root.findAllByProps({ title: "Automatic Backups" })).toHaveLength(0);
+    await act(async () => renderer.root.findByProps({ label: "Retry Automatic Backups" }).props.onPress());
+    expect(automaticBackupsRow().props.value).toBe(true);
+    const change = automaticBackupsRow().props.onChange;
+    mocks.setAutomaticBackupsAllowed.mockRejectedValueOnce(new Error("save failed"));
+    await act(async () => Promise.all([change(false), change(false)]).then(() => undefined));
+    expect(mocks.setAutomaticBackupsAllowed).toHaveBeenCalledTimes(1);
+    expect(automaticBackupsRow().props.value).toBe(true);
+  });
+
   it("starts off and saves the choice to turn it on", async () => {
     mocks.setAutomaticBackupsAllowed.mockResolvedValue(undefined);
     await openScreen();
