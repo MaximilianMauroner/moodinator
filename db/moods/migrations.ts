@@ -3,7 +3,7 @@ import { runInTransaction, runInTransactionOn } from "../writeQueue";
 import type { Emotion } from "../types";
 import type { MoodRow, RawEmotionItem } from "../types/rows";
 import { DEFAULT_EMOTIONS } from "../../domain/entrySettings";
-import { CURRENT_MOOD_SCALE_SNAPSHOT, serializeEmotions, serializeMoodScale } from "./serialization";
+import { CURRENT_MOOD_SCALE_SNAPSHOT, readStoredTimestamp, serializeEmotions, serializeMoodScale } from "./serialization";
 
 export async function migrateEmotionsToCategories(): Promise<{
   migrated: number;
@@ -94,5 +94,26 @@ export async function backfillMoodScaleJson(
       currentScaleJson
     );
     return { backfilled: result.changes ?? 0 };
+  });
+}
+
+export async function normalizeLegacyTimestamps(
+  database?: SQLite.SQLiteDatabase
+): Promise<{ normalized: number }> {
+  return runInTransactionOn(database, async (db) => {
+    const rows = await db.getAllAsync<{ id: number; timestamp: unknown }>(
+      "SELECT id, timestamp FROM moods WHERE typeof(timestamp) = 'text';"
+    );
+    if (rows.length === 0) {
+      return { normalized: 0 };
+    }
+    for (const row of rows) {
+      await db.runAsync(
+        "UPDATE moods SET timestamp = ? WHERE id = ?;",
+        readStoredTimestamp(row.timestamp),
+        row.id
+      );
+    }
+    return { normalized: rows.length };
   });
 }

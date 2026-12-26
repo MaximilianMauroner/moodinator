@@ -7,6 +7,7 @@ import { runInTransaction } from "../writeQueue";
 import { recordedTimeCondition, resolveDateRange, type MoodDateRange } from "./range";
 import {
   normalizeInput,
+  readStoredTimestamp,
   serializeContextChoices,
   sanitizeUtcOffset,
   serializeArray,
@@ -666,20 +667,36 @@ export async function getMoodHistorySummary(): Promise<{
   days: { timestamp: number; utcOffsetMinutes: number | null }[];
 }> {
   const db = await getDb();
+  const epochSeconds = `CASE
+    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%'
+      THEN CAST(strftime('%s', timestamp) AS REAL)
+    ELSE CAST(timestamp AS REAL) / 1000.0
+  END`;
+  const epochMs = `CASE
+    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%'
+      THEN CAST(strftime('%s', timestamp) AS INTEGER) * 1000
+    ELSE CAST(timestamp AS INTEGER)
+  END`;
   const [summary, days] = await Promise.all([
-    db.getFirstAsync<{ count: number; oldest: number | null }>(
-      "SELECT COUNT(*) AS count, MIN(timestamp) AS oldest FROM moods;"
+    db.getFirstAsync<{ count: number; oldest: number | string | null }>(
+      `SELECT COUNT(*) AS count, MIN(${epochMs}) AS oldest FROM moods;`
     ),
-    db.getAllAsync<{ timestamp: number; utcOffsetMinutes: number | null }>(`
+    db.getAllAsync<{ timestamp: number | string; utcOffsetMinutes: number | null }>(`
       SELECT timestamp, utc_offset_minutes AS utcOffsetMinutes FROM moods
       GROUP BY CASE WHEN utc_offset_minutes IS NULL
-        THEN date(timestamp / 1000.0, 'unixepoch', 'localtime')
-        ELSE date(timestamp / 1000.0 - utc_offset_minutes * 60, 'unixepoch') END;
+        THEN date(${epochSeconds}, 'unixepoch', 'localtime')
+        ELSE date(${epochSeconds} - utc_offset_minutes * 60, 'unixepoch') END;
     `),
   ]);
   return {
     totalCount: summary?.count ?? 0,
-    oldestTimestamp: summary?.oldest ?? null,
-    days,
+    oldestTimestamp:
+      summary?.oldest === null || summary?.oldest === undefined
+        ? null
+        : readStoredTimestamp(summary.oldest),
+    days: days.map((row) => ({
+      timestamp: readStoredTimestamp(row.timestamp),
+      utcOffsetMinutes: sanitizeUtcOffset(row.utcOffsetMinutes),
+    })),
   };
 }

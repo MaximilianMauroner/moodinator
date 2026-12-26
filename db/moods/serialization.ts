@@ -123,6 +123,8 @@ function deserializeMoodScale(value: unknown): MoodScaleSnapshot {
  */
 export const UNREADABLE_TIMESTAMP = 0;
 
+const SQLITE_UTC_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
 let hasWarnedAboutTimestamp = false;
 
 export function readStoredTimestamp(value: unknown): number {
@@ -136,11 +138,18 @@ export function readStoredTimestamp(value: unknown): number {
     return value;
   }
   if (typeof value === "string") {
-    const numeric = Number(value);
-    if (value.trim() !== "" && !Number.isNaN(numeric)) {
+    const trimmed = value.trim();
+    const numeric = Number(trimmed);
+    if (trimmed !== "" && !Number.isNaN(numeric)) {
       return numeric;
     }
-    const parsed = Date.parse(value);
+    if (SQLITE_UTC_DATETIME.test(trimmed)) {
+      const utcParsed = Date.parse(`${trimmed.replace(" ", "T")}.000Z`);
+      if (!Number.isNaN(utcParsed)) {
+        return utcParsed;
+      }
+    }
+    const parsed = Date.parse(trimmed);
     if (!Number.isNaN(parsed)) {
       return parsed;
     }

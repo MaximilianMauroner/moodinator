@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import { createMockDb } from "./mockClient";
 import { getEntryLocalDayKey, getEntryLocalHour, getEntryLocalWeekday } from "../../src/lib/entryTimezone";
+import { calculateStreak } from "../../src/features/insights/utils/streaks";
 import {
   insertMoodEntry,
   updateMoodEntry,
@@ -9,6 +10,7 @@ import {
   getMoodHistorySummary,
 } from "../../db/moods/repository";
 import { exportMoods, importMoods, importOldBackup } from "../../db/moods/importExport";
+import { normalizeLegacyTimestamps } from "../../db/moods/migrations";
 
 const db = createMockDb();
 vi.mock("../../db/client", () => ({ getDb: vi.fn(async () => db) }));
@@ -90,4 +92,41 @@ it("formats clock labels using the saved offset and the user's locale", async ()
     new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" })
       .format(new Date("2026-03-30T01:30:00Z"))
   );
+});
+
+it("handles legacy text and ISO timestamps in getMoodHistorySummary and streaks", async () => {
+  const day1 = "2026-06-08T12:00:00.000Z";
+  const day2 = "2026-06-09 12:00:00";
+  const day3Ms = Date.UTC(2026, 5, 10, 12);
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    3, day1, 0
+  );
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    4, day2, 0
+  );
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    2, String(day3Ms), 0
+  );
+
+  const summary = await getMoodHistorySummary();
+
+  expect(summary.totalCount).toBe(3);
+  expect(summary.oldestTimestamp).toBe(Date.UTC(2026, 5, 8, 12));
+  expect(summary.days).toHaveLength(3);
+  expect(summary.days.every((d) => typeof d.timestamp === "number" && Number.isFinite(d.timestamp))).toBe(true);
+  expect(summary.days.map((d) => getEntryLocalDayKey(d)).sort()).toEqual([
+    "2026-06-08",
+    "2026-06-09",
+    "2026-06-10",
+  ]);
+  expect(calculateStreak(summary.days).longest).toBe(3);
+
+  const firstPass = await normalizeLegacyTimestamps(db as never);
+  expect(firstPass.normalized).toBe(2);
+  const secondPass = await normalizeLegacyTimestamps(db as never);
+  expect(secondPass.normalized).toBe(0);
+  expect((await getMoodHistorySummary()).oldestTimestamp).toBe(Date.UTC(2026, 5, 8, 12));
 });
