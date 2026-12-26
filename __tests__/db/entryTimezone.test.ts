@@ -130,3 +130,34 @@ it("handles legacy text and ISO timestamps in getMoodHistorySummary and streaks"
   expect(secondPass.normalized).toBe(0);
   expect((await getMoodHistorySummary()).oldestTimestamp).toBe(Date.UTC(2026, 5, 8, 12));
 });
+
+it("normalizes readable text timestamps on startup while leaving unreadable text untouched", async () => {
+  const isoMs = Date.UTC(2026, 5, 8, 12);
+  const sqliteUtcMs = Date.UTC(2026, 5, 9, 12);
+  const numericMs = Date.UTC(2026, 5, 10, 12);
+
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 2, "2026-06-08T12:00:00.000Z");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 3, "2026-06-09 12:00:00");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 4, String(numericMs));
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 5, "not-a-timestamp");
+
+  const firstPass = await normalizeLegacyTimestamps(db as never);
+  expect(firstPass.normalized).toBe(2);
+
+  const afterFirst = await db.getAllAsync<{ timestamp: unknown; t: string }>(
+    "SELECT timestamp, typeof(timestamp) AS t FROM moods ORDER BY id ASC;"
+  );
+  expect(afterFirst).toEqual([
+    { timestamp: isoMs, t: "integer" },
+    { timestamp: sqliteUtcMs, t: "integer" },
+    { timestamp: numericMs, t: "integer" },
+    { timestamp: "not-a-timestamp", t: "text" },
+  ]);
+
+  const secondPass = await normalizeLegacyTimestamps(db as never);
+  expect(secondPass.normalized).toBe(0);
+  const afterSecond = await db.getAllAsync<{ timestamp: unknown; t: string }>(
+    "SELECT timestamp, typeof(timestamp) AS t FROM moods ORDER BY id ASC;"
+  );
+  expect(afterSecond).toEqual(afterFirst);
+});

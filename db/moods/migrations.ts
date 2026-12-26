@@ -3,7 +3,7 @@ import { runInTransaction, runInTransactionOn } from "../writeQueue";
 import type { Emotion } from "../types";
 import type { MoodRow, RawEmotionItem } from "../types/rows";
 import { DEFAULT_EMOTIONS } from "../../domain/entrySettings";
-import { CURRENT_MOOD_SCALE_SNAPSHOT, readStoredTimestamp, serializeEmotions, serializeMoodScale } from "./serialization";
+import { CURRENT_MOOD_SCALE_SNAPSHOT, parseStoredTimestamp, serializeEmotions, serializeMoodScale } from "./serialization";
 
 export async function migrateEmotionsToCategories(): Promise<{
   migrated: number;
@@ -107,13 +107,19 @@ export async function normalizeLegacyTimestamps(
     if (rows.length === 0) {
       return { normalized: 0 };
     }
+    let normalized = 0;
     for (const row of rows) {
+      const parsed = parseStoredTimestamp(row.timestamp);
+      if (parsed === null) {
+        continue;
+      }
       await db.runAsync(
         "UPDATE moods SET timestamp = ? WHERE id = ?;",
-        readStoredTimestamp(row.timestamp),
+        parsed,
         row.id
       );
+      normalized++;
     }
-    return { normalized: rows.length };
+    return { normalized };
   });
 }

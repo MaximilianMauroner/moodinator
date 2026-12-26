@@ -127,7 +127,7 @@ const SQLITE_UTC_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
 let hasWarnedAboutTimestamp = false;
 
-export function readStoredTimestamp(value: unknown): number {
+export function parseStoredTimestamp(value: unknown): number | null {
   if (value instanceof Date) {
     const time = value.getTime();
     if (!Number.isNaN(time)) {
@@ -140,19 +140,31 @@ export function readStoredTimestamp(value: unknown): number {
   if (typeof value === "string") {
     const trimmed = value.trim();
     const numeric = Number(trimmed);
-    if (trimmed !== "" && !Number.isNaN(numeric)) {
+    if (trimmed !== "" && !Number.isNaN(numeric) && Number.isFinite(numeric)) {
       return numeric;
     }
     if (SQLITE_UTC_DATETIME.test(trimmed)) {
-      const utcParsed = Date.parse(`${trimmed.replace(" ", "T")}.000Z`);
-      if (!Number.isNaN(utcParsed)) {
-        return utcParsed;
+      const date = new Date(`${trimmed.replace(" ", "T")}.000Z`);
+      if (
+        !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 19).replace("T", " ") === trimmed
+      ) {
+        return date.getTime();
       }
+      return null;
     }
     const parsed = Date.parse(trimmed);
     if (!Number.isNaN(parsed)) {
       return parsed;
     }
+  }
+  return null;
+}
+
+export function readStoredTimestamp(value: unknown): number {
+  const parsed = parseStoredTimestamp(value);
+  if (parsed !== null) {
+    return parsed;
   }
 
   if (!hasWarnedAboutTimestamp) {
