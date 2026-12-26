@@ -24,8 +24,7 @@ vi.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
 vi.mock("expo-constants", () => ({ default: {} }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Icon" }));
 vi.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: "GestureRoot" }));
-vi.mock("@db/backup", () => ({ keepExistingBackupsOutOfICloud: vi.fn() }));
-vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
+vi.mock("@/services/backupStartup", () => ({ startBackups: vi.fn() }));
 vi.mock("@/features/appLock", () => ({
   LockScreen: "LockScreen",
   useAppLockStore: () => ({ hydrated: true, hydrate: mocks.hydrate, lock: mocks.lock, isEnabled: false, ...mocks.capture }),

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, Platform, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
@@ -26,7 +26,8 @@ export default function DataSettingsScreen() {
   const [backupInfo, setBackupInfo] = useState<BackupInfoSummary | null>(null);
   const [backupFolderUri, setBackupFolderUri] = useState<string | null>(null);
   const [backupError, setBackupError] = useState(false);
-  const [automaticBackups, setAutomaticBackups] = useState(false);
+  const [automaticBackups, setAutomaticBackups] = useState<boolean | "loading" | "error">("loading");
+  const updatingBackups = useRef(false);
 
   /** Returns false when the backup status could not be read. */
   const loadBackupInfo = useCallback(async () => {
@@ -49,23 +50,35 @@ export default function DataSettingsScreen() {
     loadBackupInfo();
   }, [loadBackupInfo]);
 
-  useEffect(() => {
-    if (Platform.OS !== "ios") return;
-    dataPortabilityService.getAutomaticBackupsAllowed().then(setAutomaticBackups, (error: unknown) => {
-      console.error("Error loading the automatic backup setting:", error);
-    });
-  }, []);
-
-  const handleAutomaticBackupsChange = useCallback(async (allowed: boolean) => {
-    setAutomaticBackups(allowed);
+  const loadAutomaticBackups = useCallback(async () => {
+    if (Platform.OS !== "ios" || updatingBackups.current) return;
+    updatingBackups.current = true;
+    setAutomaticBackups("loading");
     try {
-      await dataPortabilityService.setAutomaticBackupsAllowed(allowed);
-    } catch (error) {
-      setAutomaticBackups(!allowed);
-      Alert.alert("Not Saved", "The automatic backup setting could not be saved. Try again.");
-      console.error(error);
+      setAutomaticBackups(await dataPortabilityService.getAutomaticBackupsAllowed());
+    } catch {
+      setAutomaticBackups("error");
+    } finally {
+      updatingBackups.current = false;
     }
   }, []);
+
+  useEffect(() => { void loadAutomaticBackups(); }, [loadAutomaticBackups]);
+
+  const handleAutomaticBackupsChange = useCallback(async (allowed: boolean) => {
+    if (updatingBackups.current) return;
+    updatingBackups.current = true;
+    setAutomaticBackups("loading");
+    try {
+      await dataPortabilityService.setAutomaticBackupsAllowed(allowed);
+      setAutomaticBackups(allowed);
+    } catch {
+      setAutomaticBackups(automaticBackups);
+      Alert.alert("Not Saved", "Could not apply the automatic backup setting. Check background task availability and try again.");
+    } finally {
+      updatingBackups.current = false;
+    }
+  }, [automaticBackups]);
 
   const handleRunBackupNow = useCallback(async () => {
     try {
@@ -228,8 +241,13 @@ export default function DataSettingsScreen() {
             <Text className="text-xs text-paper-700 dark:text-sand-400">
               {Platform.OS === "android"
                 ? "Select the backup folder again below, then retry."
-                : "Check available device storage and try again."}
+                : "Could not verify backup storage. Older copies may be included in device backups."}
             </Text>
+          )}
+          {backupError && Platform.OS === "ios" && (
+            <TouchableOpacity accessibilityRole="button" onPress={loadBackupInfo}>
+              <Text className="text-sm text-paper-700 dark:text-sand-400">Retry backup protection and listing</Text>
+            </TouchableOpacity>
           )}
           {backupInfo?.latestBackup && (
             <Text className="text-xs text-paper-700 dark:text-sand-400">
@@ -286,7 +304,7 @@ export default function DataSettingsScreen() {
           title="Periodic Backups"
           footer={
             Platform.OS === "ios"
-              ? "Backups are not encrypted. They stay in the app on this device and are left out of iCloud backups, so they are lost if you delete the app or lose the device. iOS decides when automatic backups run."
+              ? "Backups are not encrypted. The app requests exclusion from iCloud and computer backups. Older copies may still be included. You may lose copies if you delete the app or lose this device. iOS decides when automatic backups run."
               : "Backups are files saved on this device or in the folder you choose. The system may use network availability only to schedule background work; Moodinator does not upload your data."
           }
         >
@@ -296,13 +314,22 @@ export default function DataSettingsScreen() {
               subLabel={
                 backupFolderUri
                   ? `Location: ${formatBackupFolderPath(backupFolderUri)}`
-                  : "Select a folder for periodic backups"
+                  : "Choose a folder for automatic unencrypted backups. Its provider may sync them online."
               }
               icon="folder-outline"
               onPress={handleSelectBackupFolder}
             />
           )}
-          {Platform.OS === "ios" && (
+          {Platform.OS === "ios" && automaticBackups === "loading" && (
+            <SettingRow label="Checking Automatic Backups…" />
+          )}
+          {Platform.OS === "ios" && automaticBackups === "error" && (
+            <>
+              <SettingRow label="Retry Automatic Backups" subLabel="Could not confirm the setting or schedule. Backups may still run." onPress={loadAutomaticBackups} />
+              <SettingRow label="Turn Off Automatic Backups" onPress={() => handleAutomaticBackupsChange(false)} />
+            </>
+          )}
+          {Platform.OS === "ios" && typeof automaticBackups === "boolean" && (
             <ToggleRow
               title="Automatic Backups"
               description="Save a copy of your entries about once a week"

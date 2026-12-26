@@ -1,3 +1,4 @@
+import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import {
   createBackup,
   getAutomaticBackupsAllowed,
@@ -234,10 +235,13 @@ export const dataPortabilityService = {
   },
 
   async getAutomaticBackupsAllowed(): Promise<boolean> {
-    return getAutomaticBackupsAllowed();
+    const allowed = await getAutomaticBackupsAllowed();
+    if (allowed) await registerBackgroundBackupTask();
+    return allowed;
   },
 
   async setAutomaticBackupsAllowed(allowed: boolean): Promise<void> {
+    if (allowed) await registerBackgroundBackupTask();
     await setAutomaticBackupsAllowed(allowed);
   },
 

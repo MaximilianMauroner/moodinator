@@ -43,46 +43,17 @@ async function migrateLegacyIosCacheBackupsIfNeeded(targetDir: string): Promise<
     return;
   }
 
-  try {
-    const legacyDirInfo = await FileSystem.getInfoAsync(LEGACY_IOS_CACHE_BACKUP_DIR);
-    if (!legacyDirInfo.exists) {
-      return;
+  if (!(await FileSystem.getInfoAsync(LEGACY_IOS_CACHE_BACKUP_DIR)).exists) return;
+  const files = await FileSystem.readDirectoryAsync(LEGACY_IOS_CACHE_BACKUP_DIR);
+  for (const file of files) {
+    const from = `${LEGACY_IOS_CACHE_BACKUP_DIR}${file}`;
+    const to = `${DEFAULT_BACKUP_DIR}${file}`;
+    if (!parseBackupFilename(file, from) || (await FileSystem.getInfoAsync(to)).exists) continue;
+    try {
+      await FileSystem.moveAsync({ from, to });
+    } catch {
+      await FileSystem.copyAsync({ from, to });
     }
-
-    const files = await FileSystem.readDirectoryAsync(LEGACY_IOS_CACHE_BACKUP_DIR);
-    let migratedCount = 0;
-
-    for (const file of files) {
-      if (!file.startsWith("moodinator-backup-") || !file.endsWith(".json")) {
-        continue;
-      }
-
-      const from = `${LEGACY_IOS_CACHE_BACKUP_DIR}${file}`;
-      const to = `${DEFAULT_BACKUP_DIR}${file}`;
-      const targetInfo = await FileSystem.getInfoAsync(to);
-
-      if (targetInfo.exists) {
-        continue;
-      }
-
-      try {
-        await FileSystem.moveAsync({ from, to });
-        migratedCount++;
-      } catch (moveError) {
-        try {
-          await FileSystem.copyAsync({ from, to });
-          migratedCount++;
-        } catch (copyError) {
-          console.warn(`Failed to migrate legacy backup ${file}:`, copyError);
-        }
-      }
-    }
-
-    if (migratedCount > 0) {
-      console.log(`Migrated ${migratedCount} legacy iOS backup(s) from cache to documents`);
-    }
-  } catch (error) {
-    console.warn("Error migrating legacy iOS cache backups:", error);
   }
 }
 
@@ -96,19 +67,23 @@ async function excludeDefaultBackupsFromICloud(): Promise<void> {
 /** Covers copies that an earlier version saved. Call this when the app starts. */
 export async function keepExistingBackupsOutOfICloud(): Promise<void> {
   if (Platform.OS !== "ios") return;
-  try {
-    if ((await FileSystem.getInfoAsync(DEFAULT_BACKUP_DIR)).exists) {
-      await excludeDefaultBackupsFromICloud();
-    }
-  } catch (error) {
-    console.error("Could not keep existing backups out of iCloud:", error);
+  if ((await FileSystem.getInfoAsync(DEFAULT_BACKUP_DIR)).exists) {
+    await excludeDefaultBackupsFromICloud();
   }
 }
 
-/** On Android, selecting a folder is what allows automatic backups. iOS has a switch that starts off. */
+/** A previous manual backup can justify asking, never opting someone in. */
+export async function hasPreviousBackup(): Promise<boolean> {
+  return (await AsyncStorage.getItem(LAST_BACKUP_KEY)) !== null;
+}
+
+export async function getAutomaticBackupChoice(): Promise<boolean | null> {
+  const saved = await AsyncStorage.getItem(AUTOMATIC_BACKUPS_KEY);
+  return saved === null ? null : saved === "true";
+}
+
 export async function getAutomaticBackupsAllowed(): Promise<boolean> {
-  if (Platform.OS !== "ios") return true;
-  return (await AsyncStorage.getItem(AUTOMATIC_BACKUPS_KEY)) === "true";
+  return Platform.OS !== "ios" || (await getAutomaticBackupChoice()) === true;
 }
 
 export async function setAutomaticBackupsAllowed(allowed: boolean): Promise<void> {
@@ -157,7 +132,7 @@ async function ensureBackupDirectory(backupDir: string): Promise<void> {
     await FileSystem.makeDirectoryAsync(backupDir, { intermediates: true });
   }
   if (backupDir === DEFAULT_BACKUP_DIR) {
-    // A failure stops the backup, so no new copy can end up in iCloud.
+    // Do not write or migrate into an unmarked folder.
     await excludeDefaultBackupsFromICloud();
   }
   await migrateLegacyIosCacheBackupsIfNeeded(backupDir);
@@ -298,7 +273,7 @@ async function readBackupDirectory(backupDir: string): Promise<BackupFileSummary
 /** Counts each physical URI, including same-day copies and private legacy files. */
 async function getBackupFiles(): Promise<BackupFileSummary[]> {
   const backupDir = getBackupDirectory(await getBackupFolder());
-  await migrateLegacyIosCacheBackupsIfNeeded(backupDir);
+  if (Platform.OS === "ios") await ensureBackupDirectory(DEFAULT_BACKUP_DIR);
   const directories = backupDir === DEFAULT_BACKUP_DIR
     ? [backupDir]
     : [backupDir, DEFAULT_BACKUP_DIR];

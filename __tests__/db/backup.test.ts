@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   readDirectory: vi.fn(),
   readSafDirectory: vi.fn(),
   createSafFile: vi.fn(),
+  move: vi.fn(),
+  copy: vi.fn(),
   writeFile: vi.fn(),
   deleteFile: vi.fn(),
   deleteSafFile: vi.fn(),
@@ -37,6 +39,8 @@ vi.mock("expo-file-system/legacy", () => ({
   getInfoAsync: mocks.getInfo,
   makeDirectoryAsync: mocks.makeDirectory,
   readDirectoryAsync: mocks.readDirectory,
+  moveAsync: mocks.move,
+  copyAsync: mocks.copy,
   writeAsStringAsync: mocks.writeFile,
   deleteAsync: mocks.deleteFile,
   StorageAccessFramework: {
@@ -335,10 +339,31 @@ describe("iPhone backups stay out of iCloud", () => {
     mocks.settings.delete("backupFolderUri");
   });
 
+  it("blocks cache migration until exclusion succeeds and retries without losing the source", async () => {
+    vi.resetModules();
+    const backup = await import("../../db/backup");
+    const cache = "file:///cache/MoodinatorBackups/";
+    const name = "moodinator-backup-2026-10-01.json";
+    mocks.directories.add(cache);
+    mocks.files.set(cache + name, JSON_DATA);
+    mocks.excludeFromBackup.mockRejectedValueOnce(nativeFailure);
+    await expect(backup.getBackupInfo()).rejects.toThrow();
+    expect(mocks.move).not.toHaveBeenCalled();
+    expect(mocks.copy).not.toHaveBeenCalled();
+    expect(mocks.directories.has(PRIVATE_FOLDER)).toBe(true);
+    mocks.move.mockRejectedValue(new Error("move unavailable"));
+    mocks.copy.mockImplementation(async ({ from, to }) => mocks.files.set(to, mocks.files.get(from)!));
+    expect(await backup.getBackupInfo()).toMatchObject({ count: 1 });
+    expect(mocks.excludeFromBackup.mock.invocationCallOrder[1]).toBeLessThan(mocks.move.mock.invocationCallOrder[0]);
+    expect(mocks.files.get(cache + name)).toBe(JSON_DATA);
+    expect(mocks.files.get(PRIVATE_FOLDER + name)).toBe(JSON_DATA);
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+  });
+
   it("marks the folder before the first copy is written", async () => {
     expect(await createBackup()).toMatchObject({ success: true });
 
-    expect(mocks.excludeFromBackup).toHaveBeenCalledExactlyOnceWith(PRIVATE_FOLDER);
+    expect(mocks.excludeFromBackup).toHaveBeenCalledWith(PRIVATE_FOLDER);
     expect(mocks.makeDirectory.mock.invocationCallOrder[0]).toBeLessThan(mocks.excludeFromBackup.mock.invocationCallOrder[0]);
     expect(mocks.excludeFromBackup.mock.invocationCallOrder[0]).toBeLessThan(mocks.writeFile.mock.invocationCallOrder[0]);
   });
@@ -371,11 +396,11 @@ describe("iPhone backups stay out of iCloud", () => {
     expect(mocks.makeDirectory).not.toHaveBeenCalled();
   });
 
-  it("does not stop the app start when marking fails", async () => {
+  it("reports an exclusion failure to startup", async () => {
     mocks.directories.add(PRIVATE_FOLDER);
     mocks.excludeFromBackup.mockRejectedValue(nativeFailure);
 
-    await expect(keepExistingBackupsOutOfICloud()).resolves.toBeUndefined();
+    await expect(keepExistingBackupsOutOfICloud()).rejects.toThrow();
   });
 });
 
