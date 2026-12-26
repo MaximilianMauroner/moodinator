@@ -278,6 +278,12 @@ describe("a very long day", () => {
     showAll.mockClear();
   });
 
+  it("matches History's descending ID order when 21 entries share a timestamp", async () => {
+    entries = Array.from({ length: 21 }, () => entry(0)).reverse();
+    await render();
+    expect(rows().map((row) => row.props.entry.id)).toEqual(entries.slice(0, 20).map(({ id }) => id));
+  });
+
   it("leaves a day of 20 entries as it was", async () => {
     entries = Array.from({ length: 20 }, () => entry(0));
     await render();
