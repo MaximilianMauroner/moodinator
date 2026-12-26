@@ -118,7 +118,7 @@ describe("moodEntryDraft", () => {
         isNotesKeyboardActive: false,
         isFirstStep: false,
       })
-    ).toBe("ignore");
+    ).toBe("closeEntry");
     expect(
       resolveMoodEntryBackAction({
         isSaving: false,
