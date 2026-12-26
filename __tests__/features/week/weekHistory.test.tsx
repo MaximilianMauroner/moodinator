@@ -59,6 +59,7 @@ const entry = (daysAgo: number): MoodEntry => ({
 let entries: MoodEntry[];
 let state: ReturnType<typeof useWeekLandscape>;
 let renderer: ReactTestRenderer;
+const showAll = vi.fn();
 
 function Week() {
   state = useWeekLandscape();
@@ -66,7 +67,7 @@ function Week() {
     <>
       <WeekLandscape state={state} draftMood={null} />
       <DayEntries day={state.selected} isToday={state.selected === state.today} status={state.weekStatus}
-        onRetry={state.reload} onOpen={() => undefined} onShowToday={state.showToday} />
+        onRetry={state.reload} onOpen={() => undefined} onShowAll={showAll} onShowToday={state.showToday} />
     </>
   );
 }
@@ -256,5 +257,38 @@ describe("a week that is not read yet", () => {
     await settle(() => state.showWeek(5));
     expect(state.weekStatus).toBe("loaded");
     expect(saysEmpty()).toBe(true);
+  });
+});
+
+describe("a very long day", () => {
+  const more = () => renderer.root.findAll((node) => (node.type as unknown) === "Pressable"
+    && String(node.props.accessibilityLabel).includes("more on this day"));
+
+  it.each([["today", 0, 0], ["an older day", 9, 1]])("shows its newest 20 entries and links to the rest: %s", async (_name, daysAgo, week) => {
+    entries = Array.from({ length: 1000 }, (_, index) => ({ ...entry(daysAgo), timestamp: NOW.getTime() - daysAgo * DAY - index * 1000 }));
+    if (daysAgo) entries.push(entry(0));
+    await render();
+    await settle(() => state.showWeek(week));
+    await settle(() => state.selectDay(state.days[daysAgo]!));
+    expect(rows().map((row) => row.props.entry.id)).toEqual(entries.slice(0, 20).map(({ id }) => id));
+    expect(rows().at(-1)!.props.last).toBe(false);
+    expect(more().map((link) => link.props.accessibilityLabel)).toEqual(["980 more on this day. Opens History"]);
+    await settle(() => more()[0]!.props.onPress());
+    expect(showAll).toHaveBeenCalledExactlyOnceWith(state.days[daysAgo]);
+    showAll.mockClear();
+  });
+
+  it("matches History's descending ID order when 21 entries share a timestamp", async () => {
+    entries = Array.from({ length: 21 }, () => entry(0)).reverse();
+    await render();
+    expect(rows().map((row) => row.props.entry.id)).toEqual(entries.slice(0, 20).map(({ id }) => id));
+  });
+
+  it("leaves a day of 20 entries as it was", async () => {
+    entries = Array.from({ length: 20 }, () => entry(0));
+    await render();
+    expect(rows()).toHaveLength(20);
+    expect(rows().at(-1)!.props.last).toBe(true);
+    expect(more()).toHaveLength(0);
   });
 });

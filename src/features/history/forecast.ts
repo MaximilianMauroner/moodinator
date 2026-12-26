@@ -34,7 +34,9 @@ export function buildForecastDays(entries: MoodEntry[], today: Date, days = 7): 
   return Array.from({ length: days }, (_, offset) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
     const dayKey = dayKeyOf(date);
-    const dayEntries = [...(byDay.get(dayKey) ?? [])].sort((a, b) => a.timestamp - b.timestamp);
+    const dayEntries = [...(byDay.get(dayKey) ?? [])].sort(
+      (a, b) => a.timestamp - b.timestamp || a.id - b.id,
+    );
     const ratings = dayEntries.map(getInterpretedMoodRating);
     return {
       dayKey,
