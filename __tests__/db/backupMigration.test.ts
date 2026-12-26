@@ -24,7 +24,6 @@ vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("expo", () => ({
   requireNativeModule: () => ({ excludeFromBackup: async () => {}, moveWithoutReplacing: fs.publish }),
 }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "synthetic-id" }));
 vi.mock("../../db/db", () => ({ exportMoods: async () => other }));
 vi.mock("expo-file-system/legacy", () => ({
   documentDirectory: "file:///documents/",
@@ -94,6 +93,19 @@ describe("legacy iOS cache migration", () => {
     expect(read(docs + name)).toBe(original);
   });
 
+  it("leaves the source and a late destination intact, then retries with a suffix", async () => {
+    fs.publish.mockImplementationOnce(async (_from, to) => {
+      fs.files.set(to, other);
+      throw new Error("Destination exists");
+    });
+    const app = await launch();
+    await expect(app.getBackupInfo()).rejects.toThrow("Destination exists");
+    expect(read(docs + name)).toBe(other);
+    expect(read(cache + name)).toBe(original);
+    expect((await app.getBackupInfo()).count).toBe(2);
+    expect(read(docs + name.replace(".json", " (1).json"))).toBe(original);
+  });
+
   it("recovers a partial destination from an earlier version without listing the fragment", async () => {
     fs.files.set(docs + name, original.slice(0, 2));
     const info = await (await launch()).getBackupInfo();
@@ -123,6 +135,17 @@ describe("legacy iOS cache migration", () => {
     expect((await (await launch()).getBackupInfo()).count).toBe(2);
     expect(fs.files.has(cache + name)).toBe(false);
     expect(fs.copy).not.toHaveBeenCalled();
+  });
+
+  it("blocks retention until the verified source can be retired", async () => {
+    fs.files.set(docs + name, original);
+    fs.remove.mockRejectedValueOnce(new Error("Cannot retire source"));
+    const app = await launch();
+    await expect(app.cleanupOldBackups()).rejects.toThrow("Cannot retire source");
+    expect(read(cache + name)).toBe(original);
+    expect(read(docs + name)).toBe(original);
+    expect(await app.cleanupOldBackups()).toBe(0);
+    expect(fs.files.has(cache + name)).toBe(false);
   });
 
   it("does not resurrect a retained cache source after cleanup and restart", async () => {
