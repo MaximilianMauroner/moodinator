@@ -45,7 +45,7 @@ vi.mock("react-native-reanimated", async () => {
 vi.mock("react-native-pager-view", () => ({ default: "PagerView" }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("@react-navigation/elements", () => ({ PlatformPressable: "Pressable" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("expo-router", () => ({ useFocusEffect: React.useEffect }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tick: vi.fn(), tap: vi.fn(), commit: vi.fn(), reject: vi.fn() } }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "light" }));

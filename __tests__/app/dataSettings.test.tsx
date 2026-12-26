@@ -20,7 +20,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 vi.mock("nativewind", () => ({ useColorScheme: () => ({ colorScheme: "dark" }) }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: vi.fn() }));
 vi.mock("expo-file-system/legacy", () => ({
   StorageAccessFramework: { requestDirectoryPermissionsAsync: mocks.requestDirectoryPermissionsAsync },

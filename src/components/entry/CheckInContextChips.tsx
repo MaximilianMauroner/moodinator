@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";

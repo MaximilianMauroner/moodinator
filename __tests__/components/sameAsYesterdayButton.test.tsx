@@ -18,7 +18,7 @@ vi.mock("react-native", () => ({
   View: "View",
   useWindowDimensions: () => ({ width: 390, height: 844 }),
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-reanimated", async () => {
   const { useRef } = await import("react");
   return {

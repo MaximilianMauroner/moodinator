@@ -3,7 +3,7 @@ import { View, Text, AppState, AppStateStatus, ActivityIndicator, Pressable } fr
 import { Stack, useNavigationContainerRef, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Constants from "expo-constants";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import { LockScreen, useAppLockStore } from "@/features/appLock";

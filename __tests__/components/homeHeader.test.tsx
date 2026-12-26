@@ -3,7 +3,7 @@ import { act, create } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({ View: "View", Text: "Text", useColorScheme: () => "dark", Platform: { select: (values: Record<string, unknown>) => values.default } }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/components/ui/SettingsGearButton", () => ({ SettingsGearButton: () => null }));
 vi.mock("@/services/moodService", async () => ({
   ...(await import("../../src/services/moodEntryWorkflow")),

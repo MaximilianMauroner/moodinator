@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import Animated, { FadeInUp, ZoomIn } from "react-native-reanimated";
 import { useThemeColors, getThemedColor } from "@/constants/colors";
 import { typography } from "@/constants/typography";

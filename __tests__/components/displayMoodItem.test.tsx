@@ -36,7 +36,7 @@ vi.mock("react-native-reanimated", async () => {
     withTiming: (value: unknown) => value,
   };
 });
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("@/constants/colors", () => ({
   colors: { background: { dark: "black" }, sand: { text: "gray" }, swipeEdit: { bg: { dark: "green" }, text: { dark: "white" } }, swipeDelete: { bg: { dark: "red" }, text: { dark: "white" } } },

@@ -1,6 +1,6 @@
 import React from "react";
 import { ScrollView, Pressable, View, Text } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useThemeColors, getThemedColor } from "@/constants/colors";
 import { useSettingsStore } from "@/shared/state/settingsStore";

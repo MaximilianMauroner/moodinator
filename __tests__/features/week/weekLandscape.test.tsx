@@ -38,7 +38,7 @@ vi.mock("react-native-reanimated", async () => {
   };
 });
 vi.mock("expo-router", () => ({ useFocusEffect: React.useEffect }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "light" }));
 vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
 vi.mock("@/hooks/useScreenReaderEnabled", () => ({ useScreenReaderEnabled: () => mocks.screenReader }));

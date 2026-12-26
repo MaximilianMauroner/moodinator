@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef } from "react";
 import { View, Text, Pressable, Platform, ScrollView, useWindowDimensions } from "react-native";
 import type { DateTimePickerEvent } from "@react-native-community/datetimepicker";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { MoodEntry } from "@db/types";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { PrivateModal } from "@/components/ui/PrivateModal";

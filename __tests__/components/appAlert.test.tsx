@@ -47,7 +47,7 @@ vi.mock("react-native", () => ({
   Keyboard: { dismiss: keyboardDismiss },
 }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "dark" }));
 vi.mock("@/hooks/useReducedMotion", () => ({ useReducedMotion: () => true }));
 

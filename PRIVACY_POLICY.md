@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last Updated: November 7, 2026**
+**Last Updated: December 26, 2026**
 
 ## Introduction
 
@@ -16,7 +16,7 @@ Moodinator stores information you choose to enter or configure, including:
 - **App lock data:** whether app lock and biometrics are enabled, PIN length, failed-attempt state, and a salted hash of your PIN
 - **Backup metadata:** the selected backup folder and the time of the latest backup
 
-This information is processed and stored locally. Moodinator has no user account system, cloud synchronization, advertising, or analytics, and there is no developer-operated server for your mood data. We do not receive your mood data or app settings. The only information we receive is a problem report that you write and send (see Problem Reports).
+This information is processed and stored locally. Moodinator has no user account system, cloud synchronization, advertising, or usage tracking, and there is no developer-operated server for your mood data. We do not receive your mood data or app settings. The only information we receive is a problem report that you write and send (see Problem Reports).
 
 New entries retain the UTC offset at their recorded time so calendar days remain stable when you travel. Exports and backups include this offset. Older entries without a recorded offset use the current device timezone.
 
@@ -58,7 +58,7 @@ A report never holds mood entries, notes, emotions, context tags, energy values,
 
 ## Data Sharing and Sale
 
-We do not operate servers that receive your mood data or settings, and we do not sell your data. Moodinator does not use advertising or analytics. Data can leave the app when you deliberately export, share, copy, import, open an external support action, or send a problem report; when an OS-scheduled periodic backup runs after backup storage is available; or when the operating system handles device backup or transfer outside our control.
+We do not operate servers that receive your mood data or settings, and we do not sell your data. Moodinator does not use advertising or usage tracking. Data can leave the app when you deliberately export, share, copy, import, open an external support action, or send a problem report; when an OS-scheduled periodic backup runs after backup storage is available; or when the operating system handles device backup or transfer outside our control.
 
 ## Your Control and Deletion
 

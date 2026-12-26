@@ -41,7 +41,7 @@ vi.mock("@/features/settings/components/SettingsSection", () => ({
 vi.mock("@/features/settings/components/SettingRow", () => ({ SettingRow: "SettingRow" }));
 vi.mock("@/features/settings/components/ToggleRow", () => ({ ToggleRow: "ToggleRow" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("nativewind", () => ({ useColorScheme: () => ({ colorScheme: "dark" }) }));
 vi.mock("@/constants/colors", () => ({ getThemedColor: () => "#000" }));

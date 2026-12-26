@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, type ViewStyle } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { HapticTab } from "./HapticTab";
 import { getAllMoodRatingDisplays } from "@/constants/moodScaleInterpretation";
 import {

@@ -66,10 +66,10 @@ vi.mock("@/components/ui/SegmentedControl", () => ({
 vi.mock("@/hooks/usePullToRefresh", () => ({
   usePullToRefresh: () => ({ refreshing: false, onRefresh: vi.fn() }),
 }));
-vi.mock("@expo/vector-icons", () => {
+vi.mock("@expo/vector-icons/Ionicons", () => {
   const Ionicons = () => null;
   Ionicons.glyphMap = {};
-  return { Ionicons };
+  return { default: Ionicons };
 });
 vi.mock("@/constants/colors", () => ({
   getThemedColor: () => "#000",

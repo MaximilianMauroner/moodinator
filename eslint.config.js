@@ -16,6 +16,19 @@ const FORBIDDEN_NETWORK_PACKAGES = [
   "expo-analytics*",
 ];
 
+// Each icon set ships its own font. The barrel loads all 15 sets at launch and adds all 19 fonts to the app.
+const RESTRICTED_ICON_PATHS = [{
+  name: "@expo/vector-icons",
+  message: "Import the set directly: import Ionicons from \"@expo/vector-icons/Ionicons\".",
+}, {
+  name: "expo-router/unstable-native-tabs",
+  message: "metro.config.js leaves out the Material Symbols fonts that native tabs use on Android. Read scripts/metro-material-symbols.js first.",
+}];
+const RESTRICTED_ICON_PATTERN = {
+  group: ["@expo/vector-icons/*", "!@expo/vector-icons/Ionicons", "!@expo/vector-icons/MaterialIcons"],
+  message: "This icon set would add another font to the app. Use Ionicons, or MaterialIcons through IconSymbol.",
+};
+
 module.exports = defineConfig([
   expoConfig.map((config) => config.files?.includes("**/*.ts")
     ? { ...config, files: [...config.files, "**/*.mts"] }
@@ -39,7 +52,8 @@ module.exports = defineConfig([
       "moodinator/no-nativewind-shadow": "error",
       "moodinator/no-ui-emoji": "error",
       "no-restricted-imports": ["error", {
-        patterns: [{
+        paths: RESTRICTED_ICON_PATHS,
+        patterns: [RESTRICTED_ICON_PATTERN, {
           group: FORBIDDEN_NETWORK_PACKAGES,
           message: "Moodinator is local-first: do not add analytics, telemetry, or external HTTP client libraries.",
         }],
@@ -51,7 +65,7 @@ module.exports = defineConfig([
     ignores: ["src/components/ui/PrivateModal.tsx", "src/components/ui/PrivateDateTimePicker.tsx"],
     rules: {
       "no-restricted-imports": ["error", {
-        paths: [{
+        paths: [...RESTRICTED_ICON_PATHS, {
           name: "react-native",
           importNames: ["Modal"],
           message: "Use PrivateModal. A React Native Modal stays above the App Lock screen.",
@@ -60,7 +74,7 @@ module.exports = defineConfig([
           importNames: ["default"],
           message: "Use PrivateDateTimePicker. Its Android dialog stays above the App Lock screen.",
         }],
-        patterns: [{
+        patterns: [RESTRICTED_ICON_PATTERN, {
           group: FORBIDDEN_NETWORK_PACKAGES,
           message: "Moodinator is local-first: do not add analytics, telemetry, or external HTTP client libraries.",
         }],
@@ -79,7 +93,7 @@ module.exports = defineConfig([
     ],
     rules: {
       "no-restricted-imports": ["error", {
-        paths: [{
+        paths: [...RESTRICTED_ICON_PATHS, {
           name: "react-native",
           importNames: ["Modal"],
           message: "Use PrivateModal. A React Native Modal stays above the App Lock screen.",
@@ -88,7 +102,7 @@ module.exports = defineConfig([
           importNames: ["default"],
           message: "Use PrivateDateTimePicker. Its Android dialog stays above the App Lock screen.",
         }],
-        patterns: [{
+        patterns: [RESTRICTED_ICON_PATTERN, {
           group: ["@db/*", "!@db/types", "**/db/*", "!**/db/types"],
           message: "Go through src/services/* or useMoodsStore instead of importing db modules directly in UI code.",
         }, {

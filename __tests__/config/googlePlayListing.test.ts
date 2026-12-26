@@ -67,7 +67,9 @@ describe("Google Play listing package", () => {
       "App lock is optional and disabled on a fresh install."
     );
     expect(listing).toContain("Mental and behavioral health");
-    expect(listing).toContain("No required data collection or sharing");
+    expect(listing).toContain("Data Safety: Optional data collection, no sharing");
+    expect(fullDescription).toMatch(/database that Moodinator encrypts/);
+    expect(fullDescription).toContain("Problem reports are optional");
     expect(listing).toMatch(/No preconfigured PIN is\s+supplied\./);
     expect(onboarding).toContain("Your working data is stored locally.");
     expect(onboarding).toContain("You control exports and backups.");

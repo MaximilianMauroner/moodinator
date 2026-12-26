@@ -19,7 +19,7 @@ vi.mock("react-native", () => ({
   Platform: { OS: "android", Version: 35, select: (v: Record<string, unknown>) => v.android ?? v.default },
   useColorScheme: () => "dark",
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-reanimated", async () => {
   const { useRef } = await import("react");
   return {

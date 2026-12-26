@@ -11,7 +11,7 @@ vi.mock("react-native", () => ({
   Platform: { select: (values: Record<string, unknown>) => values.default },
 }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tick: vi.fn() } }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/hooks/useColorScheme", () => ({ useColorScheme: () => "light" }));
 
 const mocks = vi.hoisted(() => ({ alert: vi.fn() }));

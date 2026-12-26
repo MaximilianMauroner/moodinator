@@ -48,8 +48,8 @@ if (require.main === module) {
   console.log("In that directory: pnpm install --frozen-lockfile");
   console.log("Then: MOODINATOR_VARIANT=qa MOODINATOR_QA_PREPARE_NATIVE=1 pnpm exec expo prebuild --platform android --clean");
   console.log("Then: pnpm run qa:seal-native");
-  console.log("Then: MOODINATOR_VARIANT=qa pnpm exec expo run:android --variant release --device");
-  console.log("Select a disposable emulator. The QA package has separate local storage.");
+  console.log("Then, with the serial of a running, disposable emulator and no other device attached: pnpm run qa:build emulator-5554");
+  console.log("The QA package has separate local storage.");
 }
 
 module.exports = { prepareNativeQa };

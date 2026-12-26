@@ -8,7 +8,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { dataPortabilityService } from "@/services/dataPortabilityService";
 import { useSettingsStore } from "@/shared/state/settingsStore";
 import { useAppLockStore } from "@/features/appLock";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import {
   SettingsCategoryCard,

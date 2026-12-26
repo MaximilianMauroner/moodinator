@@ -18,7 +18,7 @@ vi.mock("expo-router", () => {
 });
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("@/components/ui/IconSymbol", () => ({ IconSymbol: "IconSymbol" }));
 vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: mocks.alert } }));
 vi.mock("@/hooks/useNotifications", () => ({

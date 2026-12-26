@@ -40,7 +40,7 @@ export const onboardingPages: OnboardingPage[] = [
     id: "privacy",
     title: "Your Data, Your Control",
     subtitle: "Private and secure",
-    description: "Your working data is stored locally. No accounts, developer cloud sync, analytics, or ads. You control exports and backups.",
+    description: "Your working data is stored locally. No accounts, developer cloud sync, usage tracking, or ads. You control exports and backups.",
     icon: "lock-closed",
     accentColor: "#7A6545",
     accentColorDark: "#E0C993",
