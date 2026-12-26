@@ -182,7 +182,7 @@ describe("Import/Export", () => {
         max: 10,
         lowerIsBetter: true,
       });
-      expect(moods[0].based_on_entry_id).toBe(3);
+      expect(moods[0].based_on_entry_id).toBeNull();
     });
 
     it("imports and persists per-entry mood scale references", async () => {
@@ -572,9 +572,25 @@ describe("Import/Export", () => {
       expect(moods[0].note).toBe("Great day");
       expect(moods[0].timestamp).toBe(1705320000000);
       expect(moods[0].energy).toBe(8);
-      expect(moods[0].based_on_entry_id).toBe(5);
       expect(JSON.parse(moods[0].mood_scale_json!)).toEqual(higherIsBetterScale);
     });
+
+    it.each([["importMoods", importMoods], ["importOldBackup", importOldBackup]])(
+      "does not point copied entries at other entries, which get new numbers: %s", async (_name, importBackup) => {
+        // Entry 2 was copied from entry 1. After the import, number 1 is the newest entry.
+        mockDb.__addMood({ mood: 7, note: "original", timestamp: 1705320000000 });
+        mockDb.__addMood({ mood: 7, note: "copy", timestamp: 1705330000000, based_on_entry_id: 1 });
+        mockDb.__addMood({ mood: 2, note: "newest", timestamp: 1705340000000 });
+        const exported = await exportMoods();
+        const before = JSON.parse(exported) as Record<string, unknown>[];
+        mockDb.__reset();
+
+        await importBackup(exported);
+
+        expect(mockDb.__getMoods().map((mood) => mood.based_on_entry_id)).toEqual([null, null, null]);
+        // Everything else is as it was.
+        expect(JSON.parse(await exportMoods())).toEqual(before.map((entry) => ({ ...entry, basedOnEntryId: null })));
+      });
 
     it("keeps With and Doing through save, edit, export and import", async () => {
       const { insertMoodEntry, updateMoodEntry, getAllMoods } = await import("../../db/moods/repository");
