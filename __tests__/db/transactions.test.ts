@@ -73,7 +73,7 @@ describe("concurrent writes", () => {
   it("serializes an insert against a concurrent replacement import", async () => {
     const [, imported] = await Promise.all([
       insertMoodEntry({ mood: 1, note: "racing", timestamp: 1705320000000 }),
-      importMoods(JSON.stringify([{ mood: 6, note: "imported" }])),
+      importMoods(JSON.stringify([{ mood: 6, timestamp: 1705320000000, note: "imported" }])),
     ]);
 
     expect(imported.imported).toBe(1);

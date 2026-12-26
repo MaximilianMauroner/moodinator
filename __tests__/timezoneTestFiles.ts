@@ -2,6 +2,7 @@
 // cannot change it, so vitest.config.ts runs these files in processes of their own.
 export const timezoneTestFiles = [
   "__tests__/components/dateTimePickerModal.test.tsx",
+  "__tests__/db/importExport.test.ts",
   "__tests__/features/history/forecast.test.ts",
   "__tests__/features/insights/analysisWindow.test.ts",
   "__tests__/features/insights/streaks.test.ts",
