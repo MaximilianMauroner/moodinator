@@ -29,6 +29,7 @@ import { daysOfWeek, weekName, weekRange } from "./weeks";
 /** The far hills cover this share of a swipe, which gives the scene its depth. */
 const FAR_SPEED = 0.45;
 const NO_DAYS: ForecastDay[] = [];
+const UNKNOWN_HEADINGS = { loading: "Loading\ncheck-ins", failed: "Could not\nload" } as const;
 const LEVEL = ridgeHeights(Array.from({ length: 9 }, () => null));
 
 function skyOf(day: ForecastDay, isToday: boolean, mood: number | null): Sky {
@@ -51,25 +52,25 @@ function WeekArrow({ icon, label, disabled, onPress }: {
 }
 
 /** The words of the sky. The old ones leave before the new ones arrive, however fast the sky changes. */
-function SkyHeading({ sky, moving }: { sky: Sky; moving: boolean }) {
+function SkyHeading({ words, moving }: { words: string; moving: boolean }) {
   const { get } = useThemeColors();
-  const [settled, setSettled] = useState(sky);
+  const [settled, setSettled] = useState(words);
   const opacity = useSharedValue(1);
   useEffect(() => {
-    if (!moving || sky === settled) {
+    if (!moving || words === settled) {
       opacity.value = moving ? withTiming(1, { duration: motion.duration.normal }) : 1;
-      if (sky !== settled) setSettled(sky);
+      if (words !== settled) setSettled(words);
       return;
     }
     opacity.value = withTiming(0, { duration: motion.duration.fast });
-    const timer = setTimeout(() => setSettled(sky), motion.duration.fast);
+    const timer = setTimeout(() => setSettled(words), motion.duration.fast);
     return () => clearTimeout(timer);
-  }, [moving, opacity, settled, sky]);
+  }, [moving, opacity, settled, words]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
   return (
     <Animated.View style={[styles.heading, style]}>
       <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[typography.titleMd, { color: get("text") }]}>
-        {SKY_HEADINGS[moving ? settled : sky]}
+        {moving ? settled : words}
       </Text>
     </Animated.View>
   );
@@ -88,7 +89,9 @@ type Props = {
  * valleys, under the weather of the chosen day. Swipe sideways for older weeks.
  */
 export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props) {
-  const { days, today, week, weekCount, selected, ready, showWeek, selectDay } = state;
+  const {
+    days, today, week, weekCount, selected, weekStatus, knownWeeks, ready, historyFailed, reload, showWeek, selectDay,
+  } = state;
   const { get, isDark } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const moving = !reducedMotion;
@@ -156,6 +159,9 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
   }, [selectDay]);
 
   const sky = skyOf(selected, selected.dayKey === today.dayKey, shownMood);
+  // Today keeps its question from the start, also before its entries are read.
+  const words = week === 0 || weekStatus === "loaded" || shownMood !== null
+    ? SKY_HEADINGS[sky] : UNKNOWN_HEADINGS[weekStatus];
   const layerHeight = LANDSCAPE.height + DRAFT_LIFT.far;
   const [farthest, far] = useMemo(() => farHillPaths(width, layerHeight), [layerHeight, width]);
   const farStyle = useAnimatedStyle(() => {
@@ -176,12 +182,14 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
     .filter((page) => page >= 0 && page < weekCount)
     .map((page) => {
       const end = days.length - page * 7;
+      // Level ground without signs until the week is read, so no day looks empty.
+      if (page >= knownWeeks) return { page, days: NO_DAYS, heights: LEVEL };
       return {
         page,
         days: daysOfWeek(days, page),
         heights: Array.from({ length: 9 }, (_, i) => ridge[Math.max(0, Math.min(ridge.length - 1, end - 8 + i))]!),
       };
-    }), [days, ridge, week, weekCount]);
+    }), [days, knownWeeks, ridge, week, weekCount]);
   const shownDays = daysOfWeek(days, week);
 
   return (
@@ -204,7 +212,7 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
           </Animated.View>
         )}
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <SkyHeading sky={sky} moving={moving} />
+          <SkyHeading words={words} moving={moving} />
         </View>
         {!ready && width > 0 && (
           // The same ground without signs, so nothing jumps when the entries arrive.
@@ -255,6 +263,15 @@ export function WeekLandscape({ state, draftMood, shownMood = draftMood }: Props
           </Text>
           <WeekArrow icon="chevron-forward" label="Later week" disabled={week === 0} onPress={() => step(week - 1)} />
         </View>
+        {historyFailed && (
+          <Pressable accessibilityRole="button" accessibilityLabel="Older weeks could not load. Try again" onPress={reload}
+            className="items-center justify-center active:opacity-60" style={{ minHeight: 48 }}>
+            <Text style={[typography.bodySm, { textAlign: "center", color: get("textMuted") }]}>
+              Older weeks could not load.{" "}
+              <Text style={{ color: get("primary"), fontWeight: "600" }}>Try again</Text>
+            </Text>
+          </Pressable>
+        )}
       </Reveal>
     </View>
   );
