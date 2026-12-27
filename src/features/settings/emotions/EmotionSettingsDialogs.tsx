@@ -5,6 +5,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Animated, { FadeIn, FadeInUp, FadeOut, SlideOutDown } from "react-native-reanimated";
 import type { Emotion } from "@db/types";
 import { PrivateModal } from "@/components/ui/PrivateModal";
+import { useModalAlert } from "@/components/ui/AppAlert";
 import { haptics } from "@/lib/haptics";
 import {
   EMOTION_ENERGY_BAND_LABELS,
@@ -14,6 +15,8 @@ import {
 import { CATEGORIES, CATEGORY_CONFIG } from "./emotionSettingsConfig";
 import { styles } from "./emotionSettingsStyles";
 import { colors, getThemedColor } from "@/constants/colors";
+
+export type ModalAlertFn = ReturnType<typeof useModalAlert>["alert"];
 
 // ─── EmotionModal Component ──────────────────────────────────────────────────
 
@@ -26,13 +29,15 @@ interface EmotionModalProps {
     isNew: boolean;
   } | null;
   isDark: boolean;
+  isDuplicate?: (name: string, originalName?: string) => boolean;
   onClose: () => void;
   onSave: (
     name: string,
     category: Emotion["category"],
     energy: EmotionEnergyBand,
-    originalName?: string
-  ) => void;
+    originalName: string | undefined,
+    modalAlert: ModalAlertFn
+  ) => void | Promise<void>;
 }
 
 interface RemoveEmotionDialogProps {
@@ -49,16 +54,21 @@ interface MoveEmotionDialogProps {
   currentCategory: Emotion["category"] | null;
   isDark: boolean;
   onCancel: () => void;
-  onSelectCategory: (category: Emotion["category"]) => void;
+  onSelectCategory: (
+    category: Emotion["category"],
+    modalAlert: ModalAlertFn
+  ) => void | Promise<void>;
 }
 
 function EmotionModal({
   visible,
   editingEmotion,
   isDark,
+  isDuplicate,
   onClose,
   onSave,
 }: EmotionModalProps) {
+  const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(visible);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Emotion["category"]>("positive");
   const [energy, setEnergy] = useState<EmotionEnergyBand>("neutral");
@@ -115,14 +125,14 @@ function EmotionModal({
   }, []);
 
   const handleSave = () => {
-    if (!name.trim()) return;
-    onSave(
-      name,
-      category,
-      energy,
-      editingEmotion?.isNew ? undefined : editingEmotion?.name
-    );
-    setName("");
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const originalName = editingEmotion?.isNew ? undefined : editingEmotion?.name;
+    if (isDuplicate?.(trimmed, originalName)) {
+      alert("Duplicate", "This emotion already exists.");
+      return;
+    }
+    return onSave(trimmed, category, energy, originalName, alert);
   };
 
   const cardBg = isDark ? "rgba(46,64,56,0.95)" : "#FFFFFF";
@@ -133,7 +143,7 @@ function EmotionModal({
       visible={visible}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={alertBack ?? onClose}
       onShow={handleModalShow}
     >
       <KeyboardAvoidingView
@@ -141,7 +151,12 @@ function EmotionModal({
         keyboardVerticalOffset={Platform.OS === "ios" ? insets.bottom + 12 : 0}
         style={styles.modalOverlay}
       >
-        <Pressable style={styles.modalBackdrop} onPress={onClose}>
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={onClose}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
+        >
           <Animated.View
             entering={FadeIn.duration(200)}
             exiting={FadeOut.duration(150)}
@@ -152,6 +167,8 @@ function EmotionModal({
         <Animated.View
           entering={FadeInUp.duration(180)}
           exiting={SlideOutDown.duration(180)}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
           style={[styles.modalCard, { backgroundColor: cardBg }]}
         >
           <ScrollView
@@ -423,6 +440,7 @@ function EmotionModal({
             </View>
           </ScrollView>
         </Animated.View>
+        {alertView}
       </KeyboardAvoidingView>
     </PrivateModal>
   );
@@ -564,18 +582,25 @@ function MoveEmotionDialog({
   onCancel,
   onSelectCategory,
 }: MoveEmotionDialogProps) {
-  if (!emotionName || !currentCategory) return null;
+  const open = visible && Boolean(emotionName && currentCategory);
+  const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(open);
 
   return (
     <PrivateModal
-      visible={visible}
+      visible={open}
       transparent
       animationType="none"
-      onRequestClose={onCancel}
+      onRequestClose={alertBack ?? onCancel}
       accessibilityViewIsModal
     >
+      {emotionName && currentCategory ? (
       <View style={styles.confirmOverlay}>
-        <Pressable style={styles.confirmBackdrop} onPress={onCancel}>
+        <Pressable
+          style={styles.confirmBackdrop}
+          onPress={onCancel}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
+        >
           <Animated.View
             entering={FadeIn.duration(160)}
             exiting={FadeOut.duration(140)}
@@ -586,6 +611,8 @@ function MoveEmotionDialog({
         <Animated.View
           entering={FadeInUp.duration(180)}
           exiting={FadeOut.duration(140)}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
           style={[
             styles.confirmCard,
             styles.moveCard,
@@ -648,7 +675,7 @@ function MoveEmotionDialog({
                   key={category}
                   onPress={() => {
                     haptics.tick();
-                    onSelectCategory(category);
+                    return onSelectCategory(category, alert);
                   }}
                   style={[
                     styles.moveOption,
@@ -725,7 +752,9 @@ function MoveEmotionDialog({
             </Text>
           </Pressable>
         </Animated.View>
+        {alertView}
       </View>
+      ) : null}
     </PrivateModal>
   );
 }

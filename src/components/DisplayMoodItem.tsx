@@ -139,6 +139,7 @@ function MoodEntryCard(
     const moodData = useMemo(() => {
       const moodInfo = getMoodRatingDisplay(mood.mood, isDark, mood.moodScale);
       return {
+        value: moodInfo.value,
         color: moodInfo.color,
         textHex: moodInfo.colorHex,
         label: moodInfo.label,
@@ -174,7 +175,7 @@ function MoodEntryCard(
     const formattedTime = getEntryLocalTimeLabel(mood);
 
     const accessibilityLabel = getMoodItemLabel(
-      mood.mood,
+      moodData.value,
       moodData.label,
       formattedDate,
       formattedTime,
@@ -440,7 +441,7 @@ function MoodEntryCard(
                           className="text-base font-bold"
                           style={{ color: moodData.textHex, fontVariant: ["tabular-nums"] }}
                         >
-                          {mood.mood}
+                          {moodData.value}
                         </Text>
                       </View>
 
@@ -507,7 +508,7 @@ function MoodEntryCard(
                             lineHeight: 38,
                           }}
                         >
-                          {mood.mood}
+                          {moodData.value}
                         </Text>
                         <Text
                           className="text-sm font-semibold uppercase tracking-wide"

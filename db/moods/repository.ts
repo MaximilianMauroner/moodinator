@@ -6,7 +6,9 @@ import { getDb } from "../client";
 import { runInTransaction } from "../writeQueue";
 import { recordedTimeCondition, resolveDateRange, type MoodDateRange } from "./range";
 import {
+  deserializeContextChoices,
   normalizeInput,
+  parseStoredTimestamp,
   serializeContextChoices,
   sanitizeUtcOffset,
   serializeArray,
@@ -382,15 +384,91 @@ export async function getMoodsPaginated(
       params.push(...bounds);
     }
   }
-  for (const emotion of filters.emotions ?? []) {
-    conditions.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(emotions) THEN emotions ELSE '[]' END) AS item
-      WHERE (CASE WHEN item.type = 'text' THEN item.value ELSE json_extract(item.value, '$.name') END) = ? COLLATE NOCASE)`);
-    params.push(emotion);
+  if (filters.emotions?.length) {
+    const requestedKeys = new Set(
+      filters.emotions.map((e) => e.trim().toLowerCase()).filter(Boolean)
+    );
+    const emotionVariantsByKey = new Map<string, Set<string>>();
+    if (requestedKeys.size > 0) {
+      const emotionRows = await db.getAllAsync<Pick<MoodRow, "emotions">>(
+        "SELECT emotions FROM moods WHERE emotions IS NOT NULL AND emotions != '[]';"
+      );
+      for (const row of emotionRows) {
+        for (const item of parseHistoryEmotions(row.emotions)) {
+          const key = item.name.toLowerCase();
+          if (!requestedKeys.has(key)) continue;
+          let set = emotionVariantsByKey.get(key);
+          if (!set) {
+            set = new Set();
+            emotionVariantsByKey.set(key, set);
+          }
+          set.add(item.name);
+        }
+      }
+    }
+    for (const emotion of filters.emotions) {
+      const trimmed = emotion.trim();
+      const variants = Array.from(
+        new Set([trimmed, ...(emotionVariantsByKey.get(trimmed.toLowerCase()) ?? [])])
+      );
+      const placeholders = variants.map(() => "?").join(", ");
+      conditions.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(emotions) THEN emotions ELSE '[]' END) AS item
+        WHERE trim(CASE WHEN item.type = 'text' THEN item.value ELSE COALESCE(json_extract(item.value, '$.name'), '') END) COLLATE NOCASE IN (${placeholders}))`);
+      params.push(...variants);
+    }
   }
-  for (const context of filters.contexts ?? []) {
-    conditions.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
-      WHERE item.type = 'text' AND item.value = ? COLLATE NOCASE)`);
-    params.push(context);
+  if (filters.contexts?.length) {
+    const requestedKeys = new Set(
+      filters.contexts.map((c) => c.trim().toLowerCase()).filter(Boolean)
+    );
+    const contextVariantsByKey = new Map<string, Set<string>>();
+    if (requestedKeys.size > 0) {
+      const contextRows = await db.getAllAsync<
+        Pick<MoodRow, "context_tags" | "context_with" | "context_doing">
+      >("SELECT context_tags, context_with, context_doing FROM moods;");
+      for (const row of contextRows) {
+        const labels = [
+          ...parseHistoryContextTags(row.context_tags),
+          ...deserializeContextChoices(row.context_with),
+          ...deserializeContextChoices(row.context_doing),
+        ];
+        for (const label of labels) {
+          const key = label.toLowerCase();
+          if (!requestedKeys.has(key)) continue;
+          let set = contextVariantsByKey.get(key);
+          if (!set) {
+            set = new Set();
+            contextVariantsByKey.set(key, set);
+          }
+          set.add(label);
+        }
+      }
+    }
+    const matchesContextChoice = (
+      column: "context_with" | "context_doing",
+      placeholders: string
+    ) => `(
+      CASE
+        WHEN json_valid(${column}) AND json_type(${column}) = 'array'
+          THEN EXISTS (SELECT 1 FROM json_each(${column}) AS item
+            WHERE item.type = 'text' AND trim(item.value) COLLATE NOCASE IN (${placeholders}))
+        ELSE ${column} IS NOT NULL AND trim(${column}) COLLATE NOCASE IN (${placeholders})
+      END
+    )`;
+    for (const context of filters.contexts) {
+      const trimmed = context.trim();
+      const variants = Array.from(
+        new Set([trimmed, ...(contextVariantsByKey.get(trimmed.toLowerCase()) ?? [])])
+      );
+      const placeholders = variants.map(() => "?").join(", ");
+      conditions.push(`(
+        EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
+          WHERE item.type = 'text' AND trim(item.value) COLLATE NOCASE IN (${placeholders}))
+        OR ${matchesContextChoice("context_with", placeholders)}
+        OR ${matchesContextChoice("context_doing", placeholders)}
+      )`);
+      params.push(...variants, ...variants, ...variants, ...variants, ...variants);
+    }
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
@@ -589,6 +667,32 @@ export async function getContextTagsFromMoods(): Promise<string[]> {
   return Array.from(seen.values());
 }
 
+/** All distinct context labels across Where, With, and Doing for History filtering. */
+export async function getHistoryContextChoicesFromMoods(): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<Pick<MoodRow, "context_tags" | "context_with" | "context_doing">>(
+    "SELECT context_tags, context_with, context_doing FROM moods ORDER BY timestamp DESC, id DESC;"
+  );
+  const seen = new Map<string, string>();
+
+  for (const row of rows) {
+    const labels = [
+      ...parseHistoryContextTags(row.context_tags),
+      ...deserializeContextChoices(row.context_with),
+      ...deserializeContextChoices(row.context_doing),
+    ];
+    for (const tag of labels) {
+      const key = tag.toLowerCase();
+      if (!key || seen.has(key)) {
+        continue;
+      }
+      seen.set(key, tag);
+    }
+  }
+
+  return Array.from(seen.values());
+}
+
 export async function getMoodsWithinRange(
   range?: MoodDateRange
 ): Promise<MoodEntry[]> {
@@ -666,20 +770,46 @@ export async function getMoodHistorySummary(): Promise<{
   days: { timestamp: number; utcOffsetMinutes: number | null }[];
 }> {
   const db = await getDb();
+  const epochMs = `CASE
+    WHEN typeof(timestamp) IN ('integer', 'real')
+      THEN CAST(timestamp AS INTEGER)
+    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%'
+      AND date(substr(trim(timestamp), 1, 10)) = substr(trim(timestamp), 1, 10)
+      AND strftime('%s', timestamp) IS NOT NULL
+      THEN CAST(strftime('%s', timestamp) AS INTEGER) * 1000
+    WHEN typeof(timestamp) = 'text' AND length(trim(timestamp)) > 0 AND trim(timestamp) NOT GLOB '*[^0-9]*'
+      THEN CAST(trim(timestamp) AS INTEGER)
+    ELSE NULL
+  END`;
+  const epochSeconds = `(${epochMs}) / 1000.0`;
   const [summary, days] = await Promise.all([
-    db.getFirstAsync<{ count: number; oldest: number | null }>(
-      "SELECT COUNT(*) AS count, MIN(timestamp) AS oldest FROM moods;"
+    db.getFirstAsync<{ count: number; oldest: number | string | null }>(
+      `SELECT COUNT(*) AS count, MIN(${epochMs}) AS oldest FROM moods;`
     ),
-    db.getAllAsync<{ timestamp: number; utcOffsetMinutes: number | null }>(`
+    db.getAllAsync<{ timestamp: number | string; utcOffsetMinutes: number | null }>(`
       SELECT timestamp, utc_offset_minutes AS utcOffsetMinutes FROM moods
+      WHERE (${epochMs}) IS NOT NULL
       GROUP BY CASE WHEN utc_offset_minutes IS NULL
-        THEN date(timestamp / 1000.0, 'unixepoch', 'localtime')
-        ELSE date(timestamp / 1000.0 - utc_offset_minutes * 60, 'unixepoch') END;
+        THEN date(${epochSeconds}, 'unixepoch', 'localtime')
+        ELSE date(${epochSeconds} - utc_offset_minutes * 60, 'unixepoch') END;
     `),
   ]);
+  const oldestTimestamp =
+    summary?.oldest === null || summary?.oldest === undefined
+      ? null
+      : parseStoredTimestamp(summary.oldest);
+  const validDays: { timestamp: number; utcOffsetMinutes: number | null }[] = [];
+  for (const row of days) {
+    const parsed = parseStoredTimestamp(row.timestamp);
+    if (parsed === null) continue;
+    validDays.push({
+      timestamp: parsed,
+      utcOffsetMinutes: sanitizeUtcOffset(row.utcOffsetMinutes),
+    });
+  }
   return {
     totalCount: summary?.count ?? 0,
-    oldestTimestamp: summary?.oldest ?? null,
-    days,
+    oldestTimestamp,
+    days: validDays,
   };
 }

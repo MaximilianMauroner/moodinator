@@ -14,6 +14,7 @@ export {
   updateMoodEntry,
   updateEmotionCategoryInMoods,
   getContextTagsFromMoods,
+  getHistoryContextChoicesFromMoods,
   getEmotionsFromMoods,
   getEmotionNamesFromMoods,
   updateMoodNote,

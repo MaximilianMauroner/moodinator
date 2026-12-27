@@ -49,6 +49,12 @@ function HistoryScreenContent() {
   const total = useMoodsStore((state) => state.total);
   const isStale = useMoodsStore((state) => state.isStale);
   const filters = useMoodsStore((state) => state.filters);
+  // The filters belong to the list, so a link that sets them opens the list.
+  const [listedFilters, setListedFilters] = useState(filters);
+  if (filters !== listedFilters) {
+    setListedFilters(filters);
+    setView("days");
+  }
   const clearFilters = useMoodsStore((state) => state.clearFilters);
   const status = useMoodsStore((state) => state.status);
   const error = useMoodsStore((state) => state.error);

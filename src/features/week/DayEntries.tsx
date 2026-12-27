@@ -11,6 +11,9 @@ import type { ForecastDay } from "@/features/history/forecast";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { WeekLandscapeState } from "./useWeekLandscape";
 
+/** Rows drawn for one day. Few people check in this often; an import can hold thousands. */
+const DAY_ENTRIES_LIMIT = 20;
+
 type Props = {
   day: ForecastDay;
   isToday: boolean;
@@ -18,14 +21,18 @@ type Props = {
   status: WeekLandscapeState["weekStatus"];
   onRetry: () => void;
   onOpen: (entry: MoodEntry) => void;
+  /** Opens the whole day in History. */
+  onShowAll: (day: ForecastDay) => void;
   onShowToday: () => void;
 };
 
 /** The check-ins of the day chosen in the landscape, newest first. */
-export function DayEntries({ day, isToday, status, onRetry, onOpen, onShowToday }: Props) {
+export function DayEntries({ day, isToday, status, onRetry, onOpen, onShowAll, onShowToday }: Props) {
   const { get } = useThemeColors();
   const reducedMotion = useReducedMotion();
   const entries = [...day.entries].reverse();
+  const shown = entries.slice(0, DAY_ENTRIES_LIMIT);
+  const more = entries.length - shown.length;
   const date = day.date.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
   // An empty today already shows its question in the landscape.
   if (isToday && entries.length === 0) return null;
@@ -44,9 +51,17 @@ export function DayEntries({ day, isToday, status, onRetry, onOpen, onShowToday 
         )}
       </View>
       <View style={{ backgroundColor: get("surface"), borderRadius: 20, paddingHorizontal: 16, paddingVertical: 4 }}>
-        {status === "loaded" && entries.map((entry, index) => (
+        {status === "loaded" && shown.map((entry, index) => (
           <EntryRow key={entry.id} entry={entry} last={index === entries.length - 1} onOpen={onOpen} />
         ))}
+        {status === "loaded" && more > 0 && (
+          <Pressable accessibilityRole="link" accessibilityLabel={`${more} more on this day. Opens History`}
+            onPress={() => onShowAll(day)} className="justify-center active:opacity-60" style={{ minHeight: 48 }}>
+            <Text style={[typography.bodySm, { color: get("textSubtle") }]}>
+              {more} more on this day · <Text style={{ color: get("primary"), fontWeight: "600" }}>History ›</Text>
+            </Text>
+          </Pressable>
+        )}
         {status === "loading" && (
           <Text style={[typography.bodySm, { color: get("textSubtle"), paddingVertical: 12 }]}>Loading check-ins…</Text>
         )}

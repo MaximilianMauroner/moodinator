@@ -1,3 +1,5 @@
+import { InternalBackupDeleteError } from "@/services/localDataErrors";
+
 export type DeleteLocalDataLoadingState = "delete" | null;
 
 export type DeleteLocalDataAlertButton = {
@@ -27,7 +29,7 @@ export function confirmDeleteLocalMoodData({
 }: DeleteLocalDataConfirmationOptions): void {
   showAlert(
     "Delete Local Mood Data?",
-    "This permanently deletes your mood entries stored on this device. Separate exports or backup files you already saved are not deleted.",
+    "This permanently deletes your mood entries and in-app backups stored on this device. Separate exports or backup files saved outside the app are not deleted.",
     [
       { text: "Cancel", style: "cancel" },
       {
@@ -38,9 +40,20 @@ export function confirmDeleteLocalMoodData({
             setLoading("delete");
             await deleteLocalMoodData();
             await loadBackupInfo();
-            showAlert("Data Deleted", "Your local mood entries have been deleted.");
+            showAlert(
+              "Data Deleted",
+              "Your local mood entries and in-app backups have been deleted."
+            );
           } catch (error) {
-            showAlert("Delete Error", "Failed to delete local mood data.");
+            if (error instanceof InternalBackupDeleteError) {
+              await loadBackupInfo().catch(() => undefined);
+              showAlert(
+                "Could Not Delete Backups",
+                "Your mood entries were deleted, but some in-app backups could not be removed. Try again or check device storage."
+              );
+            } else {
+              showAlert("Delete Error", "Failed to delete local mood data.");
+            }
             onError(error);
           } finally {
             setLoading(null);

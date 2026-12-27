@@ -10,11 +10,13 @@ const mocks = vi.hoisted(() => ({
   cancelMoodReminder: vi.fn(),
   cancelAllScheduledNotifications: vi.fn(),
   clearAll: vi.fn(),
+  clearInternalBackups: vi.fn(),
 }));
 
 vi.mock("@/shared/state/moodsStore", () => ({
   useMoodsStore: { getState: () => ({ invalidate: mocks.invalidateMoods }) },
 }));
+vi.mock("@db/backup", () => ({ clearInternalBackups: mocks.clearInternalBackups }));
 vi.mock("../../src/services/notificationService", () => ({ notificationService: mocks }));
 vi.mock("../../src/services/moodService", () => ({ moodService: { clearAll: mocks.clearAll } }));
 
@@ -205,6 +207,7 @@ describe("full developer reset", () => {
     await expect(resetDeveloperAppData(clearPin)).resolves.toBeUndefined();
 
     expect(mocks.clearAll).toHaveBeenCalledTimes(1);
+    expect(mocks.clearInternalBackups).toHaveBeenCalledTimes(1);
     expect(await AsyncStorage.getItem(NO_ENTRY_REMINDER_SETTINGS_KEY)).toBeNull();
   });
 });

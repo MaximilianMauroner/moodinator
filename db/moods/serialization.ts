@@ -124,9 +124,21 @@ function deserializeMoodScale(value: unknown): MoodScaleSnapshot {
  */
 export const UNREADABLE_TIMESTAMP = 0;
 
+const SQLITE_UTC_DATETIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?$/;
+const ISO_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/;
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() + 1 === month &&
+    check.getUTCDate() === day
+  );
+}
+
 let hasWarnedAboutTimestamp = false;
 
-export function readStoredTimestamp(value: unknown): number {
+export function parseStoredTimestamp(value: unknown): number | null {
   if (value instanceof Date) {
     const time = value.getTime();
     if (!Number.isNaN(time)) {
@@ -137,14 +149,45 @@ export function readStoredTimestamp(value: unknown): number {
     return value;
   }
   if (typeof value === "string") {
-    const numeric = Number(value);
-    if (value.trim() !== "" && !Number.isNaN(numeric)) {
+    const trimmed = value.trim();
+    const numeric = Number(trimmed);
+    if (trimmed !== "" && !Number.isNaN(numeric) && Number.isFinite(numeric)) {
       return numeric;
     }
-    const parsed = Date.parse(value);
+    const sqliteMatch = SQLITE_UTC_DATETIME.exec(trimmed);
+    if (sqliteMatch) {
+      const [, datePart, timePart, fracPart] = sqliteMatch;
+      const msPart = (fracPart ?? "").padEnd(3, "0");
+      const date = new Date(`${datePart}T${timePart}.${msPart}Z`);
+      if (
+        !Number.isNaN(date.getTime()) &&
+        date.toISOString().slice(0, 19).replace("T", " ") === `${datePart} ${timePart}`
+      ) {
+        return date.getTime();
+      }
+      return null;
+    }
+    const isoDatePrefix = ISO_DATE_PREFIX.exec(trimmed);
+    if (isoDatePrefix) {
+      const year = Number(isoDatePrefix[1]);
+      const month = Number(isoDatePrefix[2]);
+      const day = Number(isoDatePrefix[3]);
+      if (!isValidCalendarDate(year, month, day)) {
+        return null;
+      }
+    }
+    const parsed = Date.parse(trimmed);
     if (!Number.isNaN(parsed)) {
       return parsed;
     }
+  }
+  return null;
+}
+
+export function readStoredTimestamp(value: unknown): number {
+  const parsed = parseStoredTimestamp(value);
+  if (parsed !== null) {
+    return parsed;
   }
 
   if (!hasWarnedAboutTimestamp) {
@@ -220,7 +263,7 @@ export function serializeContextChoices(value: unknown): string | null {
   return labels.length === 1 && !labels[0]!.startsWith("[") ? labels[0]! : JSON.stringify(labels);
 }
 
-function deserializeContextChoices(value: unknown): string[] {
+export function deserializeContextChoices(value: unknown): string[] {
   if (typeof value === "string" && value.startsWith("[")) {
     try {
       const parsed: unknown = JSON.parse(value);

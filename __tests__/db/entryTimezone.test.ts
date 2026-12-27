@@ -1,14 +1,17 @@
 import { vi } from "vitest";
 import { createMockDb } from "./mockClient";
 import { getEntryLocalDayKey, getEntryLocalHour, getEntryLocalWeekday } from "../../src/lib/entryTimezone";
+import { calculateStreak } from "../../src/features/insights/utils/streaks";
 import {
   insertMoodEntry,
   updateMoodEntry,
   updateMoodTimestamp,
+  getAllMoods,
   getMoodsByMonth,
   getMoodHistorySummary,
 } from "../../db/moods/repository";
 import { exportMoods, importMoods, importOldBackup } from "../../db/moods/importExport";
+import { normalizeLegacyTimestamps } from "../../db/moods/migrations";
 
 const db = createMockDb();
 vi.mock("../../db/client", () => ({ getDb: vi.fn(async () => db) }));
@@ -90,4 +93,96 @@ it("formats clock labels using the saved offset and the user's locale", async ()
     new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" })
       .format(new Date("2026-03-30T01:30:00Z"))
   );
+});
+
+it("handles legacy text and ISO timestamps in getMoodHistorySummary and streaks", async () => {
+  const day1 = "2026-06-08T12:00:00.000Z";
+  const day2 = "2026-06-09 12:00:00";
+  const day3Ms = Date.UTC(2026, 5, 10, 12);
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    3, day1, 0
+  );
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    4, day2, 0
+  );
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    2, String(day3Ms), 0
+  );
+
+  const summary = await getMoodHistorySummary();
+
+  expect(summary.totalCount).toBe(3);
+  expect(summary.oldestTimestamp).toBe(Date.UTC(2026, 5, 8, 12));
+  expect(summary.days).toHaveLength(3);
+  expect(summary.days.every((d) => typeof d.timestamp === "number" && Number.isFinite(d.timestamp))).toBe(true);
+  expect(summary.days.map((d) => getEntryLocalDayKey(d)).sort()).toEqual([
+    "2026-06-08",
+    "2026-06-09",
+    "2026-06-10",
+  ]);
+  expect(calculateStreak(summary.days).longest).toBe(3);
+
+  const firstPass = await normalizeLegacyTimestamps(db as never);
+  expect(firstPass.normalized).toBe(2);
+  const secondPass = await normalizeLegacyTimestamps(db as never);
+  expect(secondPass.normalized).toBe(0);
+  expect((await getMoodHistorySummary()).oldestTimestamp).toBe(Date.UTC(2026, 5, 8, 12));
+});
+
+it("normalizes readable text timestamps on startup while leaving unreadable text untouched", async () => {
+  const isoMs = Date.UTC(2026, 5, 8, 12);
+  const sqliteUtcMs = Date.UTC(2026, 5, 9, 12);
+  const numericMs = Date.UTC(2026, 5, 10, 12);
+
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 2, "2026-06-08T12:00:00.000Z");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 3, "2026-06-09 12:00:00");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 4, String(numericMs));
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 5, "not-a-timestamp");
+
+  const firstPass = await normalizeLegacyTimestamps(db as never);
+  expect(firstPass.normalized).toBe(2);
+
+  const afterFirst = await db.getAllAsync<{ timestamp: unknown; t: string }>(
+    "SELECT timestamp, typeof(timestamp) AS t FROM moods ORDER BY id ASC;"
+  );
+  expect(afterFirst).toEqual([
+    { timestamp: isoMs, t: "integer" },
+    { timestamp: sqliteUtcMs, t: "integer" },
+    { timestamp: numericMs, t: "integer" },
+    { timestamp: "not-a-timestamp", t: "text" },
+  ]);
+
+  const secondPass = await normalizeLegacyTimestamps(db as never);
+  expect(secondPass.normalized).toBe(0);
+  const afterSecond = await db.getAllAsync<{ timestamp: unknown; t: string }>(
+    "SELECT timestamp, typeof(timestamp) AS t FROM moods ORDER BY id ASC;"
+  );
+  expect(afterSecond).toEqual(afterFirst);
+});
+
+it("excludes unreadable timestamps from history summary oldestTimestamp, days, and streaks while keeping them visible and exportable", async () => {
+  const validMs = Date.UTC(2026, 5, 10, 12);
+  await db.runAsync(
+    "INSERT INTO moods (mood, timestamp, utc_offset_minutes) VALUES (?, ?, ?);",
+    3, validMs, 0
+  );
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 4, "corrupt");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 5, "");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 6, "not-a-timestamp");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 7, null);
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 8, "2026-02-31 12:00:00");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 9, "2026-02-31T12:00:00.000Z");
+
+  const summary = await getMoodHistorySummary();
+
+  expect(summary.oldestTimestamp).toBe(validMs);
+  expect(summary.days).toHaveLength(1);
+  expect(summary.days[0].timestamp).toBe(validMs);
+  expect(calculateStreak(summary.days).longest).toBe(1);
+
+  expect(await getAllMoods()).toHaveLength(7);
+  expect(JSON.parse(await exportMoods())).toHaveLength(7);
 });

@@ -3,6 +3,7 @@ import {
   EMPTY_MOOD_DRAFT,
   collapseChoices,
   datePresetRange,
+  dayFilter,
   describeFilters,
   matchDatePreset,
   mergeFilterChoices,
@@ -12,6 +13,15 @@ import {
 } from "@/features/history/filterModel";
 
 const NOW = new Date(2026, 2, 20, 13, 45);
+
+test("one day runs from its first to its last moment", () => {
+  const filter = dayFilter(new Date(2026, 2, 5, 13));
+  expect(filter).toEqual({
+    startDate: new Date(2026, 2, 5).getTime(),
+    endDate: new Date(2026, 2, 5, 23, 59, 59, 999).getTime(),
+  });
+  expect(matchDatePreset(filter, NOW)).toBe("custom");
+});
 
 describe("date presets", () => {
   test("round trip through a stored range", () => {
