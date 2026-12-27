@@ -373,6 +373,22 @@ describe("Repository", () => {
   });
 
   describe("hasMoodBeenLoggedToday", () => {
+    it("does not include tomorrow if midnight passes while building the query", async () => {
+      const midnight = new Date(2026, 5, 10).getTime();
+      mockDb.__addMood({ mood: 5, timestamp: midnight });
+      let now = midnight - 1;
+      vi.stubGlobal("Date", new Proxy(Date, {
+        construct(target, args) {
+          return args.length ? Reflect.construct(target, args) : new target(now++);
+        },
+      }));
+      try {
+        expect(await hasMoodBeenLoggedToday()).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("returns false when no moods today", async () => {
       // Add a mood from yesterday
       const yesterday = Date.now() - 24 * 60 * 60 * 1000;
