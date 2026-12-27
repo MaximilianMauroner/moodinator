@@ -30,6 +30,8 @@ type Props = {
   contextOptions: string[];
   contextWithOptions: string[];
   contextDoingOptions: string[];
+  /** The − and + energy buttons, which Settings turns on. */
+  energyButtons?: boolean;
   onKeep: (values: MoodEntryFormValues, onKept: () => void) => Promise<void>;
   /** Saves a new context option for a line; resolves to the stored tag. */
   onAddContext?: (line: ContextLine, name: string) => Promise<string | null>;
@@ -63,7 +65,7 @@ function NoteTrigger({ note, onPress }: { note: NoteDraft; onPress: () => void }
 }
 
 export function CalmCheckIn({
-  fieldConfig, emotionOptions, history, contextOptions, contextWithOptions, contextDoingOptions, onKeep, onAddContext,
+  fieldConfig, emotionOptions, history, contextOptions, contextWithOptions, contextDoingOptions, energyButtons, onKeep, onAddContext,
   header, landscape, onStart, children, scrollRef, refreshControl, bottomPadding = 12,
 }: Props) {
   const { get } = useThemeColors();
@@ -135,7 +137,7 @@ export function CalmCheckIn({
               <CheckInMoodStrip value={mood} onSlide={setSlidMood} onChange={chooseMood} />
               <Reveal open={drafting}>
               {fieldConfig.energy && (
-                <CheckInEnergy value={energy} onChange={(energy) => dispatch({ type: "energy", energy })} />
+                <CheckInEnergy value={energy} showButtons={energyButtons} onChange={(energy) => dispatch({ type: "energy", energy })} />
               )}
               {fieldConfig.emotions && mood !== null && (
                 <CheckInFeelings options={emotionOptions} selected={emotions} mood={mood} energy={energy} history={history}

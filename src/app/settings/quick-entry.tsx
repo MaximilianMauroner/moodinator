@@ -68,6 +68,13 @@ export default function QuickEntrySettingsScreen() {
             value={quickEntryPrefs.useRings === true}
             onChange={(v) => handleToggle("useRings", v)}
             icon="radio-button-on-outline"
+          />
+          <ToggleRow
+            title="Energy − and + buttons"
+            description="Step through energy with larger buttons under the bars on the mood-level check-in."
+            value={quickEntryPrefs.energyButtons === true}
+            onChange={(v) => handleToggle("energyButtons", v)}
+            icon="add-circle-outline"
             isLast
           />
         </SettingsSection>

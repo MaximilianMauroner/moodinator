@@ -223,6 +223,8 @@ export type QuickEntryPrefs = {
     showEnergy: boolean;
     showNotes: boolean;
     useRings?: boolean;
+    /** − and + under the energy bars. Unset means off. */
+    energyButtons?: boolean;
 };
 
 export type HistoryCardStyle = "minimal" | "compact";

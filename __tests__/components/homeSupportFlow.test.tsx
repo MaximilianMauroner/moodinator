@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   detailedLabels: true,
   energy: false,
   useRings: false,
+  energyButtons: undefined as boolean | undefined,
   lastEntry: undefined as MoodEntry | undefined,
   blur: undefined as (() => void) | undefined,
   alert: vi.fn(),
@@ -70,7 +71,7 @@ vi.mock("@/hooks/useEntrySettings", () => ({
   useEntrySettings: () => ({
     showDetailedLabels: mocks.detailedLabels,
     checkInHand: "left",
-    quickEntryPrefs: { useRings: mocks.useRings },
+    quickEntryPrefs: { useRings: mocks.useRings, energyButtons: mocks.energyButtons },
     quickEntryFieldConfig: { emotions: true, context: false, energy: mocks.energy, notes: false },
     detailedFieldConfig: { emotions: true, context: false, energy: mocks.energy, notes: false },
     emotionOptions: [], contextOptions: [], createEmotionOption: vi.fn(), createContextOption: vi.fn(),
@@ -99,6 +100,7 @@ beforeEach(() => {
   mocks.detailedLabels = true;
   mocks.energy = false;
   mocks.useRings = false;
+  mocks.energyButtons = undefined;
   mocks.lastEntry = undefined;
   mocks.store.create.mockImplementation(async (input) => createMockMoodEntry({
     id: mocks.store.create.mock.calls.length, mood: input.mood,
@@ -215,6 +217,14 @@ it("uses the staged check-in only with energy on and detailed labels off, and ke
   expect(host("QuickDetail").props.visible).toBe(false);
 });
 
+
+it.each([[undefined, false], [true, true]])("passes the energy button setting %s to the check-in", async (setting, shown) => {
+  mocks.energy = true;
+  mocks.detailedLabels = false;
+  mocks.energyButtons = setting;
+  await act(async () => { renderer = create(<HomeScreen />); });
+  expect(host("CalmCheckIn").props.energyButtons).toBe(shown);
+});
 
 it.each([9, 10])("saves the full severe check-in %s before support and offers Undo after Not now", async (mood) => {
   mocks.energy = true;
