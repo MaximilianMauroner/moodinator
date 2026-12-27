@@ -33,8 +33,12 @@ function contrast(foreground: string, background: string): number {
 }
 
 describe("theme contrast", () => {
-  it("keeps primary action content readable", () => {
+  it("keeps notes, primary actions and swipe labels readable", () => {
     for (const mode of ["light", "dark"] as const) {
+      expect.soft(contrast(colors.primary[mode], colors.surfaceAlt[mode])).toBeGreaterThanOrEqual(4.5);
+      for (const action of [colors.swipeEdit, colors.swipeDelete]) {
+        expect.soft(contrast(action.text[mode], action.bg[mode])).toBeGreaterThanOrEqual(4.5);
+      }
       expect(contrast(colors.onPrimary[mode], colors.primary[mode])).toBeGreaterThanOrEqual(4.5);
     }
   });

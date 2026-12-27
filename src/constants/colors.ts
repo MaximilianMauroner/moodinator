@@ -19,7 +19,7 @@ export const colors = {
   textInverse: { light: "#FDFCFA", dark: "#FDFCFA" },
 
   // Primary accent (sage green)
-  primary: { light: "#557C57", dark: "#B9D3B2" },
+  primary: { light: "#4B6E4D", dark: "#B9D3B2" },
   onPrimary: { light: "#FFFFFF", dark: "#111A12" },
   primaryMuted: { light: "#7BA87B", dark: "#C8F5BE" },
   primaryBg: { light: "#E8EFE8", dark: "#1F2A22" },
@@ -137,11 +137,11 @@ export const colors = {
   // Swipe action colors
   swipeDelete: {
     bg: { light: "#FDE8E4", dark: "#482721" },
-    text: { light: "#C75441", dark: "#F2B4A6" },
+    text: { light: "#A53F30", dark: "#F2B4A6" },
   },
   swipeEdit: {
     bg: { light: "#E8EFE8", dark: "#122A1A" },
-    text: { light: "#5B8A5B", dark: "#C8F5BE" },
+    text: { light: "#476D47", dark: "#C8F5BE" },
   },
 
   // Tokens for pairs that were repeated inline across screens. Values are the
