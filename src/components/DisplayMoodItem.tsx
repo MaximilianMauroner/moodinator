@@ -356,6 +356,8 @@ function MoodEntryCard(
         ) : null}
         <View
           pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
           className="absolute inset-0 flex-row justify-between"
         >
           <View
@@ -384,45 +386,45 @@ function MoodEntryCard(
 
         <GestureDetector gesture={panGesture}>
           <Animated.View style={cardAnimatedStyle}>
-            <Pressable
-              onPress={() => onPress?.(mood)}
-              onPressIn={() => {
-                pressScale.value = withSpring(0.985, springs.snap);
+            <View
+              style={{
+                borderRadius: 16,
+                backgroundColor:
+                  historyCardStyle === "compact" ? get("surfaceAlt") : get("surface"),
+                borderWidth: 1,
+                borderColor: get("border"),
+                shadowColor: isDark ? colors.background.dark : colors.sand.text.light,
+                shadowOffset: { width: 0, height: historyCardStyle === "compact" ? 3 : 2 },
+                shadowOpacity: historyCardStyle === "compact"
+                  ? (isDark ? 0.28 : 0.06)
+                  : (isDark ? 0.2 : 0.045),
+                shadowRadius: historyCardStyle === "compact" ? (isDark ? 8 : 10) : 9,
+                elevation: historyCardStyle === "compact" ? (isDark ? 4 : 3) : 2,
               }}
-              onPressOut={() => {
-                pressScale.value = withSpring(1, springs.gentle);
-              }}
-              onLongPress={() => {
-                haptics.tap();
-                onLongPress?.(mood);
-              }}
-              accessibilityRole="button"
-              testID={`mood-entry-${mood.timestamp}`}
-              accessibilityLabel={accessibilityLabel}
-              accessibilityHint={getMoodItemHint()}
-              accessibilityActions={[
-                { name: "activate", label: "View entry details" },
-                { name: "edit", label: "Edit entry" },
-                { name: "changeDate", label: "Change date and time" },
-                { name: "delete", label: "Delete entry" },
-              ]}
-              onAccessibilityAction={handleAccessibilityAction}
             >
-              <View
-                style={{
-                  borderRadius: 16,
-                  backgroundColor:
-                    historyCardStyle === "compact" ? get("surfaceAlt") : get("surface"),
-                  borderWidth: 1,
-                  borderColor: get("border"),
-                  shadowColor: isDark ? colors.background.dark : colors.sand.text.light,
-                  shadowOffset: { width: 0, height: historyCardStyle === "compact" ? 3 : 2 },
-                  shadowOpacity: historyCardStyle === "compact"
-                    ? (isDark ? 0.28 : 0.06)
-                    : (isDark ? 0.2 : 0.045),
-                  shadowRadius: historyCardStyle === "compact" ? (isDark ? 8 : 10) : 9,
-                  elevation: historyCardStyle === "compact" ? (isDark ? 4 : 3) : 2,
+              <Pressable
+                onPress={() => onPress?.(mood)}
+                onPressIn={() => {
+                  pressScale.value = withSpring(0.985, springs.snap);
                 }}
+                onPressOut={() => {
+                  pressScale.value = withSpring(1, springs.gentle);
+                }}
+                onLongPress={() => {
+                  haptics.tap();
+                  onLongPress?.(mood);
+                }}
+                accessibilityRole="button"
+                testID={`mood-entry-${mood.timestamp}`}
+                accessibilityLabel={accessibilityLabel}
+                accessibilityHint={getMoodItemHint()}
+                accessibilityActions={[
+                  { name: "activate", label: "View entry details" },
+                  { name: "edit", label: "Edit entry" },
+                  { name: "changeDate", label: "Change date and time" },
+                  { name: "delete", label: "Delete entry" },
+                ]}
+                onAccessibilityAction={handleAccessibilityAction}
               >
                 {historyCardStyle === "compact" ? (
                   <View className="px-4 py-2.5">
@@ -453,19 +455,7 @@ function MoodEntryCard(
                         </Text>
                       </View>
 
-                      <Pressable
-                        onPress={(event) => {
-                          event.stopPropagation();
-                          showActions();
-                        }}
-                        className="min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full"
-                        accessibilityRole="button"
-                        testID={`mood-entry-actions-${mood.timestamp}`}
-                        accessibilityLabel={`Actions for ${moodData.label} entry`}
-                        accessibilityHint="Edit, change date and time, or delete this entry"
-                      >
-                        <Ionicons name="ellipsis-horizontal" size={22} color={get("textMuted")} />
-                      </Pressable>
+                      <View className="h-[48px] w-[48px] shrink-0" />
                     </View>
 
                     <Text className="mt-1 text-sm" style={{ color: get("textMuted") }}>
@@ -520,19 +510,7 @@ function MoodEntryCard(
                         <Text className="text-xs" style={{ color: get("textMuted") }}>
                           {formattedTime}
                         </Text>
-                        <Pressable
-                          onPress={(event) => {
-                            event.stopPropagation();
-                            showActions();
-                          }}
-                          className="ml-1 min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full"
-                          accessibilityRole="button"
-                          testID={`mood-entry-actions-${mood.timestamp}`}
-                          accessibilityLabel={`Actions for ${moodData.label} entry`}
-                          accessibilityHint="Edit, change date and time, or delete this entry"
-                        >
-                          <Ionicons name="ellipsis-horizontal" size={22} color={get("textMuted")} />
-                        </Pressable>
+                        <View className="ml-1 h-[48px] w-[48px] shrink-0" />
                       </View>
                     </View>
 
@@ -578,8 +556,19 @@ function MoodEntryCard(
                     )}
                   </View>
                 )}
-              </View>
-            </Pressable>
+              </Pressable>
+              <Pressable
+                onPress={showActions}
+                className="absolute right-4 h-[48px] w-[48px] items-center justify-center rounded-full"
+                style={{ top: historyCardStyle === "compact" ? 10 : 12 }}
+                accessibilityRole="button"
+                testID={`mood-entry-actions-${mood.timestamp}`}
+                accessibilityLabel={`Actions for ${moodData.label} entry`}
+                accessibilityHint="Edit, change date and time, or delete this entry"
+              >
+                <Ionicons name="ellipsis-horizontal" size={22} color={get("textMuted")} />
+              </Pressable>
+            </View>
           </Animated.View>
         </GestureDetector>
       </Animated.View>

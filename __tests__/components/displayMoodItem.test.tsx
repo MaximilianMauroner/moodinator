@@ -54,6 +54,22 @@ vi.mock("@/lib/haptics", () => ({ haptics: { tap: vi.fn() } }));
 let renderer: ReactTestRenderer;
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); });
 
+test("keeps actions separate from the entry and hides swipe hints from screen readers", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const entry: MoodEntry = { id: 1, mood: 2, timestamp: 1000, note: null, emotions: [], contextTags: [], energy: null,
+    moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true }, basedOnEntryId: null };
+  await act(async () => { renderer = create(<DisplayMoodItem mood={entry} onSwipeableWillOpen={vi.fn()} swipeThreshold={100} />); });
+  const card = renderer.root.findByProps({ testID: "mood-entry-1000" });
+  const actions = renderer.root.findByProps({ testID: "mood-entry-actions-1000" });
+  expect.soft(card.findAll((node) => node === actions)).toHaveLength(0);
+  for (const label of ["Edit", "Delete"]) {
+    const hint = renderer.root.findByProps({ children: label });
+    expect(hint.parent?.parent?.props).toMatchObject({
+      accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants",
+    });
+  }
+});
+
 test("a restored entry cannot inherit a recycled row's collapsed delete animation", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const entry: MoodEntry = { id: 1, mood: 2, timestamp: 1000, note: null, emotions: [], contextTags: [], energy: null,
