@@ -17,7 +17,7 @@ function assertExited(pid) {
   assert.ok(!state || state.startsWith("Z"), `Owned fixture ${pid} is still running (${state}).`);
 }
 
-async function buildFixture(mode, trigger, expected, timeoutMs = 60_000) {
+async function buildFixture(mode, trigger, expected, clock) {
   const directory = mkdtempSync(join(tmpdir(), "moodinator-owned-build-test-"));
   const pidFile = join(directory, "pids.json");
   const exitFile = join(directory, "leader-exit.txt");
@@ -40,11 +40,13 @@ async function buildFixture(mode, trigger, expected, timeoutMs = 60_000) {
   let triggered = false;
   try {
     await assert.rejects(runOwnedBuild(process.execPath, [script], {
-      signal: cancellation.signal, timeoutMs, monitorIntervalMs: 20,
+      signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(60_000)]),
+      timeoutMs: clock ? 3_000 : 60_000, monitorIntervalMs: 20,
       termGraceMs: 50, killGraceMs: 1500,
       sample() {
         if (!existsSync(pidFile) || triggered) return;
         triggered = true;
+        clock?.tick(3_000);
         if (trigger === "monitor") throw new Error("synthetic monitor failure");
         if (trigger === "abort") cancellation.abort(new Error("synthetic cancellation"));
       },
@@ -80,10 +82,11 @@ test("owned build monitoring failure stays fatal when TERM exits the leader zero
   await buildFixture("graceful", "monitor", /Resource monitoring failed: synthetic monitor failure/);
 });
 
-test("owned build timeout stays fatal when TERM exits the leader zero", { skip: process.platform === "win32" }, async () => {
-  // Both fixture processes must start before the timeout fires. A loaded host
-  // has taken over 750 ms to start them.
-  await buildFixture("graceful", "none", /Owned Xcode build exceeded/, 3_000);
+test("owned build timeout stays fatal when TERM exits the leader zero", { skip: process.platform === "win32" }, async (t) => {
+  // Leave readiness polling on real time. Advance the build deadline only
+  // once the leader and descendant have both installed their signal handlers.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await buildFixture("graceful", "timeout", /Owned Xcode build exceeded 3000ms/, t.mock.timers);
 });
 
 test("owned build accepts a clean exit and rejects a failed final resource sample", async () => {
