@@ -218,8 +218,8 @@ test("OS cancellation during synchronous proof, GUI, report and cleanup calls fa
       const block = (action) => {
         if (action !== ${JSON.stringify(action)} || blocked) return;
         blocked = true;
-        process.stdout.write('blocked\\n');
-        execFileSync(process.execPath, ['-e', 'setTimeout(() => {}, 600)']);
+        // Only the nested process can signal us while execFileSync is blocking.
+        execFileSync(process.execPath, ['-e', 'process.kill(process.ppid, "SIGTERM")']);
       };
       runIosProofLifecycle({
         evidence, keepSimulator: ${!["shutdown", "delete"].includes(action)},
@@ -239,26 +239,18 @@ test("OS cancellation during synchronous proof, GUI, report and cleanup calls fa
         process.exitCode = 1;
       });
     `);
-    const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "pipe"] });
-    let output = "";
-    let errors = "";
-    let signalSent = false;
-    let signalTimer;
-    child.stdout.on("data", (chunk) => {
-      output += chunk;
-      if (!signalSent && output.includes("blocked\n")) {
-        signalSent = true;
-        signalTimer = setTimeout(() => child.kill("SIGTERM"), 50);
-      }
+    const child = spawn(process.execPath, [script], {
+      stdio: ["ignore", "ignore", "pipe"],
+      signal: AbortSignal.timeout(60_000),
+      killSignal: "SIGKILL",
     });
+    let errors = "";
     child.stderr.on("data", (chunk) => { errors += chunk; });
-    const deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
     try {
       const exit = await new Promise((resolve, reject) => {
         child.once("error", reject);
         child.once("close", (code, signal) => resolve({ code, signal }));
       });
-      assert.equal(signalSent, true, `${action}: fixture never reached its synchronous call`);
       assert.deepEqual(exit, { code: 1, signal: null }, `${action}: ${errors}`);
       const result = JSON.parse(readFileSync(outcome, "utf8"));
       assert.match(result.error, /cancelled by SIGTERM/, action);
@@ -270,8 +262,6 @@ test("OS cancellation during synchronous proof, GUI, report and cleanup calls fa
       assert.equal(saved.simulatorRetained, false, action);
       if (action === "save") assert.equal(result.calls.filter((call) => call === "save").length, 2, "Reconcile a report saved before signal delivery.");
     } finally {
-      clearTimeout(deadline);
-      clearTimeout(signalTimer);
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
       rmSync(directory, { recursive: true, force: true });
     }
