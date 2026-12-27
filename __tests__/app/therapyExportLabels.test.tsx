@@ -49,11 +49,17 @@ const all = (type: string) => renderer.root.findAll((node) => (node.type as unkn
 const labelled = (label: string) => renderer.root.findAll(
   (node) => typeof node.type === "string" && node.props.accessibilityLabel === label)[0];
 
+const today = new Date(2026, 5, 10, 0, 30);
+
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: today });
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   await act(async () => { renderer = create(<TherapyExportScreen />); });
 });
-afterEach(async () => { await act(async () => renderer.unmount()); });
+afterEach(async () => {
+  vi.useRealTimers();
+  await act(async () => renderer.unmount());
+});
 
 it("names every field switch", () => {
   expect(all("Switch").map((node) => [node.props.accessibilityLabel, node.props.value])).toEqual([
@@ -74,9 +80,8 @@ it("names the back, date and export buttons, and says when a report is being mad
   expect(labelled("Back to Settings")?.props.accessibilityRole).toBe("button");
   const custom = all("Pressable").filter((node) => node.props.accessibilityRole === "radio")[3]!;
   await act(async () => custom.props.onPress());
-  const today = new Date().toLocaleDateString();
   expect(labelled("Start Date")?.props.accessibilityRole).toBe("button");
-  expect(labelled("End Date")?.props).toMatchObject({ accessibilityRole: "button", accessibilityValue: { text: today } });
+  expect(labelled("End Date")?.props).toMatchObject({ accessibilityRole: "button", accessibilityValue: { text: today.toLocaleDateString() } });
 
   const exportButton = () => labelled("Export CSV for Therapist")!;
   expect(exportButton().props).toMatchObject({ accessibilityRole: "button", accessibilityState: { disabled: false, busy: false } });
