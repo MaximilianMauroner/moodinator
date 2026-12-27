@@ -65,6 +65,7 @@ import {
   cleanupOldBackups,
   clearInternalBackups,
   createBackup,
+  deleteCachedImportCopy,
   getAutomaticBackupsAllowed,
   getBackupFolder,
   getBackupInfo,
@@ -489,14 +490,17 @@ describe("deleting in-app backups", () => {
     mocks.platform.OS = "ios";
     mocks.settings.set("lastBackupTimestamp", String(Date.parse("2026-10-01T12:00:00Z")));
     const legacyDir = "file:///cache/MoodinatorBackups/";
+    const pickerDir = "file:///cache/DocumentPicker/";
     const safFile = safUri("moodinator-backup-2026-10-01.json");
     mocks.directories.add(PRIVATE_FOLDER);
     mocks.directories.add(legacyDir);
+    mocks.directories.add(pickerDir);
     mocks.directories.add("file:///cache/");
     mocks.files.set(`${PRIVATE_FOLDER}moodinator-backup-2026-10-01.json`, JSON_DATA);
     mocks.files.set(`${PRIVATE_FOLDER}moodinator-backup-2026-10-08.json`, JSON_DATA);
     mocks.files.set(`${PRIVATE_FOLDER}.moodinator-backup-2026-10-01.json.migrating`, JSON_DATA);
     mocks.files.set(`${legacyDir}moodinator-backup-2026-09-24.json`, JSON_DATA);
+    mocks.files.set(`${pickerDir}picked-import-123.json`, JSON_DATA);
     mocks.files.set("file:///cache/moodinator-export-full-2026-10-08.json", JSON_DATA);
     mocks.files.set("file:///cache/therapy-export-week.csv", "date,mood\n");
     mocks.files.set("file:///cache/unrelated-cache.txt", "keep");
@@ -510,6 +514,7 @@ describe("deleting in-app backups", () => {
     expect(mocks.files.has(`${PRIVATE_FOLDER}moodinator-backup-2026-10-08.json`)).toBe(false);
     expect(mocks.files.has(`${PRIVATE_FOLDER}.moodinator-backup-2026-10-01.json.migrating`)).toBe(false);
     expect(mocks.files.has(`${legacyDir}moodinator-backup-2026-09-24.json`)).toBe(false);
+    expect(mocks.files.has(`${pickerDir}picked-import-123.json`)).toBe(false);
     expect(mocks.files.has("file:///cache/moodinator-export-full-2026-10-08.json")).toBe(false);
     expect(mocks.files.has("file:///cache/therapy-export-week.csv")).toBe(false);
     expect(mocks.files.get("file:///cache/unrelated-cache.txt")).toBe("keep");
@@ -565,5 +570,33 @@ describe("deleting in-app backups", () => {
     // Every remaining in-app backup file must contain only empty data (no deleted entries).
     const privateFiles = [...mocks.files.entries()].filter(([uri]) => uri.startsWith(PRIVATE_FOLDER));
     expect(privateFiles.every(([, data]) => data === "[]")).toBe(true);
+  });
+
+  it("deleteCachedImportCopy deletes only paths strictly inside the app cache directory", async () => {
+    const cacheCopy = "file:///cache/DocumentPicker/picked-1.json";
+    const userSaf = safUri("user-export.json");
+    const userExternal = "file:///storage/emulated/0/Download/user-export.json";
+    const docBackup = `${PRIVATE_FOLDER}moodinator-backup-2026-10-08.json`;
+    const traversal = "file:///cache/../documents/MoodinatorBackups/moodinator-backup-2026-10-08.json";
+    const encodedTraversal = "file:///cache/%2e%2e/documents/keep.json";
+
+    for (const uri of [cacheCopy, userSaf, userExternal, docBackup]) {
+      mocks.files.set(uri, JSON_DATA);
+    }
+
+    await deleteCachedImportCopy(cacheCopy);
+    expect(mocks.files.has(cacheCopy)).toBe(false);
+    expect(mocks.deleteFile).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteFile).toHaveBeenCalledWith(cacheCopy, { idempotent: true });
+
+    mocks.deleteFile.mockClear();
+    for (const outsideUri of [userSaf, userExternal, docBackup, traversal, encodedTraversal]) {
+      await deleteCachedImportCopy(outsideUri);
+    }
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+    expect(mocks.deleteSafFile).not.toHaveBeenCalled();
+    expect(mocks.files.get(userSaf)).toBe(JSON_DATA);
+    expect(mocks.files.get(userExternal)).toBe(JSON_DATA);
+    expect(mocks.files.get(docBackup)).toBe(JSON_DATA);
   });
 });

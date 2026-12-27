@@ -3,6 +3,7 @@ import {
   classifyBackupFile,
   clearInternalBackups,
   createBackup,
+  deleteCachedImportCopy,
   getAutomaticBackupsAllowed,
   getBackupFolder,
   getBackupInfo,
@@ -145,9 +146,13 @@ export const dataPortabilityService = {
   },
 
   async readImportFile(uri: string) {
-    const file = await classifyBackupFile(uri);
-    if (file.kind !== "good") throw new Error(file.message);
-    return file;
+    try {
+      const file = await classifyBackupFile(uri);
+      if (file.kind !== "good") throw new Error(file.message);
+      return file;
+    } finally {
+      await deleteCachedImportCopy(uri);
+    }
   },
 
   async importData(jsonData: string): Promise<DataImportResult> {

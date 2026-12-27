@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   clearInternalBackups: vi.fn(),
   clearMoodData: vi.fn(),
   createBackup: vi.fn(),
+  deleteCachedImportCopy: vi.fn(),
   getBackupInfo: vi.fn(),
   getBackupFolder: vi.fn(),
   setBackupFolder: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("@db/backup", () => ({
   classifyBackupFile: mocks.classifyBackupFile,
   clearInternalBackups: mocks.clearInternalBackups,
   createBackup: mocks.createBackup,
+  deleteCachedImportCopy: mocks.deleteCachedImportCopy,
   getBackupInfo: mocks.getBackupInfo,
   getBackupFolder: mocks.getBackupFolder,
   setBackupFolder: mocks.setBackupFolder,
@@ -191,16 +193,18 @@ describe("dataPortabilityService", () => {
   it("uses the checked contents and preview for the destructive replacement prompt", async () => {
     const file = { kind: "good", contents: "[]", preview: { entryCount: 0 } };
     mocks.classifyBackupFile.mockResolvedValue(file);
-    expect(await dataPortabilityService.readImportFile("file:///selected.json")).toEqual(file);
-    expect(mocks.classifyBackupFile).toHaveBeenCalledWith("file:///selected.json");
+    expect(await dataPortabilityService.readImportFile("file:///cache/DocumentPicker/selected.json")).toEqual(file);
+    expect(mocks.classifyBackupFile).toHaveBeenCalledWith("file:///cache/DocumentPicker/selected.json");
+    expect(mocks.deleteCachedImportCopy).toHaveBeenCalledWith("file:///cache/DocumentPicker/selected.json");
     expect(dataPortabilityService.summarizeImportPreview(file.preview)).toBe(
       "The selected file contains 0 entries. Importing replaces your current local Moodinator data."
     );
   });
 
-  it.each(["damaged", "unavailable"])("rejects a %s file before replacement", async (kind) => {
+  it.each(["damaged", "unavailable"])("rejects a %s file before replacement and cleans up picker cache copy", async (kind) => {
     mocks.classifyBackupFile.mockResolvedValue({ kind, message: "Cannot restore" });
-    await expect(dataPortabilityService.readImportFile("file:///selected.json")).rejects.toThrow("Cannot restore");
+    await expect(dataPortabilityService.readImportFile("file:///cache/DocumentPicker/selected.json")).rejects.toThrow("Cannot restore");
+    expect(mocks.deleteCachedImportCopy).toHaveBeenCalledWith("file:///cache/DocumentPicker/selected.json");
     expect(mocks.importMoods).not.toHaveBeenCalled();
   });
 

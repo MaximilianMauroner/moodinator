@@ -437,6 +437,40 @@ async function applyRetention(createdBackupUri?: string): Promise<number> {
 
 const TEMP_EXPORT_FILE_PATTERN = /^(?:moodinator-export-.*\.json|therapy-export-.*\.csv)$/;
 
+function isInsideAppCache(uri: string): boolean {
+  const cacheDir = FileSystem.cacheDirectory;
+  if (!cacheDir || !uri || uri.startsWith("content://")) return false;
+  const normalizedCache = cacheDir.endsWith("/") ? cacheDir : `${cacheDir}/`;
+  if (!uri.startsWith(normalizedCache)) return false;
+
+  const relative = uri.slice(normalizedCache.length);
+  if (!relative || relative.split("/").includes("..")) return false;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(uri);
+  } catch {
+    return false;
+  }
+  if (!decoded.startsWith(normalizedCache)) return false;
+  const decodedRelative = decoded.slice(normalizedCache.length);
+  return Boolean(decodedRelative) && !decodedRelative.split("/").includes("..");
+}
+
+/**
+ * Deletes an Expo DocumentPicker cache copy after reading an import file.
+ * Strictly refuses any path outside the app's own cache directory so a
+ * user's original file is never touched.
+ */
+export async function deleteCachedImportCopy(uri: string): Promise<void> {
+  if (!isInsideAppCache(uri)) return;
+  try {
+    await FileSystem.deleteAsync(uri, { idempotent: true });
+  } catch (error) {
+    console.warn("Could not delete cached import copy:", error);
+  }
+}
+
 async function clearDirectoryFiles(directory: string, filter?: (name: string) => boolean): Promise<unknown[]> {
   const failures: unknown[] = [];
   let dirInfo: FileSystem.FileInfo;
@@ -469,8 +503,9 @@ async function clearDirectoryFiles(directory: string, filter?: (name: string) =>
 }
 
 /**
- * Deletes private in-app backups and leftover temporary cache exports.
- * Never touches user-selected SAF (content://) folders or external exports.
+ * Deletes private in-app backups, leftover temporary cache exports, and
+ * leftover DocumentPicker cache copies. Never touches user-selected SAF
+ * (content://) folders or external exports.
  */
 async function clearInternalBackupsUnlocked(): Promise<void> {
   const failures: unknown[] = [];
@@ -483,11 +518,15 @@ async function clearInternalBackupsUnlocked(): Promise<void> {
   }
 
   if (FileSystem.cacheDirectory) {
+    const cacheDir = FileSystem.cacheDirectory.endsWith("/")
+      ? FileSystem.cacheDirectory
+      : `${FileSystem.cacheDirectory}/`;
     failures.push(
-      ...(await clearDirectoryFiles(FileSystem.cacheDirectory, (name) =>
+      ...(await clearDirectoryFiles(cacheDir, (name) =>
         TEMP_EXPORT_FILE_PATTERN.test(name)
       ))
     );
+    failures.push(...(await clearDirectoryFiles(`${cacheDir}DocumentPicker/`)));
   }
 
   if (failures.length > 0) {
