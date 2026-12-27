@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { DisplayMoodItem } from "@/components/DisplayMoodItem";
 import type { MoodEntry } from "@db/types";
 
-const gestures = vi.hoisted(() => ({ end: undefined as undefined | ((event: { translationX: number }) => void) }));
+const gestures = vi.hoisted(() => ({
+  end: undefined as undefined | ((event: { translationX: number }) => void),
+  cardStyle: "minimal" as "minimal" | "compact",
+}));
 vi.mock("react-native", () => ({
   View: "View", Text: "Text", Pressable: "Pressable",
   StyleSheet: { create: (value: unknown) => value },
@@ -46,7 +49,7 @@ vi.mock("@/constants/moodScaleInterpretation", () => ({
   getMoodRatingDisplay: () => ({ label: "Good", colorHex: "green", backgroundHex: "black", borderColor: "gray" }),
 }));
 vi.mock("@/shared/state/settingsStore", () => ({
-  useSettingsStore: (select: (state: { historyCardStyle: string }) => unknown) => select({ historyCardStyle: "minimal" }),
+  useSettingsStore: (select: (state: { historyCardStyle: string }) => unknown) => select({ historyCardStyle: gestures.cardStyle }),
 }));
 vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("@/lib/haptics", () => ({ haptics: { tap: vi.fn() } }));
@@ -54,13 +57,17 @@ vi.mock("@/lib/haptics", () => ({ haptics: { tap: vi.fn() } }));
 let renderer: ReactTestRenderer;
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); });
 
-test("keeps actions separate from the entry and hides swipe hints from screen readers", async () => {
+test.each(["compact", "minimal"] as const)("%s cards keep actions separate and hide swipe hints", async (style) => {
+  gestures.cardStyle = style;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const entry: MoodEntry = { id: 1, mood: 2, timestamp: 1000, note: null, emotions: [], contextTags: [], energy: null,
     moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true }, basedOnEntryId: null };
   await act(async () => { renderer = create(<DisplayMoodItem mood={entry} onSwipeableWillOpen={vi.fn()} swipeThreshold={100} />); });
   const card = renderer.root.findByProps({ testID: "mood-entry-1000" });
   const actions = renderer.root.findByProps({ testID: "mood-entry-actions-1000" });
+  const header = card.find((node) => typeof node.props.onLayout === "function");
+  await act(async () => header.props.onLayout({ nativeEvent: { layout: { height: 80 } } }));
+  expect(actions.props.style.top).toBe(style === "compact" ? 26 : 28);
   expect.soft(card.findAll((node) => node === actions)).toHaveLength(0);
   for (const label of ["Edit", "Delete"]) {
     const hint = renderer.root.findByProps({ children: label });

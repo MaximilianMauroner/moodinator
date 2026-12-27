@@ -127,6 +127,10 @@ function MoodEntryCard(
     const { isDark, get, getCategoryColors } = useThemeColors();
     const { width: windowWidth } = useWindowDimensions();
     const historyCardStyle = useSettingsStore((state) => state.historyCardStyle);
+    const [headerHeight, setHeaderHeight] = React.useState(48);
+    const measureHeader = useCallback((event: LayoutChangeEvent) => {
+      setHeaderHeight(event.nativeEvent.layout.height);
+    }, []);
     const translateX = useSharedValue(0);
     const pressScale = useSharedValue(1);
     // Delete-exit animation: slide the card off-screen, fade it, then collapse
@@ -428,7 +432,7 @@ function MoodEntryCard(
               >
                 {historyCardStyle === "compact" ? (
                   <View className="px-4 py-2.5">
-                    <View className="flex-row items-center gap-2">
+                    <View onLayout={measureHeader} className="flex-row items-center gap-2">
                       <View
                         className="min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-full px-2 py-1"
                         style={{
@@ -485,7 +489,7 @@ function MoodEntryCard(
                   </View>
                 ) : (
                   <View className="px-4 py-3">
-                    <View className="flex-row items-center justify-between">
+                    <View onLayout={measureHeader} className="flex-row items-center justify-between">
                       <View className="flex-row items-baseline gap-2">
                         <Text
                           testID={`mood-entry-rating-${mood.timestamp}`}
@@ -560,7 +564,7 @@ function MoodEntryCard(
               <Pressable
                 onPress={showActions}
                 className="absolute right-4 h-[48px] w-[48px] items-center justify-center rounded-full"
-                style={{ top: historyCardStyle === "compact" ? 10 : 12 }}
+                style={{ top: (historyCardStyle === "compact" ? 10 : 12) + (headerHeight - 48) / 2 }}
                 accessibilityRole="button"
                 testID={`mood-entry-actions-${mood.timestamp}`}
                 accessibilityLabel={`Actions for ${moodData.label} entry`}
