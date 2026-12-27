@@ -52,6 +52,7 @@ import {
     type MoodEntryFormValues,
     type MoodEntryStepId,
 } from "./entry/moodEntryDraft";
+import { CONTEXT_LIMIT_MESSAGE, CONTEXT_LIMIT_TITLE, isContextFull } from "./entry/contextLimit";
 import { editorOpened, whenNoEditorIsOpen } from "./entry/openEditors";
 import { useHasNote, useNoteDraft, useNoteText, type NoteDraft } from "./entry/noteDraft";
 
@@ -640,7 +641,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                         normalizeEntryPresetKey(context) ===
                         normalizeEntryPresetKey(result.value)
                 );
-                return exists ? current : [...current, result.value];
+                return exists || isContextFull(current) ? current : [...current, result.value];
             });
             setNewContextName("");
             // A new preset is written to storage; an existing one is only selected.
@@ -802,6 +803,11 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
         };
     };
 
+    const tellContextIsFull = () => {
+        haptics.reject();
+        alert(CONTEXT_LIMIT_TITLE, CONTEXT_LIMIT_MESSAGE);
+    };
+
     const renderContextChips = (
         label: string,
         options: string[],
@@ -822,6 +828,15 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                     badge={chosen.length > 0 ? `${chosen.length} selected` : undefined}
                     action={action}
                 />
+                {isContextFull(chosen) && (
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        className="mb-2"
+                        style={[typography.bodySm, { color: get("textMuted") }]}
+                    >
+                        {CONTEXT_LIMIT_MESSAGE}
+                    </Text>
+                )}
                 <View className="flex-row flex-wrap gap-2">
                     {words.map((word) => {
                         const isSelected = chosen.includes(word);
@@ -835,12 +850,15 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
                                 borderColor={chipColors.border ?? chipColors.bg}
                                 textColor={chipColors.text}
                                 onPress={unlessSaving(() => {
+                                    if (!isSelected && isContextFull(chosen)) {
+                                        tellContextIsFull();
+                                        return;
+                                    }
                                     haptics.tick();
-                                    setChosen((previous) =>
-                                        previous.includes(word)
-                                            ? previous.filter((item) => item !== word)
-                                            : [...previous, word]
-                                    );
+                                    setChosen((previous) => {
+                                        if (previous.includes(word)) return previous.filter((item) => item !== word);
+                                        return isContextFull(previous) ? previous : [...previous, word];
+                                    });
                                 })}
                             />
                         );
@@ -852,7 +870,7 @@ const BaseMoodEntryModal: React.FC<BaseMoodEntryModalProps> = ({
 
     const addContextAction = onCreateContextTag
         ? renderAddPresetButton({
-              onPress: unlessSaving(openCreateContextModal),
+              onPress: unlessSaving(() => (isContextFull(contextTags) ? tellContextIsFull() : openCreateContextModal())),
               color: isDark ? colors.dusk.bgSelected.dark : colors.dusk.bgSelected.light,
               textColor: isDark
                   ? colors.neutral.textSelected.dark

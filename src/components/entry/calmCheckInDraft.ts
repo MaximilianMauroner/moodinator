@@ -1,5 +1,6 @@
 import type { ContextLine } from "../../../domain/contextPhrases";
 import type { Emotion } from "@db/types";
+import { isContextFull } from "./contextLimit";
 import { createMoodOnlyEntryValues, type MoodEntryFormValues } from "./moodEntryDraft";
 
 export type CheckInSheet = "note" | "mood" | null;
@@ -64,6 +65,7 @@ export function checkInReducer(
       if (action.id !== state.id) return state;
       const field = CONTEXT_FIELDS[action.line];
       const others = (state.draft[field] ?? []).filter((tag) => tag !== action.tag);
+      if (action.selected && isContextFull(others)) return state;
       return {
         ...state,
         draft: { ...state.draft, [field]: action.selected ? [...others, action.tag] : others },
