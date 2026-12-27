@@ -4,11 +4,14 @@ const mocks = vi.hoisted(() => ({
   exportMoods: vi.fn(),
   importMoods: vi.fn(),
   classifyBackupFile: vi.fn(),
+  clearInternalBackups: vi.fn(),
   clearMoodData: vi.fn(),
   createBackup: vi.fn(),
+  deleteCachedImportCopy: vi.fn(),
   getBackupInfo: vi.fn(),
   getBackupFolder: vi.fn(),
   setBackupFolder: vi.fn(),
+  withBackupAccess: vi.fn((op: () => Promise<unknown>) => op()),
   addMissingFromHistory: vi.fn(),
   invalidate: vi.fn(),
   ensureFresh: vi.fn(),
@@ -34,10 +37,13 @@ vi.mock("@/services/presetSyncService", () => ({
 vi.mock("@db/backgroundBackup", () => ({ registerBackgroundBackupTask: vi.fn() }));
 vi.mock("@db/backup", () => ({
   classifyBackupFile: mocks.classifyBackupFile,
+  clearInternalBackups: mocks.clearInternalBackups,
   createBackup: mocks.createBackup,
+  deleteCachedImportCopy: mocks.deleteCachedImportCopy,
   getBackupInfo: mocks.getBackupInfo,
   getBackupFolder: mocks.getBackupFolder,
   setBackupFolder: mocks.setBackupFolder,
+  withBackupAccess: mocks.withBackupAccess,
 }));
 
 vi.mock("@/shared/state/moodsStore", () => ({
@@ -49,11 +55,12 @@ vi.mock("@/shared/state/moodsStore", () => ({
   },
 }));
 
-import { dataPortabilityService } from "../../src/services/dataPortabilityService";
+import { dataPortabilityService, InternalBackupDeleteError } from "../../src/services/dataPortabilityService";
 
 describe("dataPortabilityService", () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset());
+    mocks.withBackupAccess.mockImplementation((op: () => Promise<unknown>) => op());
   });
 
   it("resolves export ranges and file names", async () => {
@@ -90,6 +97,35 @@ describe("dataPortabilityService", () => {
       const day = new Date(year, month, date, 12);
       const request = dataPortabilityService.resolveExportRequest({ range: "custom", customStartDate: day, customEndDate: day });
       expect(request).toMatchObject({ ok: true, payload: { endDate: Date.parse(end) } });
+    });
+
+    it("uses local calendar dates in export filenames after local midnight", () => {
+      process.env.TZ = "Europe/Vienna";
+      const customStartDate = new Date(2026, 5, 4, 0, 30);
+      const customEndDate = new Date(2026, 5, 10, 0, 30);
+      const now = new Date(2026, 5, 10, 0, 30);
+
+      const custom = dataPortabilityService.resolveExportRequest({
+        range: "custom",
+        customStartDate,
+        customEndDate,
+        now,
+      });
+      const full = dataPortabilityService.resolveExportRequest({
+        range: "full",
+        customStartDate,
+        customEndDate,
+        now,
+      });
+
+      expect(custom).toMatchObject({
+        ok: true,
+        fileName: "moodinator-export-2026-06-04-to-2026-06-10.json",
+      });
+      expect(full).toMatchObject({
+        ok: true,
+        fileName: "moodinator-export-full-2026-06-10.json",
+      });
     });
   });
 
@@ -157,28 +193,48 @@ describe("dataPortabilityService", () => {
   it("uses the checked contents and preview for the destructive replacement prompt", async () => {
     const file = { kind: "good", contents: "[]", preview: { entryCount: 0 } };
     mocks.classifyBackupFile.mockResolvedValue(file);
-    expect(await dataPortabilityService.readImportFile("file:///selected.json")).toEqual(file);
-    expect(mocks.classifyBackupFile).toHaveBeenCalledWith("file:///selected.json");
+    expect(await dataPortabilityService.readImportFile("file:///cache/DocumentPicker/selected.json")).toEqual(file);
+    expect(mocks.classifyBackupFile).toHaveBeenCalledWith("file:///cache/DocumentPicker/selected.json");
+    expect(mocks.deleteCachedImportCopy).toHaveBeenCalledWith("file:///cache/DocumentPicker/selected.json");
     expect(dataPortabilityService.summarizeImportPreview(file.preview)).toBe(
       "The selected file contains 0 entries. Importing replaces your current local Moodinator data."
     );
   });
 
-  it.each(["damaged", "unavailable"])("rejects a %s file before replacement", async (kind) => {
+  it.each(["damaged", "unavailable"])("rejects a %s file before replacement and cleans up picker cache copy", async (kind) => {
     mocks.classifyBackupFile.mockResolvedValue({ kind, message: "Cannot restore" });
-    await expect(dataPortabilityService.readImportFile("file:///selected.json")).rejects.toThrow("Cannot restore");
+    await expect(dataPortabilityService.readImportFile("file:///cache/DocumentPicker/selected.json")).rejects.toThrow("Cannot restore");
+    expect(mocks.deleteCachedImportCopy).toHaveBeenCalledWith("file:///cache/DocumentPicker/selected.json");
     expect(mocks.importMoods).not.toHaveBeenCalled();
   });
 
-  it("deletes local mood data and refreshes mood history", async () => {
+  it("deletes local mood data and in-app backups and refreshes mood history", async () => {
     mocks.clearMoodData.mockResolvedValue(undefined);
+    mocks.clearInternalBackups.mockResolvedValue(undefined);
     mocks.ensureFresh.mockResolvedValue(undefined);
 
     await dataPortabilityService.deleteLocalMoodData();
 
+    expect(mocks.withBackupAccess).toHaveBeenCalledTimes(1);
     expect(mocks.clearMoodData).toHaveBeenCalledTimes(1);
+    expect(mocks.clearInternalBackups).toHaveBeenCalledTimes(1);
     expect(mocks.reconcileRemindersAfterMoodChange).toHaveBeenCalledTimes(1);
     expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+    expect(mocks.ensureFresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws InternalBackupDeleteError after deleting mood data if clearing in-app backups fails", async () => {
+    mocks.clearMoodData.mockResolvedValue(undefined);
+    mocks.clearInternalBackups.mockRejectedValue(new Error("cannot unlink"));
+    mocks.ensureFresh.mockResolvedValue(undefined);
+
+    await expect(dataPortabilityService.deleteLocalMoodData()).rejects.toBeInstanceOf(
+      InternalBackupDeleteError
+    );
+
+    expect(mocks.clearMoodData).toHaveBeenCalledTimes(1);
+    expect(mocks.invalidate).toHaveBeenCalledTimes(1);
+    expect(mocks.reconcileRemindersAfterMoodChange).toHaveBeenCalledTimes(1);
     expect(mocks.ensureFresh).toHaveBeenCalledTimes(1);
   });
 

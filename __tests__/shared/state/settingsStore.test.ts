@@ -280,4 +280,42 @@ describe("useSettingsStore", () => {
 
     vi.doUnmock("@db/client");
   });
+
+  test("rolls back optimistic state when persistence fails so a retry can succeed", async () => {
+    const initial = [{ name: "Happy", category: "positive" as const }];
+    useSettingsStore.setState({ emotions: initial, hapticsEnabled: true });
+
+    vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error("disk full"));
+    const next = [...initial, { name: "BrandNew", category: "positive" as const }];
+    await expect(useSettingsStore.getState().setEmotions(next)).rejects.toThrow("disk full");
+
+    expect(useSettingsStore.getState().emotions).toEqual(initial);
+
+    // Also rolls back haptics global flag on failure.
+    vi.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error("disk full"));
+    await expect(useSettingsStore.getState().setHapticsEnabled(false)).rejects.toThrow("disk full");
+    expect(useSettingsStore.getState().hapticsEnabled).toBe(true);
+    expect(setHapticsEnabledGlobal).toHaveBeenLastCalledWith(true);
+  });
+
+  test("does not clobber a newer change when an earlier write fails", async () => {
+    const initial = [{ name: "Happy", category: "positive" as const }];
+    const first = [...initial, { name: "First", category: "positive" as const }];
+    const second = [...initial, { name: "Second", category: "positive" as const }];
+    useSettingsStore.setState({ emotions: initial });
+
+    let rejectFirst!: (error: Error) => void;
+    vi.mocked(AsyncStorage.setItem)
+      .mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectFirst = reject; }))
+      .mockResolvedValueOnce(undefined);
+
+    const p1 = useSettingsStore.getState().setEmotions(first);
+    const p2 = useSettingsStore.getState().setEmotions(second);
+    await p2;
+
+    rejectFirst(new Error("first failed"));
+    await expect(p1).rejects.toThrow("first failed");
+
+    expect(useSettingsStore.getState().emotions).toEqual(second);
+  });
 });

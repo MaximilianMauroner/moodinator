@@ -339,7 +339,7 @@ export const SameAsYesterdayButton: React.FC<SameAsYesterdayButtonProps> = ({
                               color: getMoodData(previewEntry.mood, previewEntry.moodScale).colorHex,
                             }}
                           >
-                            {previewEntry.mood}
+                            {getMoodData(previewEntry.mood, previewEntry.moodScale).value}
                           </Text>
                         </View>
                         <View>

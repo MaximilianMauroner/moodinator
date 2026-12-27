@@ -29,18 +29,22 @@ const AUTOMATIC_BACKUPS_KEY = "automaticBackupsEnabled"; // iOS only
 const DEFAULT_BACKUP_DIR = `${FileSystem.documentDirectory}MoodinatorBackups/`;
 
 // Legacy location introduced previously on iOS. Keep a migration path so existing backups remain visible.
-const LEGACY_IOS_CACHE_BACKUP_DIR =
-  Platform.OS === "ios" && FileSystem.cacheDirectory
+function getLegacyIosCacheBackupDir(): string | null {
+  return Platform.OS === "ios" && FileSystem.cacheDirectory
     ? `${FileSystem.cacheDirectory}MoodinatorBackups/`
     : null;
+}
 
-// Listing, writing and retention can all trigger migration. Serialize the entire
-// operation so retention cannot remove a copy while its source is being retired.
-let iosBackupQueue = Promise.resolve();
-function withBackupAccess<T>(operation: () => Promise<T>): Promise<T> {
-  if (Platform.OS !== "ios") return operation();
-  const result = iosBackupQueue.then(operation);
-  iosBackupQueue = result.then(() => undefined, () => undefined);
+// Listing, writing, retention, and local data deletion all share one queue so
+// an in-flight backup cannot race with migration, retention, or deletion.
+let backupAccessQueue = Promise.resolve();
+export function withBackupAccess<T>(
+  operation: (tools: { clearInternalBackups: () => Promise<void> }) => Promise<T>
+): Promise<T> {
+  const result = backupAccessQueue.then(() =>
+    operation({ clearInternalBackups: clearInternalBackupsUnlocked })
+  );
+  backupAccessQueue = result.then(() => undefined, () => undefined);
   return result;
 }
 
@@ -102,7 +106,7 @@ async function readManagedBackup(uri: string, skipped: SkippedBackups): Promise<
 }
 
 async function migrateLegacyIosCacheBackupsIfNeeded(skipped: SkippedBackups): Promise<void> {
-  const cache = LEGACY_IOS_CACHE_BACKUP_DIR;
+  const cache = getLegacyIosCacheBackupDir();
   if (!cache || cache === DEFAULT_BACKUP_DIR || !(await FileSystem.getInfoAsync(cache)).exists) return;
 
   for (const name of await FileSystem.readDirectoryAsync(cache)) {
@@ -429,6 +433,114 @@ async function applyRetention(createdBackupUri?: string): Promise<number> {
     throw failures[0];
   }
   return filesToDelete.length;
+}
+
+const TEMP_EXPORT_FILE_PATTERN = /^(?:moodinator-export-.*\.json|therapy-export-.*\.csv)$/;
+
+function isInsideAppCache(uri: string): boolean {
+  const cacheDir = FileSystem.cacheDirectory;
+  if (!cacheDir || !uri || uri.startsWith("content://")) return false;
+  const normalizedCache = cacheDir.endsWith("/") ? cacheDir : `${cacheDir}/`;
+  if (!uri.startsWith(normalizedCache)) return false;
+
+  const relative = uri.slice(normalizedCache.length);
+  if (!relative || relative.split("/").includes("..")) return false;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(uri);
+  } catch {
+    return false;
+  }
+  if (!decoded.startsWith(normalizedCache)) return false;
+  const decodedRelative = decoded.slice(normalizedCache.length);
+  return Boolean(decodedRelative) && !decodedRelative.split("/").includes("..");
+}
+
+/**
+ * Deletes an Expo DocumentPicker cache copy after reading an import file.
+ * Strictly refuses any path outside the app's own cache directory so a
+ * user's original file is never touched.
+ */
+export async function deleteCachedImportCopy(uri: string): Promise<void> {
+  if (!isInsideAppCache(uri)) return;
+  try {
+    await FileSystem.deleteAsync(uri, { idempotent: true });
+  } catch (error) {
+    console.warn("Could not delete cached import copy:", error);
+  }
+}
+
+async function clearDirectoryFiles(directory: string, filter?: (name: string) => boolean): Promise<unknown[]> {
+  const failures: unknown[] = [];
+  let dirInfo: FileSystem.FileInfo;
+  try {
+    dirInfo = await FileSystem.getInfoAsync(directory);
+  } catch (error) {
+    failures.push(error);
+    return failures;
+  }
+  if (!dirInfo.exists) return failures;
+
+  let names: string[];
+  try {
+    names = await FileSystem.readDirectoryAsync(directory);
+  } catch (error) {
+    failures.push(error);
+    return failures;
+  }
+
+  for (const name of names) {
+    if (filter && !filter(name)) continue;
+    try {
+      await FileSystem.deleteAsync(`${directory}${name}`, { idempotent: true });
+    } catch (error) {
+      console.error(`Could not delete in-app file ${name}:`, error);
+      failures.push(error);
+    }
+  }
+  return failures;
+}
+
+/**
+ * Deletes private in-app backups, leftover temporary cache exports, and
+ * leftover DocumentPicker cache copies. Never touches user-selected SAF
+ * (content://) folders or external exports.
+ */
+async function clearInternalBackupsUnlocked(): Promise<void> {
+  const failures: unknown[] = [];
+
+  failures.push(...(await clearDirectoryFiles(DEFAULT_BACKUP_DIR)));
+
+  const legacyDir = getLegacyIosCacheBackupDir();
+  if (legacyDir && legacyDir !== DEFAULT_BACKUP_DIR) {
+    failures.push(...(await clearDirectoryFiles(legacyDir)));
+  }
+
+  if (FileSystem.cacheDirectory) {
+    const cacheDir = FileSystem.cacheDirectory.endsWith("/")
+      ? FileSystem.cacheDirectory
+      : `${FileSystem.cacheDirectory}/`;
+    failures.push(
+      ...(await clearDirectoryFiles(cacheDir, (name) =>
+        TEMP_EXPORT_FILE_PATTERN.test(name)
+      ))
+    );
+    failures.push(...(await clearDirectoryFiles(`${cacheDir}DocumentPicker/`)));
+  }
+
+  if (failures.length > 0) {
+    throw failures[0];
+  }
+
+  const folderUri = await getBackupFolder();
+  if (!folderUri) {
+    await AsyncStorage.removeItem(LAST_BACKUP_KEY);
+  }
+}
+
+export function clearInternalBackups(): Promise<void> {
+  return withBackupAccess(clearInternalBackupsUnlocked);
 }
 
 /**

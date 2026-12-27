@@ -46,7 +46,16 @@ vi.mock("@/constants/colors", () => ({
   useThemeColors: () => ({ isDark: true, get: () => "black", getCategoryColors: () => ({ bg: "black", text: "white" }) }),
 }));
 vi.mock("@/constants/moodScaleInterpretation", () => ({
-  getMoodRatingDisplay: () => ({ label: "Good", colorHex: "green", backgroundHex: "black", borderColor: "gray" }),
+  getMoodRatingDisplay: (value: number, _isDark: boolean, scale?: { lowerIsBetter?: boolean }) => {
+    const normalized = scale?.lowerIsBetter === false ? 10 - value : value;
+    return {
+      value: normalized,
+      label: normalized <= 1 ? "Great" : normalized >= 10 ? "Overwhelmed" : "Good",
+      colorHex: "green",
+      backgroundHex: "black",
+      borderColor: "gray",
+    };
+  },
 }));
 vi.mock("@/shared/state/settingsStore", () => ({
   useSettingsStore: (select: (state: { historyCardStyle: string }) => unknown) => select({ historyCardStyle: gestures.cardStyle }),
@@ -97,6 +106,7 @@ test("a restored entry cannot inherit a recycled row's collapsed delete animatio
 
 test("a history card shows with whom and doing what next to where", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  gestures.cardStyle = "minimal";
   const entry: MoodEntry = { id: 1, mood: 2, timestamp: 1000, note: null, emotions: [], energy: null,
     contextTags: ["Home"], contextWith: ["Partner"], contextDoing: ["Chores"],
     moodScale: { version: 1, min: 0, max: 10, lowerIsBetter: true }, basedOnEntryId: null };
@@ -104,3 +114,32 @@ test("a history card shows with whom and doing what next to where", async () => 
   const texts = renderer.root.findAll((node) => String(node.type) === "Text").map((node) => node.props.children);
   expect(texts).toEqual(expect.arrayContaining(["#Home", "#Partner", "#Chores"]));
 });
+
+test.each(["minimal", "compact"] as const)(
+  "shows the normalized mood number and accessibility label for legacy v2 higher-is-better entries (%s)",
+  async (style) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    gestures.cardStyle = style;
+    const entry: MoodEntry = {
+      id: 42,
+      mood: 9,
+      timestamp: Date.UTC(2026, 5, 10, 12),
+      note: null,
+      emotions: [],
+      contextTags: [],
+      energy: null,
+      moodScale: { version: 2, min: 0, max: 10, lowerIsBetter: false },
+      basedOnEntryId: null,
+    };
+    await act(async () => {
+      renderer = create(<DisplayMoodItem mood={entry} onSwipeableWillOpen={() => {}} swipeThreshold={100} />);
+    });
+    const ratingNode = renderer.root.findByProps({ testID: `mood-entry-rating-${entry.timestamp}` });
+    expect(ratingNode.props.children).toBe(1);
+    const cardButton = renderer.root.findAllByProps({ accessibilityRole: "button" }).find((node) =>
+      typeof node.props.accessibilityLabel === "string" &&
+      node.props.accessibilityLabel.startsWith("Mood entry:")
+    );
+    expect(cardButton?.props.accessibilityLabel).toContain("Mood entry: Great (1)");
+  }
+);

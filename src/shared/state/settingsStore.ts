@@ -4,6 +4,7 @@ import type { Emotion } from "@db/types";
 import {
     DEFAULT_SETTINGS_SNAPSHOT,
     settingsService,
+    type SettingsSnapshot,
 } from "@/services/settingsService";
 import { setHapticsEnabled as setHapticsEnabledGlobal } from "@/lib/haptics";
 
@@ -39,79 +40,117 @@ export type SettingsStore = {
     setQuickEntryPrefs: (prefs: QuickEntryPrefs) => Promise<void>;
 };
 
-export const useSettingsStore = create<SettingsStore>((set) => ({
-    hydrated: false,
+const writeVersions = new Map<keyof SettingsSnapshot, number>();
+const inFlightCounts = new Map<keyof SettingsSnapshot, number>();
+const lastCommittedValues = new Map<keyof SettingsSnapshot, unknown>();
+const lastCommittedVersions = new Map<keyof SettingsSnapshot, number>();
 
-    showDetailedLabels: DEFAULT_SETTINGS_SNAPSHOT.showDetailedLabels,
-    devOptionsEnabled: DEFAULT_SETTINGS_SNAPSHOT.devOptionsEnabled,
-    hapticsEnabled: DEFAULT_SETTINGS_SNAPSHOT.hapticsEnabled,
-    historyCardStyle: DEFAULT_SETTINGS_SNAPSHOT.historyCardStyle,
-    checkInHand: DEFAULT_SETTINGS_SNAPSHOT.checkInHand,
+function bumpWriteVersion(key: keyof SettingsSnapshot): number {
+    const next = (writeVersions.get(key) ?? 0) + 1;
+    writeVersions.set(key, next);
+    return next;
+}
 
-    emotions: DEFAULT_SETTINGS_SNAPSHOT.emotions,
-    contexts: DEFAULT_SETTINGS_SNAPSHOT.contexts,
-    contextWithOptions: DEFAULT_SETTINGS_SNAPSHOT.contextWithOptions,
-    contextDoingOptions: DEFAULT_SETTINGS_SNAPSHOT.contextDoingOptions,
-    quickEntryPrefs: DEFAULT_SETTINGS_SNAPSHOT.quickEntryPrefs,
+export const useSettingsStore = create<SettingsStore>((set, get) => {
+    async function persistSetting<K extends keyof SettingsSnapshot>(
+        key: K,
+        value: SettingsSnapshot[K],
+        persist: (next: SettingsSnapshot[K]) => Promise<void>,
+        onApply?: (applied: SettingsSnapshot[K]) => void
+    ): Promise<void> {
+        const activeCount = inFlightCounts.get(key) ?? 0;
+        if (activeCount === 0) {
+            lastCommittedValues.set(key, get()[key]);
+        }
+        inFlightCounts.set(key, activeCount + 1);
+        const version = bumpWriteVersion(key);
 
-    hydrate: async () => {
-        const snapshot = await settingsService.load();
-        setHapticsEnabledGlobal(snapshot.hapticsEnabled);
+        onApply?.(value);
+        set({ [key]: value } as Pick<SettingsStore, K>);
 
-        set({
-            hydrated: true,
-            ...snapshot,
-        });
-    },
+        try {
+            await persist(value);
+            if (version >= (lastCommittedVersions.get(key) ?? 0)) {
+                lastCommittedVersions.set(key, version);
+                lastCommittedValues.set(key, value);
+            }
+        } catch (error) {
+            if (writeVersions.get(key) === version) {
+                const rollback = lastCommittedValues.get(key) as SettingsSnapshot[K];
+                onApply?.(rollback);
+                set({ [key]: rollback } as Pick<SettingsStore, K>);
+            }
+            throw error;
+        } finally {
+            const remaining = (inFlightCounts.get(key) ?? 1) - 1;
+            inFlightCounts.set(key, Math.max(0, remaining));
+        }
+    }
 
-    setShowDetailedLabels: async (value) => {
-        set({ showDetailedLabels: value });
-        await settingsService.setShowDetailedLabels(value);
-    },
+    return {
+        hydrated: false,
 
-    setDevOptionsEnabled: async (value) => {
-        set({ devOptionsEnabled: value });
-        await settingsService.setDevOptionsEnabled(value);
-    },
+        showDetailedLabels: DEFAULT_SETTINGS_SNAPSHOT.showDetailedLabels,
+        devOptionsEnabled: DEFAULT_SETTINGS_SNAPSHOT.devOptionsEnabled,
+        hapticsEnabled: DEFAULT_SETTINGS_SNAPSHOT.hapticsEnabled,
+        historyCardStyle: DEFAULT_SETTINGS_SNAPSHOT.historyCardStyle,
+        checkInHand: DEFAULT_SETTINGS_SNAPSHOT.checkInHand,
 
-    setHapticsEnabled: async (value) => {
-        setHapticsEnabledGlobal(value);
-        set({ hapticsEnabled: value });
-        await settingsService.setHapticsEnabled(value);
-    },
+        emotions: DEFAULT_SETTINGS_SNAPSHOT.emotions,
+        contexts: DEFAULT_SETTINGS_SNAPSHOT.contexts,
+        contextWithOptions: DEFAULT_SETTINGS_SNAPSHOT.contextWithOptions,
+        contextDoingOptions: DEFAULT_SETTINGS_SNAPSHOT.contextDoingOptions,
+        quickEntryPrefs: DEFAULT_SETTINGS_SNAPSHOT.quickEntryPrefs,
 
-    setHistoryCardStyle: async (value) => {
-        set({ historyCardStyle: value });
-        await settingsService.setHistoryCardStyle(value);
-    },
+        hydrate: async () => {
+            const snapshot = await settingsService.load();
+            setHapticsEnabledGlobal(snapshot.hapticsEnabled);
 
-    setCheckInHand: async (value) => {
-        set({ checkInHand: value });
-        await settingsService.setCheckInHand(value);
-    },
+            for (const key of Object.keys(snapshot) as (keyof SettingsSnapshot)[]) {
+                const version = bumpWriteVersion(key);
+                lastCommittedVersions.set(key, version);
+                lastCommittedValues.set(key, snapshot[key]);
+            }
 
-    setEmotions: async (values) => {
-        set({ emotions: values });
-        await settingsService.setEmotions(values);
-    },
+            set({
+                hydrated: true,
+                ...snapshot,
+            });
+        },
 
-    setContexts: async (values) => {
-        set({ contexts: values });
-        await settingsService.setContexts(values);
-    },
+        setShowDetailedLabels: (value) =>
+            persistSetting("showDetailedLabels", value, settingsService.setShowDetailedLabels),
 
-    setContextWithOptions: async (values) => {
-        set({ contextWithOptions: values });
-        await settingsService.setContextWithOptions(values);
-    },
+        setDevOptionsEnabled: (value) =>
+            persistSetting("devOptionsEnabled", value, settingsService.setDevOptionsEnabled),
 
-    setContextDoingOptions: async (values) => {
-        set({ contextDoingOptions: values });
-        await settingsService.setContextDoingOptions(values);
-    },
+        setHapticsEnabled: (value) =>
+            persistSetting(
+                "hapticsEnabled",
+                value,
+                settingsService.setHapticsEnabled,
+                setHapticsEnabledGlobal
+            ),
 
-    setQuickEntryPrefs: async (prefs) => {
-        set({ quickEntryPrefs: prefs });
-        await settingsService.setQuickEntryPrefs(prefs);
-    },
-}));
+        setHistoryCardStyle: (value) =>
+            persistSetting("historyCardStyle", value, settingsService.setHistoryCardStyle),
+
+        setCheckInHand: (value) =>
+            persistSetting("checkInHand", value, settingsService.setCheckInHand),
+
+        setEmotions: (values) =>
+            persistSetting("emotions", values, settingsService.setEmotions),
+
+        setContexts: (values) =>
+            persistSetting("contexts", values, settingsService.setContexts),
+
+        setContextWithOptions: (values) =>
+            persistSetting("contextWithOptions", values, settingsService.setContextWithOptions),
+
+        setContextDoingOptions: (values) =>
+            persistSetting("contextDoingOptions", values, settingsService.setContextDoingOptions),
+
+        setQuickEntryPrefs: (prefs) =>
+            persistSetting("quickEntryPrefs", prefs, settingsService.setQuickEntryPrefs),
+    };
+});

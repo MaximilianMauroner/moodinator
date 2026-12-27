@@ -54,34 +54,36 @@ async function shareJsonData(
     encoding: FileSystem.EncodingType.UTF8,
   });
 
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(fileUri, {
-      mimeType: "application/json",
-      dialogTitle: "Moodinator Export",
-    });
-    onComplete();
-  } else {
-    alert(
-      "Copy sensitive data?",
-      "Sharing is unavailable. Copying puts the full JSON export on your clipboard, where other apps may be able to read it.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Copy JSON",
-          onPress: () => {
-            void Clipboard.setStringAsync(jsonData)
-              .then(() => alert("Copied", "The JSON export was copied to your clipboard.", [{ text: "OK", onPress: onComplete }]))
-              .catch(() => alert("Error", "The export could not be copied."));
-          },
-        },
-      ]
-    );
-  }
-
   try {
-    await FileSystem.deleteAsync(fileUri, { idempotent: true });
-  } catch (e) {
-    console.warn("Cleanup failed:", e);
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(fileUri, {
+        mimeType: "application/json",
+        dialogTitle: "Moodinator Export",
+      });
+      onComplete();
+    } else {
+      alert(
+        "Copy sensitive data?",
+        "Sharing is unavailable. Copying puts the full JSON export on your clipboard, where other apps may be able to read it.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Copy JSON",
+            onPress: () => {
+              void Clipboard.setStringAsync(jsonData)
+                .then(() => alert("Copied", "The JSON export was copied to your clipboard.", [{ text: "OK", onPress: onComplete }]))
+                .catch(() => alert("Error", "The export could not be copied."));
+            },
+          },
+        ]
+      );
+    }
+  } finally {
+    try {
+      await FileSystem.deleteAsync(fileUri, { idempotent: true });
+    } catch (e) {
+      console.warn("Cleanup failed:", e);
+    }
   }
 }
 

@@ -52,7 +52,12 @@ function toggleName(names: string[], name: string): string[] {
 export function HistoryFilterSheet() {
   const isDark = useColorScheme() === "dark";
   const palette = filterPalette(isDark);
-  const { emotionOptions, contextOptions } = useEntrySettings();
+  const {
+    emotionOptions,
+    contextOptions,
+    contextWithOptions = [],
+    contextDoingOptions = [],
+  } = useEntrySettings();
   const filters = useMoodsStore((state) => state.filters);
   const setFilters = useMoodsStore((state) => state.setFilters);
 
@@ -101,7 +106,7 @@ export function HistoryFilterSheet() {
     haptics.tap();
     void Promise.all([
       moodService.getEmotionNames(),
-      moodService.getContextTags(),
+      moodService.getHistoryContextTags(),
     ]).then(([emotionNames, contextNames]) => {
       setPastEmotions(emotionNames);
       setPastContexts(contextNames);
@@ -118,8 +123,13 @@ export function HistoryFilterSheet() {
     [emotionOptions, pastEmotions, emotions],
   );
   const contextChoices = useMemo(
-    () => mergeFilterChoices(contextOptions, pastContexts, contexts),
-    [contextOptions, pastContexts, contexts],
+    () =>
+      mergeFilterChoices(
+        [...contextOptions, ...contextWithOptions, ...contextDoingOptions],
+        pastContexts,
+        contexts,
+      ),
+    [contextOptions, contextWithOptions, contextDoingOptions, pastContexts, contexts],
   );
 
   const dirty =
