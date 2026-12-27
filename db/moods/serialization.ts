@@ -124,6 +124,16 @@ function deserializeMoodScale(value: unknown): MoodScaleSnapshot {
 export const UNREADABLE_TIMESTAMP = 0;
 
 const SQLITE_UTC_DATETIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?$/;
+const ISO_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/;
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() + 1 === month &&
+    check.getUTCDate() === day
+  );
+}
 
 let hasWarnedAboutTimestamp = false;
 
@@ -155,6 +165,15 @@ export function parseStoredTimestamp(value: unknown): number | null {
         return date.getTime();
       }
       return null;
+    }
+    const isoDatePrefix = ISO_DATE_PREFIX.exec(trimmed);
+    if (isoDatePrefix) {
+      const year = Number(isoDatePrefix[1]);
+      const month = Number(isoDatePrefix[2]);
+      const day = Number(isoDatePrefix[3]);
+      if (!isValidCalendarDate(year, month, day)) {
+        return null;
+      }
     }
     const parsed = Date.parse(trimmed);
     if (!Number.isNaN(parsed)) {

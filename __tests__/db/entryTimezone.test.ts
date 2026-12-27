@@ -173,6 +173,8 @@ it("excludes unreadable timestamps from history summary oldestTimestamp, days, a
   await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 5, "");
   await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 6, "not-a-timestamp");
   await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 7, null);
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 8, "2026-02-31 12:00:00");
+  await db.runAsync("INSERT INTO moods (mood, timestamp) VALUES (?, ?);", 9, "2026-02-31T12:00:00.000Z");
 
   const summary = await getMoodHistorySummary();
 
@@ -181,6 +183,6 @@ it("excludes unreadable timestamps from history summary oldestTimestamp, days, a
   expect(summary.days[0].timestamp).toBe(validMs);
   expect(calculateStreak(summary.days).longest).toBe(1);
 
-  expect(await getAllMoods()).toHaveLength(5);
-  expect(JSON.parse(await exportMoods())).toHaveLength(5);
+  expect(await getAllMoods()).toHaveLength(7);
+  expect(JSON.parse(await exportMoods())).toHaveLength(7);
 });

@@ -773,7 +773,9 @@ export async function getMoodHistorySummary(): Promise<{
   const epochMs = `CASE
     WHEN typeof(timestamp) IN ('integer', 'real')
       THEN CAST(timestamp AS INTEGER)
-    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%' AND strftime('%s', timestamp) IS NOT NULL
+    WHEN typeof(timestamp) = 'text' AND timestamp LIKE '%-%'
+      AND date(substr(trim(timestamp), 1, 10)) = substr(trim(timestamp), 1, 10)
+      AND strftime('%s', timestamp) IS NOT NULL
       THEN CAST(strftime('%s', timestamp) AS INTEGER) * 1000
     WHEN typeof(timestamp) = 'text' AND length(trim(timestamp)) > 0 AND trim(timestamp) NOT GLOB '*[^0-9]*'
       THEN CAST(trim(timestamp) AS INTEGER)
