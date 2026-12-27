@@ -52,3 +52,18 @@ it("lists where, with whom and doing what for a saved entry", async () => {
     await act(async () => renderer.unmount());
   }
 });
+
+it("gives Close a 44 point target", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  let renderer!: ReactTestRenderer;
+  await act(async () => {
+    renderer = create(<DayDetailModal visible date={new Date(2026, 9, 4)} entries={[]} onClose={vi.fn()} />);
+  });
+  try {
+    const close = renderer.root.findByProps({ accessibilityLabel: "Close" });
+    expect(close.props.className).toContain("min-h-[44px]");
+    expect(close.props.className).toContain("min-w-[44px]");
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
