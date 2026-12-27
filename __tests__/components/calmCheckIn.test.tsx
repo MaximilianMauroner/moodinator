@@ -430,9 +430,11 @@ it("steps energy with large controls and stops at both ends", async () => {
   }
   await press(up);
   expect(byTestId("energy-level-0").props.accessibilityState.selected).toBe(true);
+  expect(button(up).props.accessibilityValue.text).toBe("Drained, 0 of 10");
   expect(button(down).props.disabled).toBe(true);
   await press(up);
   expect(byTestId("energy-level-1").props.accessibilityState.selected).toBe(true);
+  expect(button(down).props.accessibilityValue.text).toBe("Very low, 1 of 10");
   await press(down);
   expect(byTestId("energy-level-0").props.accessibilityState.selected).toBe(true);
   await pressTestId("energy-level-10");

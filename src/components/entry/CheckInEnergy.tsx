@@ -34,6 +34,7 @@ export function CheckInEnergy({ value, onChange }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={decrease ? "Decrease energy level" : "Increase energy level"}
+        accessibilityValue={value === null ? undefined : { text: `${ENERGY_LABELS[value]}, ${value} of 10` }}
         accessibilityState={{ disabled }}
         disabled={disabled}
         className="min-h-[44px] min-w-[44px] items-center justify-center rounded-full"
@@ -103,7 +104,7 @@ export function CheckInEnergy({ value, onChange }: Props) {
           })}
         </View>
       </GestureDetector>
-      <View className="flex-row items-center justify-between flex-wrap gap-1">
+      <View className="mt-2 flex-row items-center justify-between flex-wrap gap-1">
         <Text style={caption}>Drained</Text>
         <View className="flex-row gap-2">
           {stepButton(-1)}
