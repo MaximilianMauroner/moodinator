@@ -384,27 +384,91 @@ export async function getMoodsPaginated(
       params.push(...bounds);
     }
   }
-  for (const emotion of filters.emotions ?? []) {
-    conditions.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(emotions) THEN emotions ELSE '[]' END) AS item
-      WHERE (CASE WHEN item.type = 'text' THEN item.value ELSE json_extract(item.value, '$.name') END) = ? COLLATE NOCASE)`);
-    params.push(emotion);
+  if (filters.emotions?.length) {
+    const requestedKeys = new Set(
+      filters.emotions.map((e) => e.trim().toLowerCase()).filter(Boolean)
+    );
+    const emotionVariantsByKey = new Map<string, Set<string>>();
+    if (requestedKeys.size > 0) {
+      const emotionRows = await db.getAllAsync<Pick<MoodRow, "emotions">>(
+        "SELECT emotions FROM moods WHERE emotions IS NOT NULL AND emotions != '[]';"
+      );
+      for (const row of emotionRows) {
+        for (const item of parseHistoryEmotions(row.emotions)) {
+          const key = item.name.toLowerCase();
+          if (!requestedKeys.has(key)) continue;
+          let set = emotionVariantsByKey.get(key);
+          if (!set) {
+            set = new Set();
+            emotionVariantsByKey.set(key, set);
+          }
+          set.add(item.name);
+        }
+      }
+    }
+    for (const emotion of filters.emotions) {
+      const trimmed = emotion.trim();
+      const variants = Array.from(
+        new Set([trimmed, ...(emotionVariantsByKey.get(trimmed.toLowerCase()) ?? [])])
+      );
+      const placeholders = variants.map(() => "?").join(", ");
+      conditions.push(`EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(emotions) THEN emotions ELSE '[]' END) AS item
+        WHERE trim(CASE WHEN item.type = 'text' THEN item.value ELSE COALESCE(json_extract(item.value, '$.name'), '') END) COLLATE NOCASE IN (${placeholders}))`);
+      params.push(...variants);
+    }
   }
-  const matchesContextChoice = (column: "context_with" | "context_doing") => `(
-    CASE
-      WHEN json_valid(${column}) AND json_type(${column}) = 'array'
-        THEN EXISTS (SELECT 1 FROM json_each(${column}) AS item
-          WHERE item.type = 'text' AND trim(item.value) = ? COLLATE NOCASE)
-      ELSE ${column} IS NOT NULL AND trim(${column}) = ? COLLATE NOCASE
-    END
-  )`;
-  for (const context of filters.contexts ?? []) {
-    conditions.push(`(
-      EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
-        WHERE item.type = 'text' AND trim(item.value) = ? COLLATE NOCASE)
-      OR ${matchesContextChoice("context_with")}
-      OR ${matchesContextChoice("context_doing")}
-    )`);
-    params.push(context, context, context, context, context);
+  if (filters.contexts?.length) {
+    const requestedKeys = new Set(
+      filters.contexts.map((c) => c.trim().toLowerCase()).filter(Boolean)
+    );
+    const contextVariantsByKey = new Map<string, Set<string>>();
+    if (requestedKeys.size > 0) {
+      const contextRows = await db.getAllAsync<
+        Pick<MoodRow, "context_tags" | "context_with" | "context_doing">
+      >("SELECT context_tags, context_with, context_doing FROM moods;");
+      for (const row of contextRows) {
+        const labels = [
+          ...parseHistoryContextTags(row.context_tags),
+          ...deserializeContextChoices(row.context_with),
+          ...deserializeContextChoices(row.context_doing),
+        ];
+        for (const label of labels) {
+          const key = label.toLowerCase();
+          if (!requestedKeys.has(key)) continue;
+          let set = contextVariantsByKey.get(key);
+          if (!set) {
+            set = new Set();
+            contextVariantsByKey.set(key, set);
+          }
+          set.add(label);
+        }
+      }
+    }
+    const matchesContextChoice = (
+      column: "context_with" | "context_doing",
+      placeholders: string
+    ) => `(
+      CASE
+        WHEN json_valid(${column}) AND json_type(${column}) = 'array'
+          THEN EXISTS (SELECT 1 FROM json_each(${column}) AS item
+            WHERE item.type = 'text' AND trim(item.value) COLLATE NOCASE IN (${placeholders}))
+        ELSE ${column} IS NOT NULL AND trim(${column}) COLLATE NOCASE IN (${placeholders})
+      END
+    )`;
+    for (const context of filters.contexts) {
+      const trimmed = context.trim();
+      const variants = Array.from(
+        new Set([trimmed, ...(contextVariantsByKey.get(trimmed.toLowerCase()) ?? [])])
+      );
+      const placeholders = variants.map(() => "?").join(", ");
+      conditions.push(`(
+        EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(context_tags) THEN context_tags ELSE '[]' END) AS item
+          WHERE item.type = 'text' AND trim(item.value) COLLATE NOCASE IN (${placeholders}))
+        OR ${matchesContextChoice("context_with", placeholders)}
+        OR ${matchesContextChoice("context_doing", placeholders)}
+      )`);
+      params.push(...variants, ...variants, ...variants, ...variants, ...variants);
+    }
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 

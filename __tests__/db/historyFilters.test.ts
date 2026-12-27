@@ -87,3 +87,27 @@ it("filters history by With and Doing tags without polluting Where-only getConte
   const paddedWhere = db.__addMood({ context_tags: '[" Home "]' });
   expect((await query({ contexts: ["Home"] })).data.map((e) => e.id)).toEqual([paddedWhere.id]);
 });
+
+it("matches non-ASCII case variants for a single Context or Emotion filter chip", async () => {
+  const withPlainUpper = db.__addMood({ context_with: "Ärztin" });
+  const withListLower = db.__addMood({ context_with: '["ärztin"]' });
+  const doingPlainUpper = db.__addMood({ context_doing: "Üben" });
+  const doingListLower = db.__addMood({ context_doing: '["üben"]' });
+  const whereUpper = db.__addMood({ context_tags: '["Büro"]' });
+  const whereLower = db.__addMood({ context_tags: '["büro"]' });
+  const emotionObjUpper = db.__addMood({ emotions: '[{"name":"Ärger","category":"negative"}]' });
+  const emotionStrLower = db.__addMood({ emotions: '["ärger"]' });
+
+  expect((await query({ contexts: ["ärztin"] })).data.map((e) => e.id).sort((a, b) => a - b)).toEqual(
+    [withPlainUpper.id, withListLower.id]
+  );
+  expect((await query({ contexts: ["üben"] })).data.map((e) => e.id).sort((a, b) => a - b)).toEqual(
+    [doingPlainUpper.id, doingListLower.id]
+  );
+  expect((await query({ contexts: ["büro"] })).data.map((e) => e.id).sort((a, b) => a - b)).toEqual(
+    [whereUpper.id, whereLower.id]
+  );
+  expect((await query({ emotions: ["ärger"] })).data.map((e) => e.id).sort((a, b) => a - b)).toEqual(
+    [emotionObjUpper.id, emotionStrLower.id]
+  );
+});
