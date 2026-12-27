@@ -4,6 +4,9 @@
  */
 export type ContextLine = "at" | "with" | "doing";
 
+/** The most tags an entry stores for each line. */
+export const MAX_CONTEXT_TAGS = 50;
+
 export const CONTEXT_LINES: readonly ContextLine[] = ["at", "with", "doing"];
 
 // Only tags whose phrase is not simply the lowercase tag are listed. Keys are

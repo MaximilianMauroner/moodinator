@@ -4,8 +4,10 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useThemeColors } from "@/constants/colors";
 import { typography } from "@/constants/typography";
 import { haptics } from "@/lib/haptics";
+import { Alert } from "@/components/ui/AppAlert";
 import { CONTEXT_LINES, type ContextLine } from "../../../domain/contextPhrases";
 import { CheckInChip } from "./CheckInChip";
+import { CONTEXT_LIMIT_MESSAGE, CONTEXT_LIMIT_TITLE, isContextFull } from "./contextLimit";
 
 type Props = {
   options: Record<ContextLine, readonly string[]>;
@@ -25,7 +27,7 @@ const PLACEHOLDERS: Record<ContextLine, string> = { at: "e.g. Gym", with: "e.g. 
 const NOUNS: Record<ContextLine, string> = { at: "place", with: "person", doing: "activity" };
 export const MAX_CONTEXT_OPTION_LENGTH = 30;
 
-/** Context in Today's check-in: one row of chips per line, any number of choices. */
+/** Context in Today's check-in: one row of chips per line, with several choices each. */
 export function CheckInContextChips({ options, values, onChange, onAdd }: Props) {
   const { get } = useThemeColors();
   const [adding, setAdding] = useState<ContextLine | null>(null);
@@ -34,6 +36,12 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
   const stopAdding = () => {
     setAdding(null);
     setText("");
+  };
+  /** Runs a step that adds a tag, or says why it cannot. */
+  const ifRoom = (line: ContextLine, add: () => void) => {
+    if (!isContextFull(values[line])) return add();
+    haptics.reject();
+    Alert.alert(CONTEXT_LIMIT_TITLE, CONTEXT_LIMIT_MESSAGE);
   };
   const submit = async (line: ContextLine) => {
     const name = text.trim();
@@ -65,12 +73,22 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
             <Text accessibilityRole="header" style={[typography.bodySm, { color: get("textMuted"), fontWeight: "600" }]}>
               {TITLES[line]}
             </Text>
+            {isContextFull(chosen) && (
+              <Text accessibilityLiveRegion="polite" style={[typography.bodySm, { color: get("textMuted") }]}>
+                {CONTEXT_LIMIT_MESSAGE}
+              </Text>
+            )}
             <View className="flex-row flex-wrap gap-1.5">
               {words.map((word) => (
                 <CheckInChip tile fit key={word} label={word} selected={chosen.includes(word)}
                   onPress={() => {
-                    haptics.tick();
-                    onChange(line, word, !chosen.includes(word));
+                    const selected = !chosen.includes(word);
+                    const change = () => {
+                      haptics.tick();
+                      onChange(line, word, selected);
+                    };
+                    if (selected) ifRoom(line, change);
+                    else change();
                   }} />
               ))}
               {onAdd && (adding === line ? (
@@ -96,10 +114,10 @@ export function CheckInContextChips({ options, values, onChange, onAdd }: Props)
               ) : (
                 <Pressable testID={`context-add-${line}`} accessibilityRole="button"
                   accessibilityLabel={line === "doing" ? "Add an activity" : `Add a ${NOUNS[line]}`}
-                  onPress={() => {
+                  onPress={() => ifRoom(line, () => {
                     setText("");
                     setAdding(line);
-                  }}
+                  })}
                   className="flex-row items-center gap-1 active:opacity-70"
                   style={{ minHeight: 44, borderRadius: 14, paddingHorizontal: 12, borderWidth: 1, borderStyle: "dashed", borderColor: get("border") }}>
                   <Ionicons name="add" size={16} color={get("primary")} />
