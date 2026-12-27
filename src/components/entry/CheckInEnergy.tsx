@@ -104,13 +104,13 @@ export function CheckInEnergy({ value, onChange }: Props) {
           })}
         </View>
       </GestureDetector>
-      <View className="mt-2 flex-row items-center justify-between flex-wrap gap-1">
-        <Text style={caption}>Drained</Text>
-        <View className="flex-row gap-2">
-          {stepButton(-1)}
-          {stepButton(1)}
-        </View>
-        <Text style={caption}>Wired</Text>
+      <View className="flex-row justify-between gap-1">
+        <Text className="shrink" style={caption}>Drained</Text>
+        <Text className="shrink text-right" style={caption}>Wired</Text>
+      </View>
+      <View className="mt-1 flex-row justify-center gap-2">
+        {stepButton(-1)}
+        {stepButton(1)}
       </View>
     </View>
   );
