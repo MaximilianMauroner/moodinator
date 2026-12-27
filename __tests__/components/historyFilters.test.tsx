@@ -3,7 +3,6 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { HistoryFilterSheet } from "@/features/history/HistoryFilterSheet";
 import { ActiveFilterChips } from "@/features/history/ActiveFilterChips";
-import { datePresetRange } from "@/features/history/filterModel";
 
 const settings = vi.hoisted(() => ({
   emotionOptions: [{ name: "Calm, connected", category: "positive" }] as {
@@ -81,10 +80,12 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await act(async () => renderer.unmount());
 });
 
 test("combines a context, a mood range and a date preset in one pass", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 25, 23, 30) });
   await openSheet();
   await pressLabel("Contexts: Work");
   await pressLabel("Mood 7, Struggling");
@@ -102,7 +103,9 @@ test("combines a context, a mood range and a date preset in one pass", async () 
     minMood: 7,
     maxMood: 10,
     text: "meeting",
-    ...datePresetRange("7d", new Date()),
+    startDate: new Date(2026, 9, 19).getTime(),
+    endDate: new Date(2026, 9, 26).getTime() - 1,
+    relative: true,
   });
   expect(renderer.root.findByType("Modal").props.visible).toBe(false);
 });

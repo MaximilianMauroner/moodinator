@@ -373,9 +373,29 @@ describe("Repository", () => {
   });
 
   describe("hasMoodBeenLoggedToday", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("does not include tomorrow if midnight passes while building the query", async () => {
+      const midnight = new Date(2026, 5, 10).getTime();
+      mockDb.__addMood({ mood: 5, timestamp: midnight });
+      let now = midnight - 1;
+      vi.stubGlobal("Date", new Proxy(Date, {
+        construct(target, args) {
+          return args.length ? Reflect.construct(target, args) : new target(now++);
+        },
+      }));
+      try {
+        expect(await hasMoodBeenLoggedToday()).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it("returns false when no moods today", async () => {
-      // Add a mood from yesterday
-      const yesterday = Date.now() - 24 * 60 * 60 * 1000;
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 25, 23, 30) });
+      const yesterday = new Date(2026, 9, 24, 23, 59, 59, 999).getTime();
       mockDb.__addMood({ mood: 5, timestamp: yesterday });
 
       const result = await hasMoodBeenLoggedToday();
@@ -383,7 +403,8 @@ describe("Repository", () => {
     });
 
     it("returns true when mood logged today", async () => {
-      mockDb.__addMood({ mood: 5, timestamp: Date.now() });
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 25, 23, 30) });
+      mockDb.__addMood({ mood: 5, timestamp: new Date(2026, 9, 25).getTime() });
 
       const result = await hasMoodBeenLoggedToday();
       expect(result).toBe(true);

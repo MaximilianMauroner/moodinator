@@ -111,9 +111,13 @@ describe("concurrent writes", () => {
       emotions: [{ name: "Calm", category: "positive" }],
     });
 
-    const occupied = runInTransaction(
-      () => new Promise((resolve) => setTimeout(resolve, 30))
-    );
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const occupied = runInTransaction(() => {
+      started.resolve();
+      return release.promise;
+    });
+    await started.promise;
     const edit = updateMoodEntry(entry.id, {
       emotions: [
         { name: "Calm", category: "positive" },
@@ -121,15 +125,16 @@ describe("concurrent writes", () => {
       ],
     });
 
-    // Let the rename reach its reads while the queue is still blocked, so its
-    // view of the moods table predates the edit above.
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The edit awaits getDb() before joining the queue. Drain those microtasks
+    // while the first transaction still holds the queue.
+    await new Promise<void>((resolve) => setImmediate(resolve));
     const rename = applyEmotionHistoricalUpdate({
       type: "rename",
       oldName: "Calm",
       newName: "Settled",
     });
 
+    release.resolve();
     await Promise.all([occupied, edit, rename]);
 
     const [stored] = mockDb.__getMoods();
