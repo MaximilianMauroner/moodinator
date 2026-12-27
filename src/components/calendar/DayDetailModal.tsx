@@ -102,7 +102,7 @@ export function DayDetailModal({
               </View>
               <Pressable
                 onPress={handleClose}
-                className="shrink-0 p-2 rounded-xl"
+                className="shrink-0 min-h-[44px] min-w-[44px] items-center justify-center p-2 rounded-xl"
                 style={{
                   backgroundColor: isDark ? "rgba(42, 37, 32, 0.8)" : "rgba(245, 241, 232, 0.9)",
                 }}

@@ -27,6 +27,25 @@ export function CheckInEnergy({ value, onChange }: Props) {
     onChange(level);
   };
 
+  const stepButton = (direction: -1 | 1) => {
+    const decrease = direction === -1;
+    const disabled = decrease ? value === null || value === 0 : value === levels.length - 1;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={decrease ? "Decrease energy level" : "Increase energy level"}
+        accessibilityValue={value === null ? undefined : { text: `${ENERGY_LABELS[value]}, ${value} of 10` }}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        className="min-h-[44px] min-w-[44px] items-center justify-center rounded-full"
+        style={{ backgroundColor: get("surfaceAlt"), opacity: disabled ? 0.45 : 1 }}
+        onPress={() => select(value === null ? 0 : value + direction)}
+      >
+        <Text style={{ color: get("primary"), fontSize: 22 }}>{decrease ? "−" : "+"}</Text>
+      </Pressable>
+    );
+  };
+
   const levelUnder = (x: number) => {
     if (!width.current || !Number.isFinite(x)) return null;
     const index = Math.floor((x / width.current) * levels.length);
@@ -85,9 +104,13 @@ export function CheckInEnergy({ value, onChange }: Props) {
           })}
         </View>
       </GestureDetector>
-      <View className="flex-row justify-between flex-wrap gap-1">
-        <Text style={caption}>Drained</Text>
-        <Text style={caption}>Wired</Text>
+      <View className="flex-row justify-between gap-1">
+        <Text className="shrink" style={caption}>Drained</Text>
+        <Text className="shrink text-right" style={caption}>Wired</Text>
+      </View>
+      <View className="mt-1 flex-row justify-center gap-2">
+        {stepButton(-1)}
+        {stepButton(1)}
       </View>
     </View>
   );

@@ -131,7 +131,7 @@ and backups.
 - `assets/store/google-play/feature-graphic-1024x500.png`: 1024×500 PNG feature graphic; retain this owner-selected graphic for review.
 - `assets/store/google-play/historical/01-home.png` through `04-quick-entry.png` are older 1080×2160 RGB captures with fabricated data. They include an empty Home and mixed themes and are not current listing assets.
 - `assets/store/google-play/historical/05-history-insights.png` was captured on the `moodqa` Android 35 AVD from a locally signed universal APK generated from production AAB version code 34. Its 100 entries came from the synthetic QA fixture generator. It shows Insights Findings, not the History list.
-- `assets/store/google-play/screenshots/` is reserved for five replacement captures from the final accepted build. It currently has no upload-ready phone screenshots; see its capture instructions. A source-matched QA build can produce drafts, but it is not the exact Play artifact.
+- `assets/store/google-play/screenshots/` is reserved for five replacement captures from the final accepted build. It currently has no upload-ready phone screenshots; follow the capture order and rules below. A source-matched QA build can produce drafts, but it is not the exact Play artifact.
 
 ## Required replacement screenshot order and captions
 
