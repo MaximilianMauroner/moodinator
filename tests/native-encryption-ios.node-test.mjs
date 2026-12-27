@@ -17,7 +17,7 @@ function assertExited(pid) {
   assert.ok(!state || state.startsWith("Z"), `Owned fixture ${pid} is still running (${state}).`);
 }
 
-async function buildFixture(mode, trigger, expected, timeoutMs = 60_000) {
+async function buildFixture(mode, trigger, expected, clock) {
   const directory = mkdtempSync(join(tmpdir(), "moodinator-owned-build-test-"));
   const pidFile = join(directory, "pids.json");
   const exitFile = join(directory, "leader-exit.txt");
@@ -40,11 +40,13 @@ async function buildFixture(mode, trigger, expected, timeoutMs = 60_000) {
   let triggered = false;
   try {
     await assert.rejects(runOwnedBuild(process.execPath, [script], {
-      signal: cancellation.signal, timeoutMs, monitorIntervalMs: 20,
+      signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(60_000)]),
+      timeoutMs: clock ? 3_000 : 60_000, monitorIntervalMs: 20,
       termGraceMs: 50, killGraceMs: 1500,
       sample() {
         if (!existsSync(pidFile) || triggered) return;
         triggered = true;
+        clock?.tick(3_000);
         if (trigger === "monitor") throw new Error("synthetic monitor failure");
         if (trigger === "abort") cancellation.abort(new Error("synthetic cancellation"));
       },
@@ -80,10 +82,11 @@ test("owned build monitoring failure stays fatal when TERM exits the leader zero
   await buildFixture("graceful", "monitor", /Resource monitoring failed: synthetic monitor failure/);
 });
 
-test("owned build timeout stays fatal when TERM exits the leader zero", { skip: process.platform === "win32" }, async () => {
-  // Both fixture processes must start before the timeout fires. A loaded host
-  // has taken over 750 ms to start them.
-  await buildFixture("graceful", "none", /Owned Xcode build exceeded/, 3_000);
+test("owned build timeout stays fatal when TERM exits the leader zero", { skip: process.platform === "win32" }, async (t) => {
+  // Leave readiness polling on real time. Advance the build deadline only
+  // once the leader and descendant have both installed their signal handlers.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await buildFixture("graceful", "timeout", /Owned Xcode build exceeded 3000ms/, t.mock.timers);
 });
 
 test("owned build accepts a clean exit and rejects a failed final resource sample", async () => {
@@ -218,8 +221,8 @@ test("OS cancellation during synchronous proof, GUI, report and cleanup calls fa
       const block = (action) => {
         if (action !== ${JSON.stringify(action)} || blocked) return;
         blocked = true;
-        process.stdout.write('blocked\\n');
-        execFileSync(process.execPath, ['-e', 'setTimeout(() => {}, 600)']);
+        // Only the nested process can signal us while execFileSync is blocking.
+        execFileSync(process.execPath, ['-e', 'process.kill(process.ppid, "SIGTERM")']);
       };
       runIosProofLifecycle({
         evidence, keepSimulator: ${!["shutdown", "delete"].includes(action)},
@@ -239,26 +242,18 @@ test("OS cancellation during synchronous proof, GUI, report and cleanup calls fa
         process.exitCode = 1;
       });
     `);
-    const child = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "pipe"] });
-    let output = "";
-    let errors = "";
-    let signalSent = false;
-    let signalTimer;
-    child.stdout.on("data", (chunk) => {
-      output += chunk;
-      if (!signalSent && output.includes("blocked\n")) {
-        signalSent = true;
-        signalTimer = setTimeout(() => child.kill("SIGTERM"), 50);
-      }
+    const child = spawn(process.execPath, [script], {
+      stdio: ["ignore", "ignore", "pipe"],
+      signal: AbortSignal.timeout(60_000),
+      killSignal: "SIGKILL",
     });
+    let errors = "";
     child.stderr.on("data", (chunk) => { errors += chunk; });
-    const deadline = setTimeout(() => child.kill("SIGKILL"), 5000);
     try {
       const exit = await new Promise((resolve, reject) => {
         child.once("error", reject);
         child.once("close", (code, signal) => resolve({ code, signal }));
       });
-      assert.equal(signalSent, true, `${action}: fixture never reached its synchronous call`);
       assert.deepEqual(exit, { code: 1, signal: null }, `${action}: ${errors}`);
       const result = JSON.parse(readFileSync(outcome, "utf8"));
       assert.match(result.error, /cancelled by SIGTERM/, action);
@@ -270,8 +265,6 @@ test("OS cancellation during synchronous proof, GUI, report and cleanup calls fa
       assert.equal(saved.simulatorRetained, false, action);
       if (action === "save") assert.equal(result.calls.filter((call) => call === "save").length, 2, "Reconcile a report saved before signal delivery.");
     } finally {
-      clearTimeout(deadline);
-      clearTimeout(signalTimer);
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
       rmSync(directory, { recursive: true, force: true });
     }

@@ -1,5 +1,6 @@
 import type * as SQLite from "expo-sqlite";
 import { getEntryLocalDayKey } from "../../src/lib/entryTimezone";
+import { endOfLocalDay } from "../../src/lib/localDay";
 import type { Emotion, MoodEntry, MoodEntryInput, MoodScaleSnapshot } from "../types";
 import type { MoodRow, CountResult, QueryParam } from "../types/rows";
 import { getDb } from "../client";
@@ -165,13 +166,11 @@ export async function hasMoodBeenLoggedToday(): Promise<boolean> {
   const db = await getDb();
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
-  const todayEnd = new Date();
-  todayEnd.setHours(23, 59, 59, 999);
 
   const result = await db.getFirstAsync<CountResult>(
     "SELECT COUNT(*) as count FROM moods WHERE timestamp >= ? AND timestamp <= ?;",
     todayStart.getTime(),
-    todayEnd.getTime()
+    endOfLocalDay(todayStart)
   );
 
   return (result?.count ?? 0) > 0;
