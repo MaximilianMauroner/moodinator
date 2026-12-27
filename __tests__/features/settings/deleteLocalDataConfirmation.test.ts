@@ -4,6 +4,7 @@ import {
   confirmDeleteLocalMoodData,
   type DeleteLocalDataAlertButton,
 } from "../../../src/features/settings/utils/deleteLocalDataConfirmation";
+import { InternalBackupDeleteError } from "../../../src/services/localDataErrors";
 
 describe("confirmDeleteLocalMoodData", () => {
   const showAlert = vi.fn();
@@ -43,6 +44,12 @@ describe("confirmDeleteLocalMoodData", () => {
   it("deletes local mood data, refreshes backup info, and clears loading when confirmed", async () => {
     const buttons = openConfirmation();
 
+    expect(showAlert).toHaveBeenCalledWith(
+      "Delete Local Mood Data?",
+      "This permanently deletes your mood entries and in-app backups stored on this device. Separate exports or backup files saved outside the app are not deleted.",
+      expect.any(Array)
+    );
+
     await buttons[1].onPress?.();
 
     expect(buttons[1]).toMatchObject({ text: "Delete Data", style: "destructive" });
@@ -51,8 +58,24 @@ describe("confirmDeleteLocalMoodData", () => {
     expect(loadBackupInfo).toHaveBeenCalledTimes(1);
     expect(showAlert).toHaveBeenLastCalledWith(
       "Data Deleted",
-      "Your local mood entries have been deleted."
+      "Your local mood entries and in-app backups have been deleted."
     );
+    expect(setLoading).toHaveBeenLastCalledWith(null);
+  });
+
+  it("shows a plain partial-deletion message instead of Data Deleted when removing backups fails", async () => {
+    const error = new InternalBackupDeleteError(new Error("permission denied"));
+    deleteLocalMoodData.mockRejectedValue(error);
+    const buttons = openConfirmation();
+
+    await buttons[1].onPress?.();
+
+    expect(loadBackupInfo).toHaveBeenCalledTimes(1);
+    expect(showAlert).toHaveBeenLastCalledWith(
+      "Could Not Delete Backups",
+      "Your mood entries were deleted, but some in-app backups could not be removed. Try again or check device storage."
+    );
+    expect(onError).toHaveBeenCalledWith(error);
     expect(setLoading).toHaveBeenLastCalledWith(null);
   });
 

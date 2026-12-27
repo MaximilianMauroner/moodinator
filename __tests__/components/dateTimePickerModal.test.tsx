@@ -7,6 +7,7 @@ import { updateMoodTimestampOrThrow } from "@/lib/moodEntryPersistence";
 
 const nativePlatform = vi.hoisted(() => ({ OS: "ios" }));
 const alertMock = vi.hoisted(() => vi.fn());
+const modalAlertMock = vi.hoisted(() => vi.fn());
 const dateFeedback = vi.hoisted(() => ({
   commit: vi.fn(),
   reject: vi.fn(),
@@ -28,18 +29,29 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-community/datetimepicker", () => ({ default: "DateTimePicker" }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: "Ionicons" }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
-vi.mock("@/components/ui/AppAlert", () => ({ Alert: { alert: alertMock } }));
+vi.mock("@/components/ui/AppAlert", () => ({
+  Alert: { alert: alertMock },
+  useModalAlert: () => ({
+    alert: modalAlertMock,
+    alertView: null,
+    hasAlert: false,
+    onRequestClose: undefined,
+  }),
+}));
 vi.mock("@/lib/haptics", () => ({
   haptics: { ...dateFeedback, tap: vi.fn() },
 }));
 vi.mock("@/constants/moodScaleInterpretation", () => ({
-  getMoodRatingDisplay: () => ({
-    color: "#000",
-    colorHex: "#000",
-    label: "Neutral",
-    backgroundHex: "#fff",
-    value: 4,
-  }),
+  getMoodRatingDisplay: (value: number, _isDark: boolean, scale?: { lowerIsBetter?: boolean }) => {
+    const normalized = scale?.lowerIsBetter === false ? 10 - value : value;
+    return {
+      color: "#000",
+      colorHex: "#000",
+      label: normalized <= 1 ? "Great" : "Neutral",
+      backgroundHex: "#fff",
+      value: normalized,
+    };
+  },
 }));
 vi.mock("@/constants/colors", () => ({
   colors: {
@@ -247,7 +259,8 @@ describe("DateTimePickerModal timestamp round trips", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(dateFeedback.commit).not.toHaveBeenCalled();
     expect(dateFeedback.reject).toHaveBeenCalledTimes(1);
-    expect(alertMock).toHaveBeenCalledWith(
+    expect(alertMock).not.toHaveBeenCalled();
+    expect(modalAlertMock).toHaveBeenCalledWith(
       "Error",
       "Could not update this entry's date and time.",
     );
@@ -524,7 +537,8 @@ describe("DateTimePickerModal timestamp round trips", () => {
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(dateFeedback.commit).toHaveBeenCalledTimes(1);
-      expect(alertMock).not.toHaveBeenCalledWith(
+      expect(alertMock).not.toHaveBeenCalled();
+      expect(modalAlertMock).not.toHaveBeenCalledWith(
         "Error",
         "Could not update this entry's date and time.",
       );
@@ -603,5 +617,18 @@ describe("DateTimePickerModal delete", () => {
     await renderModal(entry(Date.parse("2026-03-31T12:00:00.000Z"), 0));
 
     expect(renderer.root.findAllByProps({ accessibilityLabel: "Delete this entry" })).toHaveLength(0);
+  });
+
+  it("displays the normalized mood number beside the label for legacy v2 higher-is-better entries", async () => {
+    const legacy: MoodEntry = {
+      ...entry(Date.parse("2026-06-10T12:00:00.000Z"), 0),
+      mood: 9,
+      moodScale: { version: 2, min: 0, max: 10, lowerIsBetter: false },
+    };
+    await renderModal(legacy);
+
+    expect(textValues()).toContain("1");
+    expect(textValues()).toContain("Great");
+    expect(textValues()).not.toContain("9");
   });
 });

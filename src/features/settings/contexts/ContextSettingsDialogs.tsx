@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Animated, { FadeIn, FadeInUp, FadeOut, SlideOutDown } from "react-native-reanimated";
 import { PrivateModal } from "@/components/ui/PrivateModal";
+import { useModalAlert } from "@/components/ui/AppAlert";
 import { CONTEXT_THEME } from "./contextSettingsConfig";
 import { styles } from "./contextSettingsStyles";
 import { colors, getThemedColor } from "@/constants/colors";
@@ -11,14 +12,17 @@ import { colors, getThemedColor } from "@/constants/colors";
 function AddContextModal({
   visible,
   isDark,
+  isDuplicate,
   onClose,
   onSave,
 }: {
   visible: boolean;
   isDark: boolean;
+  isDuplicate?: (name: string) => boolean;
   onClose: () => void;
   onSave: (name: string) => void;
 }) {
+  const { alert, alertView, hasAlert, onRequestClose: alertBack } = useModalAlert(visible);
   const [name, setName] = useState("");
   const inputRef = useRef<TextInput>(null);
   const focusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,8 +55,13 @@ function AddContextModal({
   }, [visible]);
 
   const handleSave = () => {
-    if (!name.trim()) return;
-    onSave(name);
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (isDuplicate?.(trimmed)) {
+      alert("Duplicate Context", "This context already exists.");
+      return;
+    }
+    onSave(trimmed);
   };
 
   return (
@@ -60,7 +69,7 @@ function AddContextModal({
       visible={visible}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={alertBack ?? onClose}
       onShow={handleModalShow}
     >
       <KeyboardAvoidingView
@@ -68,7 +77,12 @@ function AddContextModal({
         keyboardVerticalOffset={Platform.OS === "ios" ? insets.bottom + 12 : 0}
         style={styles.modalOverlay}
       >
-        <Pressable style={styles.modalBackdrop} onPress={onClose}>
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={onClose}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
+        >
           <Animated.View
             entering={FadeIn.duration(200)}
             exiting={FadeOut.duration(150)}
@@ -79,6 +93,8 @@ function AddContextModal({
         <Animated.View
           entering={FadeInUp.duration(180)}
           exiting={SlideOutDown.duration(180)}
+          accessibilityElementsHidden={hasAlert}
+          importantForAccessibility={hasAlert ? "no-hide-descendants" : "auto"}
           style={[
             styles.modalCard,
             { backgroundColor: isDark ? "rgba(44,40,56,0.95)" : "#FFFFFF" },
@@ -233,6 +249,7 @@ function AddContextModal({
             </View>
           </ScrollView>
         </Animated.View>
+        {alertView}
       </KeyboardAvoidingView>
     </PrivateModal>
   );

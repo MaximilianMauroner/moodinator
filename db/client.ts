@@ -6,7 +6,7 @@ import {
   hasEmotionTableMigrated,
   migrateEmotionsToTable,
 } from "./moods/emotions";
-import { backfillMoodScaleJson } from "./moods/migrations";
+import { backfillMoodScaleJson, normalizeLegacyTimestamps } from "./moods/migrations";
 
 let db: SQLite.SQLiteDatabase | null = null;
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -14,6 +14,7 @@ let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 export async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
   await createMoodTable(database);
   await backfillMoodScaleJson(database);
+  await normalizeLegacyTimestamps(database);
 
   const migrated = await hasEmotionTableMigrated(database);
   if (migrated) {

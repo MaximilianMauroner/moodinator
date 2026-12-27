@@ -1,12 +1,15 @@
 import { registerBackgroundBackupTask } from "@db/backgroundBackup";
 import {
   classifyBackupFile,
+  clearInternalBackups,
   createBackup,
+  deleteCachedImportCopy,
   getAutomaticBackupsAllowed,
   getBackupFolder,
   getBackupInfo,
   setAutomaticBackupsAllowed,
   setBackupFolder,
+  withBackupAccess,
   type BackupResult,
 } from "@db/backup";
 import {
@@ -18,10 +21,13 @@ import {
 } from "@db/db";
 import type { MoodDateRange } from "@db/moods/range";
 import type { Emotion } from "@db/types";
-import { endOfLocalDay } from "@/lib/localDay";
+import { endOfLocalDay, formatLocalDateSlug } from "@/lib/localDay";
 import { presetSyncService } from "@/services/presetSyncService";
 import { reconcileRemindersAfterMoodChange } from "./reminderReconciliation";
+import { InternalBackupDeleteError } from "./localDataErrors";
 import { useMoodsStore } from "@/shared/state/moodsStore";
+
+export { InternalBackupDeleteError } from "./localDataErrors";
 
 export type ExportRange = "week" | "month" | "custom" | "full";
 export type ExportRangePayload =
@@ -61,10 +67,6 @@ export type DataImportResult = ImportResult & {
   addedContexts: string[];
 };
 
-function formatDateSlug(date: Date) {
-  return date.toISOString().split("T")[0];
-}
-
 function resolveExportRangePayload(
   range: ExportRange,
   customStartDate: Date,
@@ -92,14 +94,14 @@ function buildExportFileName(request: ExportRequest): string {
   const now = request.now ?? new Date();
 
   if (request.range === "custom") {
-    return `moodinator-export-${formatDateSlug(request.customStartDate)}-to-${formatDateSlug(request.customEndDate)}.json`;
+    return `moodinator-export-${formatLocalDateSlug(request.customStartDate)}-to-${formatLocalDateSlug(request.customEndDate)}.json`;
   }
 
   if (request.range === "full") {
-    return `moodinator-export-full-${formatDateSlug(now)}.json`;
+    return `moodinator-export-full-${formatLocalDateSlug(now)}.json`;
   }
 
-  return `moodinator-export-${request.range}-${formatDateSlug(now)}.json`;
+  return `moodinator-export-${request.range}-${formatLocalDateSlug(now)}.json`;
 }
 
 export const dataPortabilityService = {
@@ -144,9 +146,13 @@ export const dataPortabilityService = {
   },
 
   async readImportFile(uri: string) {
-    const file = await classifyBackupFile(uri);
-    if (file.kind !== "good") throw new Error(file.message);
-    return file;
+    try {
+      const file = await classifyBackupFile(uri);
+      if (file.kind !== "good") throw new Error(file.message);
+      return file;
+    } finally {
+      await deleteCachedImportCopy(uri);
+    }
   },
 
   async importData(jsonData: string): Promise<DataImportResult> {
@@ -167,9 +173,25 @@ export const dataPortabilityService = {
   },
 
   async deleteLocalMoodData(): Promise<void> {
-    await clearMoodData();
+    let backupDeleteError: unknown = null;
+    await withBackupAccess(async (tools) => {
+      await clearMoodData();
+      try {
+        if (tools?.clearInternalBackups) {
+          await tools.clearInternalBackups();
+        } else {
+          await clearInternalBackups();
+        }
+      } catch (error) {
+        backupDeleteError = error;
+      }
+    });
     useMoodsStore.getState().invalidate();
     await reconcileRemindersAfterMoodChange();
+    if (backupDeleteError !== null) {
+      await useMoodsStore.getState().ensureFresh().catch(() => undefined);
+      throw new InternalBackupDeleteError(backupDeleteError);
+    }
     await useMoodsStore.getState().ensureFresh();
   },
 

@@ -11,6 +11,8 @@ const settings = vi.hoisted(() => ({
     category: string;
   }[],
   contextOptions: ["Work", "Friends, family"],
+  contextWithOptions: ["Family"],
+  contextDoingOptions: ["Walking"],
 }));
 vi.mock("@/hooks/useEntrySettings", () => ({
   useEntrySettings: () => settings,
@@ -24,6 +26,7 @@ vi.mock("@/services/moodService", () => ({
   moodService: {
     getEmotionNames: vi.fn(async () => ["Calm, connected", "Retired feeling"]),
     getContextTags: vi.fn(async () => ["Work", "Old, archived tag"]),
+    getHistoryContextTags: vi.fn(async () => ["Work", "Old, archived tag", "Talking"]),
   },
 }));
 vi.mock("@/lib/haptics", () => ({
@@ -73,6 +76,8 @@ beforeEach(() => {
   state.setFilters.mockReset();
   settings.emotionOptions = [{ name: "Calm, connected", category: "positive" }];
   settings.contextOptions = ["Work", "Friends, family"];
+  settings.contextWithOptions = ["Family"];
+  settings.contextDoingOptions = ["Walking"];
 });
 
 afterEach(async () => {
@@ -141,6 +146,18 @@ test("a long emotion list collapses behind a count until expanded", async () => 
 
   await pressLabel("Show fewer emotions");
   expect(() => hostByLabel("Emotions: Feeling 25")).toThrow();
+});
+
+test("offers With and Doing presets and history tags in the Context filter", async () => {
+  await openSheet();
+  await pressLabel("Contexts: Family");
+  await pressLabel("Contexts: Walking");
+  await pressLabel("Contexts: Talking");
+  await pressLabel("Apply filters");
+
+  expect(state.setFilters).toHaveBeenCalledWith({
+    contexts: ["Family", "Walking", "Talking"],
+  });
 });
 
 test("each active chip removes only its own filter", async () => {

@@ -238,6 +238,19 @@ describe("alerts inside native modals", () => {
     expect(titles()).toEqual([]);
     expect(keyboardDismiss).toHaveBeenCalledOnce();
   });
+
+  it("renders the inline overlay above elevated Android modal sheets (elevation > 20)", async () => {
+    await act(async () => { renderer = create(<ModalHarness />); });
+    await act(async () => renderer.root.findByProps({ testID: "modal-trigger" }).props.onPress());
+    const overlay = renderer.root.findAllByType("View").find((node) =>
+      Array.isArray(node.props.style) &&
+      node.props.style.some((s: Record<string, unknown> | undefined) => s && typeof s.elevation === "number" && s.zIndex)
+    );
+    const inlineStyle = overlay?.props.style.find(
+      (s: Record<string, unknown> | undefined) => s && typeof s.elevation === "number" && s.zIndex
+    );
+    expect(inlineStyle?.elevation).toBeGreaterThan(20);
+  });
 });
 
 async function mountExport() {

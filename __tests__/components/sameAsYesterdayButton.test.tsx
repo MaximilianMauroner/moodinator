@@ -42,11 +42,15 @@ vi.mock("@/constants/colors", () => ({
   useThemeColors: () => ({ isDark: false, get: () => "#000" }),
 }));
 vi.mock("@/constants/moodScaleInterpretation", () => ({
-  getMoodRatingDisplay: (value: number) => ({
-    label: `Mood ${value}`,
-    backgroundHex: "#fff",
-    colorHex: "#000",
-  }),
+  getMoodRatingDisplay: (value: number, _isDark: boolean, scale?: { lowerIsBetter?: boolean }) => {
+    const normalized = scale?.lowerIsBetter === false ? 10 - value : value;
+    return {
+      value: normalized,
+      label: normalized <= 1 ? "Great" : `Mood ${normalized}`,
+      backgroundHex: "#fff",
+      colorHex: "#000",
+    };
+  },
 }));
 
 import { SameAsYesterdayButton } from "@/components/entry/SameAsYesterdayButton";
@@ -182,5 +186,21 @@ describe("SameAsYesterdayButton", () => {
     expect(renderer.root.findByProps({
       accessibilityLabel: "Retry copying last entry",
     })).toBeTruthy();
+  });
+
+  it("shows the normalized mood number in the preview modal for legacy v2 higher-is-better entries", async () => {
+    mocks.getLastEntry.mockResolvedValue({
+      ...entry,
+      mood: 9,
+      moodScale: { version: 2, min: 0, max: 10, lowerIsBetter: false },
+    });
+    await render();
+
+    await act(async () => copyButton().props.onLongPress());
+
+    const texts = renderer.root.findAllByType("Text").map((node) => node.children.join(""));
+    expect(texts).toContain("1");
+    expect(texts).toContain("Great");
+    expect(texts).not.toContain("9");
   });
 });
