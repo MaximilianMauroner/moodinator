@@ -240,6 +240,7 @@ function HomeScreenContent() {
             {!calm && <ScreenBackgroundAccent density="compact" />}
             {calm ? (
               <CalmCheckIn
+                energyButtons={entrySettings.quickEntryPrefs.energyButtons === true}
                 scrollRef={scrollRef}
                 refreshControl={refreshControl}
                 header={<HomeHeader />}

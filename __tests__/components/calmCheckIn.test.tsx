@@ -8,6 +8,7 @@ import type {
 } from "@/components/entry/moodEntryDraft";
 import type { Emotion } from "@db/types";
 import { CalmCheckIn } from "@/components/entry/CalmCheckIn";
+import { ENERGY_LABELS } from "@/components/entry/EnergySlider";
 
 const mocks = vi.hoisted(() => ({
   back: undefined as (() => boolean) | undefined,
@@ -78,9 +79,10 @@ const custom: Emotion = {
   category: "neutral",
   energy: "high",
 };
-const renderDock = (fieldConfig: MoodEntryFieldConfig = fields) => (
+const renderDock = (fieldConfig: MoodEntryFieldConfig = fields, energyButtons?: boolean) => (
   <CalmCheckIn
     fieldConfig={fieldConfig}
+    energyButtons={energyButtons}
     emotionOptions={[...DEFAULT_EMOTIONS, custom]}
     contextWithOptions={["Family"]} contextDoingOptions={["Reading"]}
     contextOptions={["Home", "Work", "My place"]}
@@ -419,7 +421,23 @@ it("shows every feeling without another tap, likely ones first", async () => {
   expect(shown().slice(0, 9)).not.toContain("Lonely");
 });
 
+it("leaves out the energy buttons by default and keeps every bar usable by name", async () => {
+  await chooseMood(2);
+  expect(button("Increase energy level")).toBeUndefined();
+  expect(button("Decrease energy level")).toBeUndefined();
+  // What a screen reader offers: a named button for each level, and Clear.
+  for (const [level, name] of Object.entries(ENERGY_LABELS)) {
+    const label = `Energy level ${level}: ${name}`;
+    expect(button(label).props.accessibilityRole).toBe("button");
+    await press(label);
+    expect(button(label).props.accessibilityState.selected).toBe(true);
+  }
+  await press("Clear energy level");
+  expect(button("Energy level 10: Wired").props.accessibilityState.selected).toBe(false);
+});
+
 it("steps energy with large controls and stops at both ends", async () => {
+  await act(async () => renderer.update(renderDock(fields, true)));
   await chooseMood(2);
   const up = "Increase energy level";
   const down = "Decrease energy level";

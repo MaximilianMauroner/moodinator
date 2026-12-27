@@ -10,11 +10,13 @@ import { ENERGY_LABELS } from "./EnergySlider";
 type Props = {
   value: number | null;
   onChange: (energy: number | null) => void;
+  /** Adds − and + under the bars. */
+  showButtons?: boolean;
 };
 
 const levels = Object.entries(ENERGY_LABELS);
 
-export function CheckInEnergy({ value, onChange }: Props) {
+export function CheckInEnergy({ value, onChange, showButtons }: Props) {
   const { get, isDark } = useThemeColors();
   const width = useRef(0);
   const caption = [typography.bodySm, { color: get("textMuted") }];
@@ -108,10 +110,12 @@ export function CheckInEnergy({ value, onChange }: Props) {
         <Text className="shrink" style={caption}>Drained</Text>
         <Text className="shrink text-right" style={caption}>Wired</Text>
       </View>
-      <View className="mt-1 flex-row justify-center gap-2">
-        {stepButton(-1)}
-        {stepButton(1)}
-      </View>
+      {showButtons && (
+        <View className="mt-1 flex-row justify-center gap-2">
+          {stepButton(-1)}
+          {stepButton(1)}
+        </View>
+      )}
     </View>
   );
 }
