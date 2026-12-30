@@ -78,7 +78,7 @@ describe("a new person whose name is still being stored", () => {
     let stored!: () => void;
     onAddContext.mockReturnValueOnce(new Promise((resolve) => { stored = () => resolve("Kids"); }));
     await chooseMood(4);
-    await press("Add details");
+    await press("Context");
     await act(async () => byId("context-add-with").props.onPress());
     await act(async () => byId("context-add-input-with").props.onChangeText("Kids"));
     await act(async () => { byId("context-add-input-with").props.onSubmitEditing(); });
@@ -95,9 +95,9 @@ describe("a new person whose name is still being stored", () => {
     expect(saved(0)).toMatchObject({ mood: 7, contextWith: undefined });
   });
 
-  it("is still added to the same check-in after a mood change and with the details folded", async () => {
+  it("is still added to the same check-in after a mood change and with feelings showing", async () => {
     const finish = await addSlowly();
-    await press("Hide details");
+    await press("Feelings");
     await chooseMood(6);
     await finish();
     await press("Save check-in");

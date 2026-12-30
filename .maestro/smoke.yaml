@@ -29,15 +29,11 @@ name: Isolated Android entry lifecycle
 - tapOn:
     id: "feeling-Happy"
 - assertVisible: "Save check-in"
-- scrollUntilVisible:
-    element:
-      text: "Add details"
-    direction: DOWN
-- tapOn: "Add details"
-- scrollUntilVisible:
-    element:
-      id: "check-in-note-trigger"
-    direction: DOWN
+# Context opens from the pinned switch without scrolling past the feelings.
+- tapOn:
+    id: "check-in-part-context"
+- assertVisible:
+    id: "context-chips-at"
 - tapOn:
     id: "check-in-note-trigger"
 - tapOn:

@@ -3,6 +3,8 @@ import type { Emotion } from "@db/types";
 import { isContextFull } from "./contextLimit";
 import { createMoodOnlyEntryValues, type MoodEntryFormValues } from "./moodEntryDraft";
 
+/** The parts of a check-in that take turns in the same place. */
+export type CheckInPart = "feelings" | "context";
 export type CheckInSheet = "note" | "mood" | null;
 /** The note is not here: it changes on every key, so it lives in a NoteDraft. */
 export type CheckInDraft = Omit<MoodEntryFormValues, "mood" | "note"> & { mood: number | null };
@@ -11,11 +13,11 @@ export type CheckInState = {
   id: number;
   draft: CheckInDraft;
   sheet: CheckInSheet;
-  details: boolean;
+  part: CheckInPart;
 };
 export type CheckInAction =
   | { type: "mood"; mood: number }
-  | { type: "details" }
+  | { type: "part"; part: CheckInPart }
   | { type: "sheet"; sheet: CheckInSheet }
   | { type: "emotions"; emotions: Emotion[] }
   /** Adds or removes one tag of check-in `id`; a line can hold several. */
@@ -28,7 +30,7 @@ const { note: _note, ...EMPTY_VALUES } = createMoodOnlyEntryValues(0);
 export const EMPTY_CHECK_IN: CheckInState = {
   id: 0,
   draft: { ...EMPTY_VALUES, mood: null },
-  details: false,
+  part: "feelings",
   sheet: null,
 };
 
@@ -43,8 +45,8 @@ export function checkInReducer(
       return { ...EMPTY_CHECK_IN, id: state.id + 1 };
     case "mood":
       return { ...state, sheet: null, draft: { ...state.draft, mood: action.mood } };
-    case "details":
-      return { ...state, details: !state.details };
+    case "part":
+      return { ...state, part: action.part };
     case "sheet":
       return { ...state, sheet: action.sheet };
     case "emotions":

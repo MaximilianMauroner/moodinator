@@ -144,7 +144,7 @@ it("gives the landscape the mood being filled in and starts once per check-in", 
 });
 
 it("asks only for the mood until one is chosen", async () => {
-  const optional = ["Sad", "Tired", "Add details", "Clear", "Save check-in"];
+  const optional = ["Sad", "Tired", "Context", "Add a note (optional)", "Clear", "Save check-in"];
   for (const label of optional) expect(button(label)).toBeUndefined();
   expect(byTestId("energy-level-1")).toBeUndefined();
   await chooseMood(4);
@@ -160,7 +160,6 @@ it("offers all eleven levels and saves a mood alone without a second step", asyn
   expect(moodButton(4).props.accessibilityState.selected).toBe(true);
   expect(moodButton(8).props.accessibilityLabel).toContain("Overwhelmed");
   expect(host("ContextLines")).toBeUndefined();
-  expect(byTestId("check-in-note-trigger")).toBeUndefined();
   await press("Save check-in");
   expect(onKeep.mock.calls[0]![0]).toEqual({
     mood: 4, energy: null, emotions: [], contextTags: [], note: "", basedOnEntryId: null,
@@ -220,7 +219,7 @@ it("keeps details through a mood change and saves them only on Save", async () =
   await press("Tired");
   await press("Anxious");
   expect(mocks.tick).toHaveBeenCalledTimes(2);
-  await press("Add details");
+  await pressTestId("check-in-part-context");
   expect(host("ContextLines").props.values).toEqual({ at: [], with: [], doing: [] });
   // Energy is directly selectable inline with no modal open.
   expect(renderer.root.findAll((node) => node.type === "PrivateModal")).toHaveLength(0);
@@ -284,19 +283,19 @@ it("lets users set, toggle, and clear energy inline without any note UI when not
   });
 });
 
-it("keeps custom feelings, inline energy, and context when folding details, changing mood and using Android back", async () => {
+it("keeps custom feelings, inline energy, and context when switching parts, changing mood and using Android back", async () => {
   await chooseMood(2);
   await press("My feeling");
   expect(button("My feeling").props.accessibilityState.selected).toBe(true);
   await pressTestId("energy-level-6");
-  await press("Add details");
+  await pressTestId("check-in-part-context");
   await act(async () => host("ContextLines").props.onChange("at", "Home", true));
-  await press("Hide details");
+  await pressTestId("check-in-part-feelings");
   expect(button("My feeling").props.accessibilityState.selected).toBe(true);
   expect(byTestId("energy-level-6").props.accessibilityState.selected).toBe(true);
-  await press("Add details");
+  await pressTestId("check-in-part-context");
   await chooseMood(8);
-  expect(button("My feeling").props.accessibilityState.selected).toBe(true);
+  expect(button("Feelings, 1 chosen")).toBeDefined();
   expect(byTestId("energy-level-6").props.accessibilityState.selected).toBe(true);
   expect(host("ContextLines").props.values.at).toEqual(["Home"]);
   await act(async () => {
@@ -350,7 +349,7 @@ it("preserves an unsaved draft after a failed save and prevents duplicate saves"
 it("allows clearing a draft note in the note sheet and respects settings that change during a draft", async () => {
   await chooseMood(6);
   await press("Tired");
-  await press("Add details");
+  await pressTestId("check-in-part-context");
   await act(async () => host("ContextLines").props.onChange("at", "Home", true));
   await pressTestId("energy-level-3");
   await press("Add a note (optional)");
@@ -457,4 +456,34 @@ it("steps energy with large controls and stops at both ends", async () => {
   expect(byTestId("energy-level-0").props.accessibilityState.selected).toBe(true);
   await pressTestId("energy-level-10");
   expect(button(up).props.disabled).toBe(true);
+});
+
+it("switches between feelings and context in place, with a count for the part out of sight", async () => {
+  await chooseMood(4);
+  await press("Tired");
+  await press("Context");
+  expect(button("Tired")).toBeUndefined();
+  expect(button("Context").props.accessibilityState.selected).toBe(true);
+  await act(async () => {
+    host("ContextLines").props.onChange("at", "Home", true);
+    host("ContextLines").props.onChange("with", "Family", true);
+  });
+  await press("Feelings, 1 chosen");
+  expect(host("ContextLines")).toBeUndefined();
+  expect(button("Tired").props.accessibilityState.selected).toBe(true);
+  expect(button("Context, 2 chosen")).toBeDefined();
+  // The next check-in starts with feelings again.
+  await press("Context, 2 chosen");
+  await press("Clear");
+  await chooseMood(4);
+  expect(button("Feelings").props.accessibilityState.selected).toBe(true);
+});
+
+it("opens context directly when feelings are off, and leaves Android back alone", async () => {
+  await act(async () => renderer.update(renderDock({ ...fields, emotions: false })));
+  await chooseMood(4);
+  expect(host("ContextLines")).toBeDefined();
+  expect(byTestId("check-in-part-context")).toBeUndefined();
+  expect(button("Add a note (optional)")).toBeDefined();
+  expect(mocks.back!()).toBe(false);
 });

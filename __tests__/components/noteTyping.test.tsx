@@ -91,7 +91,6 @@ describe("check-in note", () => {
   const openNote = async () => {
     const mood = hosts((props) => String(props.accessibilityLabel).startsWith("Mood Rating 4 of 10,"))[0]!;
     await act(async () => mood.props.onPress());
-    await press("Add details");
     await press("Add a note (optional)");
   };
 
@@ -101,12 +100,10 @@ describe("check-in note", () => {
     await openNote();
   });
 
-  it("renders only the field and the preview behind it on each key", async () => {
+  it("renders only the field on each key", async () => {
     await type("a");
-    expect(await componentsRenderedBy(() => type("ab"))).toEqual(["NoteField", "NoteTrigger"]);
+    expect(await componentsRenderedBy(() => type("ab"))).toEqual(["NoteField"]);
     expect(input().props.value).toBe("ab");
-    // An outer space changes neither the preview nor the saved note.
-    expect(await componentsRenderedBy(() => type("ab "))).toEqual(["NoteField"]);
   });
 
   it("saves the last key when Save follows in the same moment", async () => {
