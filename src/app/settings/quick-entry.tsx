@@ -57,7 +57,7 @@ export default function QuickEntrySettingsScreen() {
           <Text className="text-xs text-paper-700 dark:text-sand-400">
             {quickEntryPrefs.useRings
               ? "With Energy on and Detailed Labels off, set the rings and continue through your enabled fields. Tap Keep to save."
-              : "Tap one of the 11 mood levels, or slide along them. Add details shows enabled context and notes. Tap Save check-in when ready."} In tile modes, tap to open enabled fields or long-press for detailed entry. With all fields off, a tap saves immediately.
+              : "Tap one of the 11 mood levels, or slide along them. Switch between feelings and context, or add a note, just above Save. Tap Save check-in when ready."} In tile modes, tap to open enabled fields or long-press for detailed entry. With all fields off, a tap saves immediately.
           </Text>
         </View>
 
